@@ -75,6 +75,14 @@ public class Session {
     @Column(length = 30)
     private MeasurementStatus measurementStatus;
 
+    /**
+     * AI 완료 콜백 없이 pose_data 만으로 완료됐다(V40, 이슈 #799). 타임아웃 스케줄러의 리컨실리에이션 경로만 켠다 —
+     * {@link #markCompletedWithoutAi}. 앱은 «AI 요약 없이 완료» 로 표시한다.
+     */
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean completedWithoutAi = false;
+
     @Builder.Default
     private Integer difficultyLevel = 1;
 
@@ -265,6 +273,11 @@ public class Session {
      */
     public void recordMeasurementStatus(MeasurementStatus status) {
         this.measurementStatus = status;
+    }
+
+    /** pose_data 만으로 완료됐다고 남긴다(이슈 #799). {@link #complete} 가 전이시킨 호출에서만 부른다. */
+    public void markCompletedWithoutAi() {
+        this.completedWithoutAi = true;
     }
 
     /**

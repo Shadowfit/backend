@@ -39,6 +39,10 @@ class SessionTimeoutSchedulerTest {
     @Mock
     private SessionService sessionService;
 
+    // 기본 목은 false — «pose_data 없음» 이라 기존 FAILED 경로를 그대로 탄다(#799).
+    @Mock
+    private SessionCompletionTx sessionCompletionTx;
+
     private SessionTimeoutScheduler scheduler;
     // 목이 아니라 진짜 레지스트리 — 지표가 실제로 올라가는지 값으로 검증하기 위해.
     private SimpleMeterRegistry meterRegistry;
@@ -49,7 +53,7 @@ class SessionTimeoutSchedulerTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         meterRegistry = new SimpleMeterRegistry();
-        scheduler = new SessionTimeoutScheduler(sessionRepository, sessionService,
+        scheduler = new SessionTimeoutScheduler(sessionRepository, sessionService, sessionCompletionTx,
                 new SessionMetrics(meterRegistry), 10, 30);
     }
 
@@ -81,6 +85,31 @@ class SessionTimeoutSchedulerTest {
 
         verify(sessionService, times(1))
                 .markAsFailedIfStillInProgress(eq(1L), any(LocalDateTime.class), eq(true));
+    }
+
+    @Test
+    @DisplayName("#799 — pose_data 로 완료되면 FAILED 로 걷지 않는다")
+    void reconciledSessionIsNotFailed() {
+        SessionRepository.TimeoutCandidate c = candidate(5L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c));
+        when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(eq(5L), any(LocalDateTime.class))).thenReturn(true);
+
+        scheduler.checkAndTimeoutSessions();
+
+        verifyNoInteractions(sessionService);
+    }
+
+    @Test
+    @DisplayName("#799 — pose_data 완료가 AI 콜백과 부딪히면(낙관적 락) 양보하고 FAILED 로도 걷지 않는다")
+    void reconcileConflictYields() {
+        SessionRepository.TimeoutCandidate c = candidate(6L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c));
+        when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(eq(6L), any(LocalDateTime.class)))
+                .thenThrow(new ObjectOptimisticLockingFailureException(Session.class, 6L));
+
+        scheduler.checkAndTimeoutSessions();
+
+        verifyNoInteractions(sessionService);
     }
 
     @Test

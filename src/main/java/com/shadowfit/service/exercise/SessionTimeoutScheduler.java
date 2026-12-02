@@ -31,6 +31,7 @@ public class SessionTimeoutScheduler {
 
     private final SessionRepository sessionRepository;
     private final SessionService sessionService;
+    private final SessionCompletionTx sessionCompletionTx;
     /** 지표의 scheduler 태그 값 — 알람 규칙이 이 이름을 쓴다. */
     static final String SCHEDULER_NAME = "session-timeout";
 
@@ -40,11 +41,13 @@ public class SessionTimeoutScheduler {
 
     public SessionTimeoutScheduler(SessionRepository sessionRepository,
                                    SessionService sessionService,
+                                   SessionCompletionTx sessionCompletionTx,
                                    SessionMetrics sessionMetrics,
                                    @Value("${exercise.session.timeout.idle-minutes:10}") Integer idleMinutes,
                                    @Value("${exercise.session.timeout.default-buffer-minutes:30}") Integer bufferMinutes) {
         this.sessionRepository = sessionRepository;
         this.sessionService = sessionService;
+        this.sessionCompletionTx = sessionCompletionTx;
         this.sessionMetrics = sessionMetrics;
         this.idleMinutes = idleMinutes;
         this.defaultBufferMinutes = bufferMinutes;
@@ -93,6 +96,7 @@ public class SessionTimeoutScheduler {
             LocalDateTime now = LocalDateTime.now();
             int timeoutCount = 0;
             int yieldedCount = 0;
+            int reconciledCount = 0;
 
             for (SessionRepository.TimeoutCandidate candidate : candidates) {
                 LocalDateTime lastActiveAt = candidate.getLastActiveAt();
@@ -115,6 +119,14 @@ public class SessionTimeoutScheduler {
                         // notifyAi=true — 걷어가는 세션은 AI 에 상태가 살아있을 수 있다. 통보하지
                         // 않으면 그 상태가 프로세스 재시작까지 남고, CompleteAnalysis 가 오지 않아
                         // pose_data 에 rep 이 있는데도 리포트가 안 만들어진다 (이슈 #98).
+                        // #799 — FAILED 로 걷기 전에, 기록(pose_data)이 남은 세션은 그것만으로 완료시킨다.
+                        // AI 완료 콜백이 재시도를 다 쓰고 사라진 경우 사용자가 한 운동이 FAILED 로 묻히지 않게.
+                        if (sessionCompletionTx.completeFromPoseDataIfStillInProgress(candidate.getId(), now)) {
+                            log.warn("세션 타임아웃 — AI 결과 없이 pose_data 로 완료 - 세션 ID: {}, 멤버: {}, 운동: {}",
+                                    candidate.getId(), candidate.getMemberId(), candidate.getExerciseName());
+                            reconciledCount++;
+                            continue;
+                        }
                         boolean changed = sessionService.markAsFailedIfStillInProgress(candidate.getId(), now, true);
                         if (changed) {
                             log.warn("세션 타임아웃 처리 - 세션 ID: {}, 멤버: {}, 운동: {}, 시작시간: {}, 타임아웃기준: {}",
@@ -138,9 +150,9 @@ public class SessionTimeoutScheduler {
                 }
             }
 
-            if (timeoutCount > 0 || yieldedCount > 0) {
-                log.info("세션 타임아웃 처리 완료 - FAILED 전환: {}건, FastAPI 양보: {}건",
-                        timeoutCount, yieldedCount);
+            if (timeoutCount > 0 || yieldedCount > 0 || reconciledCount > 0) {
+                log.info("세션 타임아웃 처리 완료 - FAILED 전환: {}건, pose_data 로 완료: {}건, FastAPI 양보: {}건",
+                        timeoutCount, reconciledCount, yieldedCount);
             }
 
             outcome = itemErrors ? "partial" : "success";
