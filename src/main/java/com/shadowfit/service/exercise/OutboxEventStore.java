@@ -81,13 +81,13 @@ public class OutboxEventStore {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public int recordRetry(Long id, String lockedBy, LocalDateTime nextRetryAt) {
-        return outboxRepository.markForRetry(id, lockedBy, nextRetryAt);
+    public int recordRetry(Long id, String lockedBy, LocalDateTime nextRetryAt, String lastError) {
+        return outboxRepository.markForRetry(id, lockedBy, nextRetryAt, lastError);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public int recordFailed(Long id, String lockedBy) {
-        return outboxRepository.markFailed(id, lockedBy);
+    public int recordFailed(Long id, String lockedBy, String lastError) {
+        return outboxRepository.markFailed(id, lockedBy, lastError);
     }
 
     /** @return 반납된 행 수. {@link AbstractOutboxPublisher#releaseLeaseOnShutdown} 전용. */

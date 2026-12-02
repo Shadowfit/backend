@@ -98,6 +98,20 @@ public class OutboxEvent {
 
     private LocalDateTime sentAt;
 
+    /** 마지막 실패 원인(문서 38 D2, V39). 재시도·종료 실패 때 발행기가 적는다. 500자에서 자른다. */
+    @Column(length = 500)
+    private String lastError;
+
+    /** 관리자가 FAILED 를 다시 보낸 횟수·마지막 시각·누가(감사 기록, V39). */
+    @Column(nullable = false)
+    @Builder.Default
+    private Integer requeueCount = 0;
+
+    private LocalDateTime lastRequeuedAt;
+
+    @Column(length = 100)
+    private String lastRequeuedBy;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
