@@ -4,6 +4,7 @@ import com.shadowfit.global.observability.CorrelationIds;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -52,6 +53,8 @@ public class PoseDataPartitionScheduler {
 
     // 월 단위 하우스키핑이라 매일 1회면 충분 — SessionTimeoutScheduler(1분 주기, 분 단위 사용자 영향)와
     // 달리 급하지 않고, 실제 파티션 목록을 매번 다시 조회해 판단하므로 어느 날 실행되든 멱등적으로 안전.
+    // 서버가 둘 이상이어도 한 곳에서만 돈다(문서 38 D7, SchedulerLockConfig). DDL 이 두 서버에서 겹치면 한쪽이 실패한다.
+    @SchedulerLock(name = "poseDataPartition", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @Scheduled(cron = "${pose-data.partition.check-cron:0 0 4 * * *}")
     public void checkAndMaintainPartitions() {
         // 요청 원점이 없는 흐름이라 실행 1회를 하나의 cid 로 묶는다 — DROP PARTITION 처럼 되돌릴 수

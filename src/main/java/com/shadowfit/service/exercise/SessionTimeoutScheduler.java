@@ -8,6 +8,7 @@ import com.shadowfit.repository.exercise.SessionRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -57,6 +58,8 @@ public class SessionTimeoutScheduler {
      * 타임아웃 계산식:
      * 타임아웃시간 = 세션 시작시간 + (예상 운동시간 + 버퍼시간)
      */
+    // 서버가 둘 이상이어도 한 곳에서만 돈다(문서 38 D7, SchedulerLockConfig). 1분 주기라 최대 잠금은 5분 — 그보다 오래 걸리면 다음 tick 이 대신한다.
+    @SchedulerLock(name = "sessionTimeout", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
     @Scheduled(fixedDelayString = "${exercise.session.timeout.check-interval-minutes:1}m",
                initialDelayString = "30s")
     public void checkAndTimeoutSessions() {
