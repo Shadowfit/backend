@@ -1,11 +1,16 @@
 package com.shadowfit.global.config;
 
 import com.shadowfit.global.observability.CorrelationIds;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.task.ThreadPoolTaskExecutorBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
+import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.ThreadPoolExecutor;
 
 /**
  * {@code @Async} 스레드 경계에서 MDC(correlation id)를 잃지 않도록 TaskDecorator를 심는다.
@@ -23,13 +28,37 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
  * <p>참고: {@code SchedulerConfig.taskScheduler}는 직접 {@code new}로 만드는 빈이라 이 TaskDecorator가
  * 적용되지 않는다. 스케줄러는 애초에 물려받을 요청 id가 없어 각 tick이 스스로 cid를 발급한다
  * ({@code CorrelationIds.startTask}).
+ *
+ * <p><b>큐 상한과 넘칠 때(문서 38 D6, 2026-12-02 결정).</b> 풀 크기·큐 상한은 {@code spring.task.execution.pool.*}
+ * (application.yml)가 정하고, 큐가 차면 {@link ThreadPoolExecutor.CallerRunsPolicy} — 작업을 제출한 스레드가 직접 돈다.
+ * 거절(Abort)이면 운동 시작이 «분석 요청이 안 나간 세션» 으로 남고, 버리기(Discard)면 조용히 같은 일이 난다.
+ * CallerRuns 는 유실이 없고, 제출한 쪽(운동 시작 요청)이 느려지는 것이 곧 역압이다.
+ * 그 일이 얼마나 자주 나는지 {@value #CALLER_RUNS_METRIC} 카운터로 센다 — 0 이 아니면 풀이나 AI 쪽이 모자란 것이다.
  */
 @Configuration
 public class AsyncConfig {
 
+    static final String CALLER_RUNS_METRIC = "shadowfit.async.caller_runs";
+
     @Bean(name = "applicationTaskExecutor")
-    public TaskExecutor applicationTaskExecutor(ThreadPoolTaskExecutorBuilder builder) {
+    public TaskExecutor applicationTaskExecutor(ThreadPoolTaskExecutorBuilder builder, MeterRegistry meterRegistry) {
         ThreadPoolTaskExecutor executor = builder.taskDecorator(CorrelationIds::wrap).build();
+        executor.setRejectedExecutionHandler(countingCallerRuns(
+                Counter.builder(CALLER_RUNS_METRIC)
+                        .description("@Async 큐가 차서 제출한 스레드가 직접 실행한 횟수(문서 38 D6)")
+                        .tag("name", "applicationTaskExecutor")
+                        .register(meterRegistry)));
         return executor;
+    }
+
+    /** CallerRuns 에 횟수 세기를 얹는다. 풀이 이미 닫혔으면(종료 중) CallerRuns 와 같이 버린다 — 그때 세지 않는다. */
+    static RejectedExecutionHandler countingCallerRuns(Counter counter) {
+        ThreadPoolExecutor.CallerRunsPolicy callerRuns = new ThreadPoolExecutor.CallerRunsPolicy();
+        return (task, pool) -> {
+            if (!pool.isShutdown()) {
+                counter.increment();
+            }
+            callerRuns.rejectedExecution(task, pool);
+        };
     }
 }

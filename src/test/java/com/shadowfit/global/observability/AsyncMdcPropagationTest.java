@@ -32,7 +32,7 @@ class AsyncMdcPropagationTest {
         ThreadPoolTaskExecutorBuilder builder = new ThreadPoolTaskExecutorBuilder()
                 .corePoolSize(1)
                 .maxPoolSize(1);
-        ThreadPoolTaskExecutor created = (ThreadPoolTaskExecutor) new AsyncConfig().applicationTaskExecutor(builder);
+        ThreadPoolTaskExecutor created = (ThreadPoolTaskExecutor) new AsyncConfig().applicationTaskExecutor(builder, new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
         created.initialize();
         return created;
     }

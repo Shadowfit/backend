@@ -151,6 +151,20 @@ spring:
     caffeine:
       spec: expireAfterWrite=1h,maximumSize=500,recordStats
 
+  # @Async 풀(applicationTaskExecutor) 상한 — 문서 38 D6, 2026-12-02 결정.
+  # 지금 이 풀을 쓰는 것은 «운동 시작 → AI 에 분석 시작 알리기»(sendAnalysisRequestToFastApi) 하나다.
+  # Boot 기본값은 큐 상한이 없어(Integer.MAX_VALUE) AI 가 느려지면 작업이 메모리에 무한히 쌓였다.
+  # 큐가 차면 거절하지 않고 **그 요청을 처리하던 스레드가 직접 보낸다**(CallerRuns, AsyncConfig) — 유실 없이 시작 응답만
+  # 느려지고, 그 느려짐이 클라이언트 쪽 역압이 된다. 큐 길이·caller-runs 횟수는 지표로 나간다.
+  # ⚠️ 값은 실측이 아니다. core 8 은 Boot 기본값 그대로, max 는 그 두 배, 큐 100 은 «AI 가 몇 초 멈춰도 시작이 막히지 않는»
+  #    안전판이다. 운동 시작 도착률을 재면 다시 정한다.
+  task:
+    execution:
+      pool:
+        core-size: ${ASYNC_POOL_CORE:8}
+        max-size: ${ASYNC_POOL_MAX:16}
+        queue-capacity: ${ASYNC_QUEUE_CAPACITY:100}
+
 # [2] gRPC 설정 (최상단 레벨)
 grpc:
   port: 6565
