@@ -50,12 +50,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * {@code allowCredentials(true)} 조합(= 어떤 오리진이든 그대로 echo)은 이슈 #149 에서 성격이 다른
  * <i>하드닝</i> 항목으로 분리돼 있고, 아직 결정되지 않았다. 이 테스트는 그 부분을 고정하지 않는다.
  */
-@SpringBootTest
+// 허용 출처는 2026-12-02 부터 설정값이다(WebConfig). 테스트 기본값은 «불허» 라, 여기서 쓰는 ORIGIN 을 명시한다.
+@SpringBootTest(properties = "cors.allowed-origins=" + CorsPreflightTest.ORIGIN)
 @AutoConfigureMockMvc
 @DisplayName("CORS preflight — 실제 쓰는 메서드를 전부 허용한다")
 class CorsPreflightTest {
 
-    private static final String ORIGIN = "http://localhost:3000";
+    static final String ORIGIN = "http://localhost:3000";
 
     @Autowired private MockMvc mockMvc;
 

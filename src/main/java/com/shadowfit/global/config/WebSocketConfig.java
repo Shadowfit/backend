@@ -29,6 +29,11 @@ public class WebSocketConfig implements WebSocketConfigurer {
                 .addInterceptors(jwtHandshakeInterceptor)
                 // SockJS 폴백 없음 — 클라이언트는 프론트(React Native/Expo 등) 자체 WebSocket
                 // 클라이언트를 쓰므로 브라우저 구형 폴백이 필요 없다.
+                // 출처를 cors.allowed-origins 로 좁히지 않는다 (보안 점검 2026-12-02 에 검토).
+                // ① 핸드셰이크 인증이 쿠키가 아니라 토큰(JwtHandshakeInterceptor)이라, 다른 사이트가 사용자
+                //    브라우저로 연결해도 토큰 없이는 못 붙는다(크로스 사이트 WebSocket 탈취가 성립하지 않는다).
+                // ② React Native(안드로이드)는 연결 URL 로 Origin 을 채워 보내서, 프록시 뒤에서는 그 값이
+                //    관리자 웹 주소 목록과 안 맞아 앱 연결이 막힐 수 있다.
                 .setAllowedOriginPatterns("*");
     }
 }

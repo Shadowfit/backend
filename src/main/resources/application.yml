@@ -576,3 +576,8 @@ pose-data:
 logging:
   level:
     root: ${LOG_LEVEL_ROOT:INFO}
+
+# CORS 허용 출처 (보안 점검 2026-12-02, WebConfig 주석). 쉼표로 구분.
+# base 는 비어 있음 = 다른 출처의 브라우저 요청 불허(안전 기본). dev 는 *, prod 는 CORS_ALLOWED_ORIGINS 필수.
+cors:
+  allowed-origins: ""

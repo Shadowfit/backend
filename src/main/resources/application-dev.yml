@@ -22,3 +22,7 @@ logging:
   level:
     com.shadowfit: DEBUG
     net.devh: DEBUG
+
+# CORS — 개발 편의로 전부 허용 (Expo 웹·로컬 도구). 관리자 웹 개발 서버는 Vite proxy 라 CORS 를 안 탄다.
+cors:
+  allowed-origins: "*"

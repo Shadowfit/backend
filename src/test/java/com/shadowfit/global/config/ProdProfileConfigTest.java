@@ -58,4 +58,12 @@ class ProdProfileConfigTest {
                 .as("환경변수로 받되 기본값은 어디서 돌아도 안전한 쪽이어야 한다")
                 .isEqualTo("${FORWARD_HEADERS_STRATEGY:none}");
     }
+
+    @Test
+    @DisplayName("🔴 CORS 허용 출처에 기본값이 없다 — 안 주면 기동이 실패해야 한다")
+    void corsOriginsHasNoDefault() throws IOException {
+        // 기본값(${X:...})을 두면 설정 누락이 «전부 허용» 이나 «관리자 웹이 조용히 깨짐» 으로 샌다.
+        assertThat(String.valueOf(load().getProperty("cors.allowed-origins")))
+                .isEqualTo("${CORS_ALLOWED_ORIGINS}");
+    }
 }

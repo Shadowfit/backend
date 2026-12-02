@@ -15,6 +15,12 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 @Configuration
 @EnableWebSecurity
@@ -43,6 +49,13 @@ public class SecurityConfig {
     // 전략을 바꾸는 게 아니라 필요한 값을 인자로 넘기거나 DelegatingSecurityContextExecutor
     // 처럼 **제출 시점에 복사하는** 장치를 쓸 것.
 
+    static final String CONTENT_SECURITY_POLICY = "Content-Security-Policy";
+    static final String API_CSP = "default-src 'none'; frame-ancestors 'none'";
+    private static final RequestMatcher SWAGGER_PATHS = new OrRequestMatcher(
+            PathPatternRequestMatcher.withDefaults().matcher("/swagger-ui/**"),
+            PathPatternRequestMatcher.withDefaults().matcher("/swagger-ui.html"),
+            PathPatternRequestMatcher.withDefaults().matcher("/v3/api-docs/**"));
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
@@ -69,6 +82,15 @@ public class SecurityConfig {
         // JWT 필터 추가
         http.addFilterBefore(new JwtAuthFilter(customUserDetailsService, jwtUtil, objectMapper),
                 UsernamePasswordAuthenticationFilter.class);
+
+        // CSP (보안 점검 2026-12-02). 이 서버는 JSON·이미지만 돌려주므로 문서가 아무것도 불러오지 못하고
+        // 어디에도 프레임으로 못 들어가게 한다. Spring Security 기본 헤더(X-Content-Type-Options·
+        // X-Frame-Options·Cache-Control, HTTPS 면 HSTS)는 그대로 두고 이것만 더한다.
+        // Swagger UI 는 스크립트·스타일을 불러와야 해서 뺀다 — base·prod 에서는 꺼져 있어(application.yml)
+        // 그 경로에 응답할 핸들러가 없다.
+        http.headers(headers -> headers.addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                new NegatedRequestMatcher(SWAGGER_PATHS),
+                new StaticHeadersWriter(CONTENT_SECURITY_POLICY, API_CSP))));
 
         http.exceptionHandling(exception -> exception
                 .authenticationEntryPoint(authenticationEntryPoint)
