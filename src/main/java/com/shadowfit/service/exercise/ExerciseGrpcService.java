@@ -13,6 +13,11 @@ import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.dao.TransientDataAccessException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.shadowfit.grpc.*;
@@ -113,7 +118,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
                 // 🔴 클래스명을 같이 찍는다. 예전엔 메시지만 찍었는데, 그 탓에 «데드락인데 재시도가
                 //    안 돌았다» 를 로그 한 줄로 못 닫고 라운드를 하나 태워서야 알았다 (#416).
                 log.error("저장 실패: {} — {}", e.getClass().getSimpleName(), e.getMessage());
-                responseObserver.onError(io.grpc.Status.INTERNAL
+                responseObserver.onError(statusForUnexpected(e)
                         .withDescription(e.getClass().getSimpleName() + ": " + e.getMessage())
                         .asRuntimeException());
             }
@@ -309,7 +314,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
             rejectWith("기준 좌표 저장", request.getExerciseId(), e, responseObserver);
         } catch (Exception e) {
             log.error("기준 좌표 저장 중 에러: {} — {}", e.getClass().getSimpleName(), e.getMessage());
-            responseObserver.onError(io.grpc.Status.INTERNAL
+            responseObserver.onError(statusForUnexpected(e)
                     .withDescription("DB 저장 실패: " + e.getMessage())
                     .asRuntimeException());
         }
@@ -351,7 +356,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
                 rejectWith("세션 종료", request.getSessionId(), e, responseObserver);
             } catch (Exception e) {
                 log.error("세션 종료 gRPC 처리 중 에러: {} — {}", e.getClass().getSimpleName(), e.getMessage());
-                responseObserver.onError(io.grpc.Status.INTERNAL
+                responseObserver.onError(statusForUnexpected(e)
                         .withDescription(e.getClass().getSimpleName() + ": " + e.getMessage())
                         .asRuntimeException());
             }
@@ -395,7 +400,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
                 rejectWith("피드백 batch", request.getSessionId(), e, responseObserver);
             } catch (Exception e) {
                 log.error("피드백 batch 처리 중 에러: {}", e.getMessage());
-                responseObserver.onError(io.grpc.Status.INTERNAL
+                responseObserver.onError(statusForUnexpected(e)
                         .withDescription(e.getMessage())
                         .asRuntimeException());
             }
@@ -439,7 +444,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
                         .asRuntimeException());
             } catch (Exception e) {
                 log.error("미인정 시도 저장 실패: {} — {}", e.getClass().getSimpleName(), e.getMessage());
-                responseObserver.onError(io.grpc.Status.INTERNAL
+                responseObserver.onError(statusForUnexpected(e)
                         .withDescription(e.getClass().getSimpleName() + ": " + e.getMessage())
                         .asRuntimeException());
             }
@@ -473,6 +478,39 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
             case 429: return io.grpc.Status.RESOURCE_EXHAUSTED;
             default:  return io.grpc.Status.INTERNAL;
         }
+    }
+
+    /**
+     * 예상하지 못한 예외의 gRPC 상태 (문서 38 D8). 예전에는 전부 {@code INTERNAL} 이었다.
+     *
+     * <p><b>왜 가르나.</b> AI 쪽 재시도는 {@code ABORTED}·{@code UNAVAILABLE}·{@code DEADLINE_EXCEEDED}·
+     * {@code RESOURCE_EXHAUSTED} 만 다시 던진다({@code ai-server/app/grpc/spring_client.py _RETRYABLE_CODES}).
+     * 그래서 DB 가 몇 초 흔들려 낙관락 충돌이나 연결 실패가 나도 {@code INTERNAL} 이면 AI 는 «영구 실패» 로 읽고
+     * 포기한다 — {@code CompleteAnalysis} 라면 그 세션의 결과가 사라진다(#799). 다시 보내면 대개 성공하는 실패는
+     * 그렇게 말해 줘야 한다.
+     *
+     * <ul>
+     *   <li>다른 쓰기에 진 것(낙관락·비관락·데드락·잠금 대기 — {@link ConcurrencyFailureException} 계열) → {@code ABORTED}.
+     *       gRPC 규약에서 «트랜잭션 중단, 상위에서 다시 시도» 자리다</li>
+     *   <li>DB 에 잠깐 못 닿은 것(연결 실패·시간 초과·트랜잭션 시작 실패) → {@code UNAVAILABLE}</li>
+     *   <li>그 밖 → {@code INTERNAL}(지금처럼)</li>
+     * </ul>
+     * 예외는 원인 사슬을 따라가며 본다 — 트랜잭션 프록시·JPA 가 한 겹씩 감싸서 던지는 일이 흔하다.
+     */
+    static io.grpc.Status statusForUnexpected(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof ConcurrencyFailureException) {
+                return io.grpc.Status.ABORTED;
+            }
+            if (t instanceof TransientDataAccessException
+                    || t instanceof RecoverableDataAccessException
+                    || t instanceof DataAccessResourceFailureException
+                    || t instanceof CannotCreateTransactionException
+                    || t instanceof java.sql.SQLTransientException) {
+                return io.grpc.Status.UNAVAILABLE;
+            }
+        }
+        return io.grpc.Status.INTERNAL;
     }
 
     /** 상태코드 + 설명을 실어 거절한다. 설명이 없으면 상대 로그에 «왜» 가 안 남는다(#209 §1). */
