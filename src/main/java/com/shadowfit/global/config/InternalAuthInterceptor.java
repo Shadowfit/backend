@@ -7,6 +7,9 @@ import io.grpc.Status;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 @Component
 public class InternalAuthInterceptor implements ServerInterceptor {
     @Value("${internal.api.token}")
@@ -25,7 +28,7 @@ public class InternalAuthInterceptor implements ServerInterceptor {
         String authHeader = headers.get(authKey);
 
         // 8. [검문 실시] 토큰이 없거나, 우리가 가진 비밀번호와 다르면?
-        if (authHeader == null || !authHeader.equals("Bearer " + internalToken)) {
+        if (!matches(authHeader, internalToken)) {
             // 9. "너 누구야!" 하고 연결을 즉시 끊어버립니다. (UNAUTHENTICATED)
             call.close(Status.UNAUTHENTICATED.withDescription("유효하지 않은 토큰"), new Metadata());
 
@@ -35,6 +38,24 @@ public class InternalAuthInterceptor implements ServerInterceptor {
 
         // 10. [통과] 신분증이 확실하면, 안내자(nextt)에게 "다음 로직(Service)으로 보내줘"라고 시킵니다.
         return nextt.startCall(call, headers);
+    }
+
+    /**
+     * 헤더가 {@code "Bearer " + token} 과 같은가.
+     *
+     * <p>🔴 {@code String.equals} 를 쓰지 않는다. equals 는 처음 다른 글자에서 바로 끝나서, 응답 시간
+     * 차이로 토큰을 앞에서부터 한 글자씩 맞혀 볼 여지가 생긴다(타이밍 공격). {@link MessageDigest#isEqual}
+     * 은 길이가 같으면 끝까지 비교한다. 길이가 다르면 바로 false 지만 그때 새는 것은 «길이» 뿐이다.
+     *
+     * <p>토큰이 비어 있으면 통과시키지 않는다 — 그대로 두면 헤더 {@code "Bearer "} 하나로 열린다.
+     */
+    static boolean matches(String authHeader, String token) {
+        if (authHeader == null || token == null || token.isEmpty()) {
+            return false;
+        }
+        byte[] expected = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
+        byte[] actual = authHeader.getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(expected, actual);
     }
 
 }
