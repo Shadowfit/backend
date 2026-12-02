@@ -389,4 +389,57 @@ class ExerciseGrpcServiceTest {
 
         assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.INTERNAL);
     }
+
+    // ── 문서 38 D8: 예상 못한 예외 중 «다시 보내면 대개 성공하는» 것은 INTERNAL 이 아니다 ─────────────
+
+    private Status completeAnalysisExpectingError(RuntimeException thrown) {
+        SessionCompleteRequest request = SessionCompleteRequest.newBuilder().setSessionId(1L).build();
+        @SuppressWarnings("unchecked")
+        StreamObserver<SessionCompleteResponse> obs = mock(StreamObserver.class);
+        doThrow(thrown).when(sessionService).completeSession(any());
+        grpcService.completeAnalysis(request, obs);
+        ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
+        verify(obs).onError(captor.capture());
+        return ((StatusRuntimeException) captor.getValue()).getStatus();
+    }
+
+    @Test
+    @DisplayName("completeAnalysis — 낙관락 충돌은 ABORTED (AI 가 다시 보낸다, #799 유실 경로를 막는다)")
+    void completeAnalysis_optimisticLock_mapsToAborted() {
+        assertThat(completeAnalysisExpectingError(
+                new org.springframework.orm.ObjectOptimisticLockingFailureException(Object.class, 1L)).getCode())
+                .isEqualTo(Status.Code.ABORTED);
+    }
+
+    @Test
+    @DisplayName("completeAnalysis — DB 연결 실패는 UNAVAILABLE")
+    void completeAnalysis_dbDown_mapsToUnavailable() {
+        assertThat(completeAnalysisExpectingError(
+                new org.springframework.transaction.CannotCreateTransactionException("Could not open JPA EntityManager")).getCode())
+                .isEqualTo(Status.Code.UNAVAILABLE);
+    }
+
+    @Test
+    @DisplayName("한 겹 감싸여 와도 원인을 보고 가른다")
+    void statusForUnexpected_followsCauseChain() {
+        RuntimeException wrapped = new RuntimeException("트랜잭션 커밋 실패",
+                new org.springframework.dao.QueryTimeoutException("query timeout"));
+        assertThat(ExerciseGrpcService.statusForUnexpected(wrapped).getCode()).isEqualTo(Status.Code.UNAVAILABLE);
+        assertThat(ExerciseGrpcService.statusForUnexpected(
+                new RuntimeException(new org.springframework.dao.DeadlockLoserDataAccessException("deadlock", null))).getCode())
+                .isEqualTo(Status.Code.ABORTED);
+        assertThat(ExerciseGrpcService.statusForUnexpected(
+                new RuntimeException(new java.sql.SQLTransientConnectionException("pool timeout"))).getCode())
+                .isEqualTo(Status.Code.UNAVAILABLE);
+    }
+
+    @Test
+    @DisplayName("정말 모르는 예외는 여전히 INTERNAL — 재시도해도 안 되는 실패를 재시도하게 만들지 않는다")
+    void statusForUnexpected_unknownStaysInternal() {
+        assertThat(ExerciseGrpcService.statusForUnexpected(new IllegalStateException("버그")).getCode())
+                .isEqualTo(Status.Code.INTERNAL);
+        assertThat(ExerciseGrpcService.statusForUnexpected(
+                new org.springframework.dao.DataIntegrityViolationException("unique")).getCode())
+                .as("제약 위반은 다시 보내도 같다").isEqualTo(Status.Code.INTERNAL);
+    }
 }
