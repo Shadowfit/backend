@@ -27,6 +27,8 @@ public class SessionReportResponseDto {
      * 리포트 화면이 «사람이 안 보였다» / «전신이 안 들어왔다» / «동작이 반복으로 인정되지 않았다» 를 가르는 근거다.
      */
     private String measurementStatus;
+    /** AI 완료 콜백 없이 pose_data 만으로 완료된 세션(이슈 #799). 앱이 «AI 요약 없이 완료» 로 표시한다. */
+    private boolean completedWithoutAi;
     private int totalReps;
     /**
      * «미인정 시도» 수 (2026-10-21, V35) — 내려갔다 올라왔지만 {@code totalReps} 에 안 들어간 시도. 횟수·세트에는 안 들어가지만
@@ -131,6 +133,7 @@ public class SessionReportResponseDto {
         dto.setAvgSyncRate(intOrZero(session.getAvgSyncRate()));
         dto.setScoreAvailable(session.getAvgSyncRate() != null);
         dto.setMeasurementStatus(session.getMeasurementStatus() == null ? null : session.getMeasurementStatus().name());
+        dto.setCompletedWithoutAi(session.isCompletedWithoutAi());
         dto.setTotalReps(session.getTotalReps() == null ? 0 : session.getTotalReps());
         dto.setWorkoutMinutes((int) java.time.Duration.between(session.getStartTime(), session.getEndTime()).toMinutes());
         // 칼로리만은 null 을 접지 않는다(2026-10-21) — 체중이 없어 못 잰 세션이 실재하게 됐고, 0 으로 접으면 «소모 칼로리 0»

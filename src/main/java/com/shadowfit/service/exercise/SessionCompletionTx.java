@@ -82,7 +82,8 @@ public class SessionCompletionTx {
         List<RepSummaryProjection> reps = poseDataRepository.findRepSummaries(session.getId(), session.getStartTime());
         // «미인정 시도»(V35) — 싱크 통계와 리포트에 들어가고 세트·횟수에는 안 들어간다. 한 번 읽어 둘 다 쓴다.
         List<RejectedAttemptProjection> rejectedAttempts = rejectedAttemptRepository.findSummariesBySessionId(session.getId());
-        SyncStats sync = resolveSyncStats(session, reps, rejectedAttempts, request);
+        SyncStats sync = resolveSyncStats(session, reps, rejectedAttempts,
+                request.getTotalReps(), request.getAvgSyncRate(), request.getMaxSyncRate(), request.getMinSyncRate());
 
         // 칼로리도 AI 값(request.getCaloriesBurned())을 쓰지 않는다 — AI 는 체중을 몰라 늘 0.0 을 보낸다
         // (exercise_servicer.py «칼로리 계산은 추후»). 체중을 가진 여기서 시작~완료 시각으로 추정하고,
@@ -111,6 +112,79 @@ public class SessionCompletionTx {
                 ? MeasurementStatus.fromProto(request.getMeasurementStatus())
                 : null);
 
+        finishCompletion(session, reps, rejectedAttempts, calories, "ai-callback");
+    }
+
+    /**
+     * [타임아웃 리컨실리에이션] AI 완료 콜백이 끝내 안 온 세션을 <b>pose_data 만으로</b> 완료시킨다 (이슈 #799).
+     *
+     * <p><b>왜</b> — AI→Spring {@code CompleteAnalysis} 는 아웃박스가 아니라 AI 인메모리 재시도(3회, 약 19초)뿐이다.
+     * Spring 이 그보다 오래 못 받으면(배포·재기동) 결과가 사라지고, 세션은 타임아웃 스케줄러가 FAILED 로 걷었다 —
+     * 사용자가 실제로 한 반복이 pose_data 에 남아 있는데도 리포트·출석·피드가 안 생겼다. 싱크 통계·세트·리포트는
+     * 원래부터 여기서 pose_data 로 계산하므로(#75) AI 결과 없이도 같은 값을 만들 수 있다.
+     *
+     * <p><b>AI 결과와 다른 점</b> — 횟수는 pose_data 의 rep 수다(AI 의 total_reps 가 아니다. 프레임 배치가 유실된 rep 은 빠질 수 있다).
+     * 측정 사유는 비운다 — 기록이 있는 세션만 이 경로를 타므로 «측정됨» 이다. 그리고 {@code completedWithoutAi} 를 켜 앱이 구분해 보이게 한다.
+     *
+     * <p><b>기록이 없으면</b> {@code false} 를 돌려주고 아무것도 안 바꾼다 — 호출 측(스케줄러)이 예전대로 FAILED 로 걷는다.
+     *
+     * <p><b>AI 통보</b> — {@code failIfInProgress} 와 같은 규칙으로 STOP_ANALYSIS 를 같은 트랜잭션에 적재한다. AI 메모리의 세션 상태를
+     * 지우기 위해서다. AI 가 그 통보에 {@code CompleteAnalysis} 로 답해도 {@link Session#complete} 의 멱등 가드가 걸러 이 완료가 남는다.
+     * 사용자가 종료를 눌러 {@code endTime} 이 이미 있으면 그때 통보가 적재됐으므로 다시 넣지 않는다.
+     *
+     * <p><b>완료 시각</b> — {@code now}(스케줄러가 돈 시각)가 아니다. 그러면 유휴 대기 시간만큼 운동 시간·칼로리가 부풀려진다.
+     * 사용자가 종료했으면 그 시각, 아니면 마지막 활동 시각을 쓴다.
+     *
+     * <p>AI 콜백과 동시에 돌면 낙관적 락 예외가 난다 — 호출 측이 잡고 양보한다(AI 결과 우선, 기존 계약).
+     *
+     * @return 이번 호출이 완료시켰으면 {@code true}, IN_PROGRESS 가 아니거나 기록이 없으면 {@code false}
+     */
+    @Transactional
+    public boolean completeFromPoseDataIfStillInProgress(Long sessionId, LocalDateTime now) {
+        Session session = sessionRepository.findById(sessionId).orElse(null);
+        if (session == null || session.getStatus() != Status.IN_PROGRESS) {
+            return false;
+        }
+        List<RepSummaryProjection> reps = poseDataRepository.findRepSummaries(session.getId(), session.getStartTime());
+        List<RejectedAttemptProjection> rejectedAttempts = rejectedAttemptRepository.findSummariesBySessionId(session.getId());
+        if (reps.isEmpty() && rejectedAttempts.isEmpty()) {
+            return false;
+        }
+        // AI 값이 없으니 폴백(구버전 AI 분기)은 안 탄다 — totalReps 0 을 넘긴다.
+        SyncStats sync = resolveSyncStats(session, reps, rejectedAttempts, 0, 0, 0, 0);
+
+        boolean hadEndTime = session.getEndTime() != null;
+        LocalDateTime completedAt = reconciledCompletedAt(session, now);
+        java.math.BigDecimal calories = calorieEstimator.estimate(
+                session.getMember().getWeight(), session.getStartTime(), completedAt);
+
+        if (!session.complete(reps.size(), sync, calories, completedAt)) {
+            return false;
+        }
+        session.recordMeasurementStatus(null);
+        session.markCompletedWithoutAi();
+
+        if (!hadEndTime) {
+            outboxEventRepository.save(OutboxEvent.stopAnalysis(session.getId(), CorrelationIds.current()));
+        }
+
+        finishCompletion(session, reps, rejectedAttempts, calories, "timeout-pose-data");
+        return true;
+    }
+
+    /** 리컨실리에이션의 완료 시각 — 사용자가 누른 종료 시각, 없으면 마지막 활동 시각, 둘 다 없거나 시작보다 앞서면 {@code now}. */
+    static LocalDateTime reconciledCompletedAt(Session session, LocalDateTime now) {
+        LocalDateTime candidate = session.getEndTime() != null ? session.getEndTime() : session.getLastActiveAt();
+        if (candidate == null || candidate.isBefore(session.getStartTime()) || candidate.isAfter(now)) {
+            return now;
+        }
+        return candidate;
+    }
+
+    /** 완료 전이 뒤의 공통 반영 — AI 콜백과 리컨실리에이션이 같은 규칙으로 세트·일지·리포트·피드를 만든다. */
+    private void finishCompletion(Session session, List<RepSummaryProjection> reps,
+                                  List<RejectedAttemptProjection> rejectedAttempts,
+                                  java.math.BigDecimal calories, String source) {
         sessionRepository.saveAndFlush(session);
 
         // 세트 표는 첫 완료 전이에서만 채워진다 — 위 멱등 가드 뒤라 재전송에 중복 INSERT 가 없다.
@@ -136,7 +210,7 @@ public class SessionCompletionTx {
 
         enqueueGroupFeed(session);
 
-        sessionMetrics.sessionTransition(Status.COMPLETED, "ai-callback");
+        sessionMetrics.sessionTransition(Status.COMPLETED, source);
     }
 
     /**
@@ -191,7 +265,8 @@ public class SessionCompletionTx {
      * 미인정 시도가 없는 세션은 예전과 값이 같다.
      */
     private SyncStats resolveSyncStats(Session session, List<RepSummaryProjection> reps,
-                                       List<RejectedAttemptProjection> rejectedAttempts, SessionCompleteRequest request) {
+                                       List<RejectedAttemptProjection> rejectedAttempts,
+                                       int aiTotalReps, double aiAvg, double aiMax, double aiMin) {
         // 횟수만 세는 종목은 sync_rate 자체가 없다 — AI 가 보낸 0.0 을 «싱크로율 0%» 로 저장하지 않도록 먼저 접는다.
         // (세트 표는 같은 rep 목록으로 따로 만들어지므로 여기서 통계를 비워도 세트 경계에는 영향이 없다.)
         if (ExerciseAnalysisCapabilities.isCountOnly(session)) {
@@ -203,13 +278,13 @@ public class SessionCompletionTx {
                 .filter(java.util.Objects::nonNull)
                 .toList();
 
-        if (repAverages.isEmpty() && request.getTotalReps() > 0 && request.getAvgSyncRate() > 0) {
+        if (repAverages.isEmpty() && aiTotalReps > 0 && aiAvg > 0) {
             // (1) AI 는 rep 을 셌는데 rep_number 가 안 남았다 = rep_number 를 안 보내는 구버전 AI.
             // proto3 기본값 0 으로 들어와 위 쿼리(repNumber > 0)에 안 걸린다. 배포 순서를 안 맞춰도
             // 깨지지 않게 하려던 설계인데(PoseDataService 주석), 여기서 null 로 덮으면 그 구간에
             // 통계가 통째로 사라진다. 우리가 더 잘 계산할 수 없으므로 AI 가 보낸 값을 쓴다.
             // (미인정 시도는 여기 섞지 않는다 — 그 RPC 는 rep_number 를 보내는 AI 보다 뒤에 생겨 둘이 같이 오지 않는다.)
-            return SyncStats.of(request.getAvgSyncRate(), request.getMaxSyncRate(), request.getMinSyncRate());
+            return SyncStats.of(aiAvg, aiMax, aiMin);
         }
 
         java.util.DoubleSummaryStatistics stats = repAverages.stream()
