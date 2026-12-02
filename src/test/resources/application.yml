@@ -120,3 +120,9 @@ logging:
   level:
     root: WARN
     com.shadowfit: INFO
+
+# 스케줄러 잠금(ShedLock, 문서 38 D7)을 끈다 — 위처럼 Flyway 가 꺼져 있어 잠금 테이블(V38)이 없다.
+# 켜 두면 @SchedulerLock 이 붙은 스케줄러를 테스트가 직접 부를 때마다 없는 테이블을 찾다 실패한다.
+# 잠금 동작 자체는 SchedulerLockTest 가 테이블을 만들고 켠 채로 본다.
+shedlock:
+  enabled: false

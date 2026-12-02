@@ -7,6 +7,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -79,6 +80,8 @@ public class OutboxRetentionCleaner {
         sessionMetrics.registerOutboxFailedGauge(() -> repository.countByStatus(OutboxStatus.FAILED));
     }
 
+    // 서버가 둘 이상이어도 한 곳에서만 돈다(문서 38 D7, SchedulerLockConfig). 대량 DELETE 가 겹치면 잠금 경합이 난다.
+    @SchedulerLock(name = "outboxRetention", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @Scheduled(fixedDelayString = "${outbox.retention.interval-minutes:60}m",
                initialDelayString = "${outbox.retention.initial-delay-minutes:5}m")
     public void scheduledCleanup() {

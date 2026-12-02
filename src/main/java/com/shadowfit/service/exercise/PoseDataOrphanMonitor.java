@@ -6,6 +6,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -87,6 +88,8 @@ public class PoseDataOrphanMonitor {
      * 기본 주기는 매일 새벽 4시 30분 — {@code PoseDataPartitionScheduler}(4시)가 만료 파티션을
      * 드롭한 <b>뒤에</b> 세야, 곧 사라질 행까지 세어 값이 부풀지 않는다.
      */
+    // 서버가 둘 이상이어도 한 곳에서만 돈다(문서 38 D7, SchedulerLockConfig). 전체 스캔이 두 번 도는 것을 막는다.
+    @SchedulerLock(name = "poseDataOrphanMonitor", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     @Scheduled(cron = "${pose-data.orphan-monitor.check-cron:0 30 4 * * *}")
     public void refresh() {
         // 요청 원점이 없는 흐름이라 실행 1회를 하나의 cid 로 묶는다(SessionTimeoutScheduler 패턴).
