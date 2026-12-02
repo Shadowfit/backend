@@ -15,6 +15,9 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(405, "C002", "허용되지 않은 HTTP 메서드입니다."),
     INTERNAL_SERVER_ERROR(500, "C003", "서버 내부 오류가 발생했습니다."),
     RESOURCE_NOT_FOUND(404, "C006", "요청한 경로를 찾을 수 없습니다."),
+    // 관리자 — 실패한 아웃박스 재전송(문서 38 D2)
+    OUTBOX_EVENT_NOT_FOUND(404, "OB001", "존재하지 않는 아웃박스 이벤트입니다."),
+    OUTBOX_NOT_REQUEUEABLE(409, "OB002", "다시 보낼 수 없는 이벤트입니다(이미 다시 보냈거나 재전송 대상이 아닌 종류)."),
     FILE_TOO_LARGE(413, "C007", "파일 크기가 제한을 초과했습니다."),
     UNSUPPORTED_MEDIA_TYPE(415, "C008", "지원하지 않는 Content-Type 입니다."),
     // 인증 필터가 회원 조회 중 DB 장애를 만났을 때(#848). 토큰이 틀린 것(401)이 아니라 서버가 잠시 못 받는 것이다.

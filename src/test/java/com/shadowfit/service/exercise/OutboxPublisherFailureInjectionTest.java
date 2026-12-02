@@ -280,6 +280,9 @@ class OutboxPublisherFailureInjectionTest {
                     .isAfter(LocalDateTime.now());
             assertThat(after.getLockedBy()).isNull();
             assertThat(after.getLockExpiresAt()).isNull();
+            assertThat(after.getLastError())
+                    .as("관리자 화면이 «왜 실패했나» 를 보여 줄 수 있게 원인을 남긴다(문서 38 D2)")
+                    .isEqualTo("RuntimeException: 송신 중 프로세스 이상");
         }
 
         @Test
@@ -375,7 +378,7 @@ class OutboxPublisherFailureInjectionTest {
             when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean()))
                     .thenThrow(new RuntimeException("송신 예외"));
             doThrow(new RuntimeException("DB 쓰기 실패 흉내"))
-                    .when(outboxEventStore).recordRetry(anyLong(), anyString(), any());
+                    .when(outboxEventStore).recordRetry(anyLong(), anyString(), any(), any());
             OutboxEvent seeded = pending();
 
             publisher.dispatchPending();

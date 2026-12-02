@@ -121,6 +121,11 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                  @Param("sentAt") LocalDateTime sentAt);
 
     /** 재시도 예약 — {@code PENDING} 으로 되돌리고 백오프를 건다. 소유권 조건은 {@link #markSent} 와 동일. */
+    default int markForRetry(Long id, String lockedBy, LocalDateTime nextRetryAt) {
+        return markForRetry(id, lockedBy, nextRetryAt, null);
+    }
+
+    /** {@link #markForRetry(Long, String, LocalDateTime)} + 실패 원인 기록(문서 38 D2). 원인이 null 이면 이전 값을 둔다. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE OutboxEvent e
@@ -128,26 +133,68 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
                    e.retryCount = e.retryCount + 1,
                    e.nextRetryAt = :nextRetryAt,
                    e.lockedBy = NULL,
-                   e.lockExpiresAt = NULL
+                   e.lockExpiresAt = NULL,
+                   e.lastError = COALESCE(:lastError, e.lastError)
              WHERE e.id = :id
                AND e.lockedBy = :lockedBy
                AND e.status = com.shadowfit.model.outbox.OutboxStatus.PROCESSING
             """)
     int markForRetry(@Param("id") Long id, @Param("lockedBy") String lockedBy,
-                     @Param("nextRetryAt") LocalDateTime nextRetryAt);
+                     @Param("nextRetryAt") LocalDateTime nextRetryAt, @Param("lastError") String lastError);
 
     /** 종료 상태의 실패(재시도 한도 초과 / AI 가 세션을 잃어 재시도가 무의미한 경우). */
+    default int markFailed(Long id, String lockedBy) {
+        return markFailed(id, lockedBy, null);
+    }
+
+    /** {@link #markFailed(Long, String)} + 실패 원인 기록(문서 38 D2). 원인이 null 이면 이전 값(마지막 재시도의 원인)을 둔다. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE OutboxEvent e
                SET e.status = com.shadowfit.model.outbox.OutboxStatus.FAILED,
                    e.lockedBy = NULL,
-                   e.lockExpiresAt = NULL
+                   e.lockExpiresAt = NULL,
+                   e.lastError = COALESCE(:lastError, e.lastError)
              WHERE e.id = :id
                AND e.lockedBy = :lockedBy
                AND e.status = com.shadowfit.model.outbox.OutboxStatus.PROCESSING
             """)
-    int markFailed(@Param("id") Long id, @Param("lockedBy") String lockedBy);
+    int markFailed(@Param("id") Long id, @Param("lockedBy") String lockedBy, @Param("lastError") String lastError);
+
+    /**
+     * 관리자 재전송(문서 38 D2) — {@code FAILED} 인 행만 {@code PENDING} 으로 되돌리고 재시도 횟수를 0 으로, 감사 기록을 남긴다.
+     *
+     * <p>조건부 갱신이라 두 관리자가 동시에 눌러도 한 번만 반영된다(두 번째는 0 행). {@code lastError} 는 지우지 않는다 —
+     * 다시 실패하면 새 원인으로 덮이고, 성공하면 «전에 왜 실패했나» 가 남는다.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE OutboxEvent e
+               SET e.status = com.shadowfit.model.outbox.OutboxStatus.PENDING,
+                   e.retryCount = 0,
+                   e.nextRetryAt = NULL,
+                   e.lockedBy = NULL,
+                   e.lockExpiresAt = NULL,
+                   e.requeueCount = e.requeueCount + 1,
+                   e.lastRequeuedAt = :now,
+                   e.lastRequeuedBy = :by
+             WHERE e.id = :id
+               AND e.status = com.shadowfit.model.outbox.OutboxStatus.FAILED
+               AND e.eventType IN :types
+            """)
+    int requeueFailed(@Param("id") Long id, @Param("types") Collection<com.shadowfit.model.outbox.OutboxEventType> types,
+                      @Param("now") LocalDateTime now, @Param("by") String by);
+
+    /** 관리자 목록 — FAILED 를 최근 것부터. {@code type} 이 null 이면 전부. */
+    @Query("""
+            SELECT e FROM OutboxEvent e
+             WHERE e.status = com.shadowfit.model.outbox.OutboxStatus.FAILED
+               AND (:type IS NULL OR e.eventType = :type)
+             ORDER BY e.id DESC
+            """)
+    org.springframework.data.domain.Page<OutboxEvent> findFailed(
+            @Param("type") com.shadowfit.model.outbox.OutboxEventType type,
+            org.springframework.data.domain.Pageable pageable);
 
     /**
      * 종료 훅 전용 — 이 인스턴스가 들고 있던 lease 를 반납한다 (#208 조치 후보 2).

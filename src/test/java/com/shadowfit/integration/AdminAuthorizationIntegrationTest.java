@@ -27,6 +27,7 @@ import java.math.BigDecimal;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -129,5 +130,21 @@ class AdminAuthorizationIntegrationTest {
         }
         org.mockito.Mockito.verify(analysisService, org.mockito.Mockito.never())
                 .extractReferencePoses(anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("전송 실패 목록·재전송(문서 38 D2) — USER 는 403, ADMIN 은 목록 200·없는 id 재전송 404")
+    void outboxFailed_adminOnly() throws Exception {
+        mockMvc.perform(get("/admin/outbox/failed").header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/admin/outbox/1/requeue").header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/admin/outbox/failed").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray());
+        mockMvc.perform(post("/admin/outbox/999999/requeue").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("OB001"));
     }
 }

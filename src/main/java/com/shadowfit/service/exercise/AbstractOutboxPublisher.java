@@ -143,9 +143,13 @@ public abstract class AbstractOutboxPublisher {
      */
     private void dispatchOne(OutboxEvent event, boolean possiblyRedelivered) {
         DispatchOutcome outcome;
+        // 실패 원인(문서 38 D2) — 예외면 예외 종류·메시지, 아니면 발행기가 돌려준 결과. 관리자 화면의 «왜 실패했나» 가 이것이다.
+        String lastError;
         try {
             outcome = dispatch(event, possiblyRedelivered);
+            lastError = outcome == DispatchOutcome.SENT ? null : "dispatch → " + outcome;
         } catch (RuntimeException e) {
+            lastError = errorSummary(e);
             // 스택은 여기서 한 번만 남긴다. 아래 RETRY 분기가 한도 초과면 «독 메시지로 종료» 를 따로 찍는다.
             log.error("아웃박스 송신 중 예외 — RETRY 로 센다 (id: {}, {}: {}, 시도: {})",
                     event.getId(), event.getAggregateType(), event.getAggregateId(), event.getRetryCount() + 1, e);
@@ -166,7 +170,7 @@ public abstract class AbstractOutboxPublisher {
             case TERMINAL_FAILED -> {
                 // 재시도가 원리상 무의미한 실패 — 한도와 무관하게 즉시 종료 상태로 보낸다. 애그리거트 먼저(위 onGivenUp 주석).
                 onGivenUp(event);
-                if (!owned(store.recordFailed(event.getId(), publisherId), event)) {
+                if (!owned(store.recordFailed(event.getId(), publisherId, lastError), event)) {
                     return;
                 }
                 sessionMetrics.outboxDispatch(lane, "failed");
@@ -177,7 +181,7 @@ public abstract class AbstractOutboxPublisher {
                 int attempts = event.getRetryCount() + 1;
                 if (attempts > maxRetry) {
                     onGivenUp(event);
-                    if (!owned(store.recordFailed(event.getId(), publisherId), event)) {
+                    if (!owned(store.recordFailed(event.getId(), publisherId, lastError), event)) {
                         return;
                     }
                     sessionMetrics.outboxDispatch(lane, "failed");
@@ -186,7 +190,7 @@ public abstract class AbstractOutboxPublisher {
                     return;
                 }
                 LocalDateTime nextAt = LocalDateTime.now().plusSeconds(backoffSeconds(attempts));
-                if (!owned(store.recordRetry(event.getId(), publisherId, nextAt), event)) {
+                if (!owned(store.recordRetry(event.getId(), publisherId, nextAt, lastError), event)) {
                     return;
                 }
                 sessionMetrics.outboxDispatch(lane, "retry");
@@ -210,6 +214,19 @@ public abstract class AbstractOutboxPublisher {
                 + "lease({}s)가 송신 데드라인 대비 너무 짧지 않은지 확인 필요",
                 event.getId(), event.getAggregateType(), event.getAggregateId(), store.lockTimeoutSeconds());
         return false;
+    }
+
+    /** 실패 원인 한 줄 — 예외 종류 + 메시지(가장 안쪽 원인까지 한 번), 컬럼 길이(500)에 맞춰 자른다. */
+    static String errorSummary(Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String s = e.getClass().getSimpleName() + ": " + e.getMessage();
+        if (root != e) {
+            s += " ← " + root.getClass().getSimpleName() + ": " + root.getMessage();
+        }
+        return s.length() > 500 ? s.substring(0, 497) + "..." : s;
     }
 
     /** 지수 백오프 1s → 2s → 4s … 상한까지. {@code 1L << n} 이 넘치지 않도록 지수를 먼저 자른다. */
