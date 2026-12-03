@@ -48,6 +48,7 @@ public class GroupFeedService {
     private final EventReactionStore eventReactionStore;
     private final MemberRepository memberRepository;
     private final EventCheerRepository eventCheerRepository;
+    private final com.shadowfit.service.member.MemberBlockService memberBlockService;
 
     @Transactional(readOnly = true)
     public GroupFeedResponseDto feed(Long groupId, Long memberId, Long beforeSeq, int size) {
@@ -56,10 +57,12 @@ public class GroupFeedService {
         int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
         long cursor = beforeSeq == null ? Long.MAX_VALUE : beforeSeq;
 
-        List<GroupEvent> events = groupEventRepository
-                .findAllByGroupIdAndSeqLessThanOrderBySeqDesc(groupId, cursor, PageRequest.of(0, safeSize));
+        // 차단 관계(양방향)인 사람의 글·응원은 빼고 준다(문서 40 R3). 리액션은 개수뿐이라 그대로 센다.
+        java.util.Set<Long> hidden = memberBlockService.hiddenMemberIds(memberId);
+        List<GroupEvent> events = groupEventRepository.findVisibleFeed(groupId, cursor,
+                com.shadowfit.service.member.MemberBlockService.forNotIn(hidden), PageRequest.of(0, safeSize));
         Map<Long, ReactionSummaryDto> summaries = summarize(events, memberId);
-        Map<Long, List<EventCheerDto>> cheers = cheersOf(events);
+        Map<Long, List<EventCheerDto>> cheers = cheersOf(events, hidden);
 
         List<GroupFeedResponseDto.Item> items = events.stream()
                 .map(e -> GroupFeedResponseDto.Item.of(e, summaries.get(e.getId()), cheers.get(e.getId())))
@@ -113,7 +116,7 @@ public class GroupFeedService {
                         .message(text)
                         .build()));
         eventCheerRepository.flush();
-        return cheersOf(List.of(event)).get(event.getId());
+        return cheersOf(List.of(event), memberBlockService.hiddenMemberIds(memberId)).get(event.getId());
     }
 
     /** 내 응원 지우기 — 없어도 200(멱등). */
@@ -121,15 +124,18 @@ public class GroupFeedService {
     public List<EventCheerDto> uncheer(Long groupId, Long seq, Long memberId) {
         GroupEvent event = target(groupId, seq, memberId);
         eventCheerRepository.deleteByEventIdAndMemberId(event.getId(), memberId);
-        return cheersOf(List.of(event)).get(event.getId());
+        return cheersOf(List.of(event), memberBlockService.hiddenMemberIds(memberId)).get(event.getId());
     }
 
-    /** 이벤트 목록의 응원을 쿼리 하나로 — 응원이 없는 글은 빈 리스트. */
-    private Map<Long, List<EventCheerDto>> cheersOf(List<GroupEvent> events) {
+    /** 이벤트 목록의 응원을 쿼리 하나로 — 응원이 없는 글은 빈 리스트. 차단 관계인 사람의 응원은 뺀다(문서 40 R3). */
+    private Map<Long, List<EventCheerDto>> cheersOf(List<GroupEvent> events, java.util.Set<Long> hidden) {
         Map<Long, List<EventCheerDto>> out = new HashMap<>();
         events.forEach(e -> out.put(e.getId(), new ArrayList<>()));
         if (!events.isEmpty()) {
             for (EventCheer c : eventCheerRepository.findAllByEventIds(events.stream().map(GroupEvent::getId).toList())) {
+                if (hidden.contains(c.getMember().getId())) {
+                    continue;
+                }
                 out.get(c.getEvent().getId()).add(EventCheerDto.from(c));
             }
         }
@@ -138,8 +144,13 @@ public class GroupFeedService {
 
     private GroupEvent target(Long groupId, Long seq, Long memberId) {
         groupService.assertActiveMember(groupId, memberId);
-        return groupEventRepository.findByGroupIdAndSeq(groupId, seq)
+        GroupEvent event = groupEventRepository.findByGroupIdAndSeq(groupId, seq)
                 .orElseThrow(() -> new BusinessException(ErrorCode.GROUP_EVENT_NOT_FOUND));
+        // 차단 관계인 사람의 글에는 반응·응원을 못 단다 — 피드에서 안 보이는 글이므로 «없는 글» 과 같은 404.
+        if (event.getSender() != null && memberBlockService.isBlockedBetween(memberId, event.getSender().getId())) {
+            throw new BusinessException(ErrorCode.GROUP_EVENT_NOT_FOUND);
+        }
+        return event;
     }
 
     private ReactionSummaryDto summaryOf(GroupEvent event, Long memberId) {

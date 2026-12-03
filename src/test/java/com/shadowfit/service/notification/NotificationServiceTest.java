@@ -40,6 +40,7 @@ class NotificationServiceTest {
     @Mock private MemberRepository memberRepository;
     @Mock private GroupMemberRepository groupMemberRepository;
     @Mock private NotificationRelay notificationRelay;
+    @Mock private com.shadowfit.service.member.MemberBlockService memberBlockService;
 
     private NotificationService service;
     private Member me, friend;
@@ -48,7 +49,7 @@ class NotificationServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new NotificationService(notificationRepository, notificationWriter, memberRepository,
-                groupMemberRepository, notificationRelay);
+                groupMemberRepository, notificationRelay, memberBlockService);
         me = member(1L, "me");
         friend = member(2L, "friend");
         when(memberRepository.findById(1L)).thenReturn(Optional.of(me));

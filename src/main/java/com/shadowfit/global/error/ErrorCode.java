@@ -191,7 +191,10 @@ public enum ErrorCode {
     NUDGE_ALREADY_SENT_TODAY(409, "N002", "오늘은 이미 재촉했습니다."),
     NUDGE_SELF_NOT_ALLOWED(400, "N003", "자기 자신은 재촉할 수 없습니다."),
     CHEER_ALREADY_SENT_TODAY(409, "N004", "오늘은 이미 응원했습니다."),
-    CHEER_SELF_NOT_ALLOWED(400, "N005", "자기 자신에게는 응원을 보낼 수 없습니다.");
+    CHEER_SELF_NOT_ALLOWED(400, "N005", "자기 자신에게는 응원을 보낼 수 없습니다."),
+
+    // --- 차단 (문서 40 R3) ---
+    BLOCK_SELF_NOT_ALLOWED(400, "BL001", "자기 자신은 차단할 수 없습니다.");
 
     private final int status;
     private final String code;

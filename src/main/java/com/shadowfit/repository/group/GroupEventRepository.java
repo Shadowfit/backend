@@ -46,6 +46,31 @@ public interface GroupEventRepository extends JpaRepository<GroupEvent, Long> {
     // 백필과 같은 uk_group_events_group_seq 를 반대 방향으로 탄다.
     List<GroupEvent> findAllByGroupIdAndSeqLessThanOrderBySeqDesc(Long groupId, Long beforeSeq, Pageable pageable);
 
+    /**
+     * {@link #findAllByGroupIdAndSeqLessThanOrderBySeqDesc} + 차단 관계인 사람의 글 제외(문서 40 R3).
+     * DB 에서 거르므로 페이지가 덜 차지 않는다 — 다음 커서 판정(«꽉 찼으면 더 있다»)이 그대로 맞다.
+     * {@code hidden} 은 비어 있으면 안 된다({@code MemberBlockService.forNotIn}). 작성자가 없는(탈퇴·시스템) 글은 남는다.
+     */
+    @org.springframework.data.jpa.repository.Query("""
+            select e from GroupEvent e
+             where e.group.id = :groupId and e.seq < :beforeSeq
+               and (e.sender is null or e.sender.id not in :hidden)
+             order by e.seq desc""")
+    List<GroupEvent> findVisibleFeed(@org.springframework.data.repository.query.Param("groupId") Long groupId,
+                                     @org.springframework.data.repository.query.Param("beforeSeq") Long beforeSeq,
+                                     @org.springframework.data.repository.query.Param("hidden") java.util.Collection<Long> hidden,
+                                     Pageable pageable);
+
+    /** {@link #findAllByGroupIdAndSeqGreaterThanOrderBySeqAsc} + 차단 관계인 사람의 글 제외(문서 40 R3). */
+    @org.springframework.data.jpa.repository.Query("""
+            select e from GroupEvent e
+             where e.group.id = :groupId and e.seq > :afterSeq
+               and (e.sender is null or e.sender.id not in :hidden)
+             order by e.seq asc""")
+    List<GroupEvent> findVisibleAfter(@org.springframework.data.repository.query.Param("groupId") Long groupId,
+                                      @org.springframework.data.repository.query.Param("afterSeq") Long afterSeq,
+                                      @org.springframework.data.repository.query.Param("hidden") java.util.Collection<Long> hidden);
+
     // 리액션 대상 — 프론트가 가진 식별자가 (groupId, seq) 라 id 가 아니라 이걸로 찾는다(§4-5 ③).
     Optional<GroupEvent> findByGroupIdAndSeq(Long groupId, Long seq);
 }
