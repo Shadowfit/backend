@@ -34,6 +34,7 @@ public class GroupController {
     private final GroupService groupService;
     private final GroupEventRepository groupEventRepository;
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
+    private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
     private final MemberAttendanceStatusService memberAttendanceStatusService;
     private final GroupAttendanceCalendarService groupAttendanceCalendarService;
 
@@ -150,7 +151,11 @@ public class GroupController {
         // 차단 관계인 사람의 글은 빼고 준다(문서 40 R3) — 피드와 같은 규칙. 실시간 WS 이벤트는 앱이 거른다.
         List<GroupEventResponseDto> events = groupEventRepository
                 .findVisibleAfter(groupId, afterSeq, com.shadowfit.service.member.MemberBlockService.forNotIn(
-                        memberBlockService.hiddenMemberIds(memberId))).stream()
+                        memberBlockService.hiddenMemberIds(memberId)),
+                        // 숨김·삭제된 글과 내가 신고한 글도 뺀다(문서 40 R2) — 피드와 같은 규칙.
+                        com.shadowfit.service.member.MemberBlockService.forNotIn(new java.util.HashSet<>(
+                                contentReportRepository.findTargetIdsByReporter(memberId,
+                                        com.shadowfit.model.moderation.ReportTargetType.FEED_POST)))).stream()
                 .map(GroupEventResponseDto::from)
                 .toList();
         return ResponseEntity.ok(events);

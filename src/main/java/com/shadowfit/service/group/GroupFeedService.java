@@ -49,6 +49,7 @@ public class GroupFeedService {
     private final MemberRepository memberRepository;
     private final EventCheerRepository eventCheerRepository;
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
+    private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
 
     @Transactional(readOnly = true)
     public GroupFeedResponseDto feed(Long groupId, Long memberId, Long beforeSeq, int size) {
@@ -58,11 +59,15 @@ public class GroupFeedService {
         long cursor = beforeSeq == null ? Long.MAX_VALUE : beforeSeq;
 
         // 차단 관계(양방향)인 사람의 글·응원은 빼고 준다(문서 40 R3). 리액션은 개수뿐이라 그대로 센다.
+        // 검수 상태가 있는(숨김·삭제) 글과 내가 신고한 글도 뺀다(R2) — 같은 쿼리에서 거르므로 커서 규칙이 그대로다.
         java.util.Set<Long> hidden = memberBlockService.hiddenMemberIds(memberId);
         List<GroupEvent> events = groupEventRepository.findVisibleFeed(groupId, cursor,
-                com.shadowfit.service.member.MemberBlockService.forNotIn(hidden), PageRequest.of(0, safeSize));
+                com.shadowfit.service.member.MemberBlockService.forNotIn(hidden),
+                com.shadowfit.service.member.MemberBlockService.forNotIn(reportedBy(memberId,
+                        com.shadowfit.model.moderation.ReportTargetType.FEED_POST)),
+                PageRequest.of(0, safeSize));
         Map<Long, ReactionSummaryDto> summaries = summarize(events, memberId);
-        Map<Long, List<EventCheerDto>> cheers = cheersOf(events, hidden);
+        Map<Long, List<EventCheerDto>> cheers = cheersOf(events, memberId, hidden);
 
         List<GroupFeedResponseDto.Item> items = events.stream()
                 .map(e -> GroupFeedResponseDto.Item.of(e, summaries.get(e.getId()), cheers.get(e.getId())))
@@ -116,7 +121,7 @@ public class GroupFeedService {
                         .message(text)
                         .build()));
         eventCheerRepository.flush();
-        return cheersOf(List.of(event), memberBlockService.hiddenMemberIds(memberId)).get(event.getId());
+        return cheersOf(List.of(event), memberId, memberBlockService.hiddenMemberIds(memberId)).get(event.getId());
     }
 
     /** 내 응원 지우기 — 없어도 200(멱등). */
@@ -124,16 +129,19 @@ public class GroupFeedService {
     public List<EventCheerDto> uncheer(Long groupId, Long seq, Long memberId) {
         GroupEvent event = target(groupId, seq, memberId);
         eventCheerRepository.deleteByEventIdAndMemberId(event.getId(), memberId);
-        return cheersOf(List.of(event), memberBlockService.hiddenMemberIds(memberId)).get(event.getId());
+        return cheersOf(List.of(event), memberId, memberBlockService.hiddenMemberIds(memberId)).get(event.getId());
     }
 
     /** 이벤트 목록의 응원을 쿼리 하나로 — 응원이 없는 글은 빈 리스트. 차단 관계인 사람의 응원은 뺀다(문서 40 R3). */
-    private Map<Long, List<EventCheerDto>> cheersOf(List<GroupEvent> events, java.util.Set<Long> hidden) {
+    private Map<Long, List<EventCheerDto>> cheersOf(List<GroupEvent> events, Long viewerId, java.util.Set<Long> hidden) {
+        // 숨김·삭제된 응원과 내가 신고한 응원도 뺀다(R2).
+        java.util.Set<Long> reported = reportedBy(viewerId, com.shadowfit.model.moderation.ReportTargetType.CHEER);
         Map<Long, List<EventCheerDto>> out = new HashMap<>();
         events.forEach(e -> out.put(e.getId(), new ArrayList<>()));
         if (!events.isEmpty()) {
             for (EventCheer c : eventCheerRepository.findAllByEventIds(events.stream().map(GroupEvent::getId).toList())) {
-                if (hidden.contains(c.getMember().getId())) {
+                if (hidden.contains(c.getMember().getId()) || c.getModerationStatus() != null
+                        || reported.contains(c.getId())) {
                     continue;
                 }
                 out.get(c.getEvent().getId()).add(EventCheerDto.from(c));
@@ -146,11 +154,20 @@ public class GroupFeedService {
         groupService.assertActiveMember(groupId, memberId);
         GroupEvent event = groupEventRepository.findByGroupIdAndSeq(groupId, seq)
                 .orElseThrow(() -> new BusinessException(ErrorCode.GROUP_EVENT_NOT_FOUND));
-        // 차단 관계인 사람의 글에는 반응·응원을 못 단다 — 피드에서 안 보이는 글이므로 «없는 글» 과 같은 404.
+        // 차단 관계인 사람의 글, 숨김·삭제된 글, 내가 신고한 글에는 반응·응원을 못 단다 —
+        // 피드에서 안 보이는 글이므로 «없는 글» 과 같은 404.
         if (event.getSender() != null && memberBlockService.isBlockedBetween(memberId, event.getSender().getId())) {
             throw new BusinessException(ErrorCode.GROUP_EVENT_NOT_FOUND);
         }
+        if (event.getModerationStatus() != null || contentReportRepository.existsByReporterIdAndTargetTypeAndTargetId(
+                memberId, com.shadowfit.model.moderation.ReportTargetType.FEED_POST, event.getId())) {
+            throw new BusinessException(ErrorCode.GROUP_EVENT_NOT_FOUND);
+        }
         return event;
+    }
+
+    private java.util.Set<Long> reportedBy(Long memberId, com.shadowfit.model.moderation.ReportTargetType type) {
+        return new java.util.HashSet<>(contentReportRepository.findTargetIdsByReporter(memberId, type));
     }
 
     private ReactionSummaryDto summaryOf(GroupEvent event, Long memberId) {

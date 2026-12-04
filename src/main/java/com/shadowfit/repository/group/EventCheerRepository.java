@@ -18,6 +18,15 @@ public interface EventCheerRepository extends JpaRepository<EventCheer, Long> {
     @Query("select c from EventCheer c join fetch c.member where c.event.id in :eventIds order by c.createdAt asc, c.id asc")
     List<EventCheer> findAllByEventIds(@Param("eventIds") Collection<Long> eventIds);
 
+    /**
+     * 자동 숨김(문서 40 R2) — 아직 정상(null)일 때만 HIDDEN 으로. 조건부라 동시 신고 여럿이 기준을 같이 넘어도 한 번만 전환된다
+     * (반환값 1 인 쪽만 «내가 숨겼다»). 이미 REMOVED 면 건드리지 않는다.
+     */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("update EventCheer x set x.moderationStatus = "
+            + "com.shadowfit.model.moderation.ModerationStatus.HIDDEN where x.id = :id and x.moderationStatus is null")
+    int hideIfVisible(@org.springframework.data.repository.query.Param("id") Long id);
+
     @Modifying
     @Query("delete from EventCheer c where c.event.id = :eventId and c.member.id = :memberId")
     int deleteByEventIdAndMemberId(@Param("eventId") Long eventId, @Param("memberId") Long memberId);

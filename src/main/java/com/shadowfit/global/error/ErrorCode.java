@@ -194,7 +194,16 @@ public enum ErrorCode {
     CHEER_SELF_NOT_ALLOWED(400, "N005", "자기 자신에게는 응원을 보낼 수 없습니다."),
 
     // --- 차단 (문서 40 R3) ---
-    BLOCK_SELF_NOT_ALLOWED(400, "BL001", "자기 자신은 차단할 수 없습니다.");
+    BLOCK_SELF_NOT_ALLOWED(400, "BL001", "자기 자신은 차단할 수 없습니다."),
+
+    // --- 신고·검수 (문서 40 R1·R2·R4) ---
+    REPORT_SELF_NOT_ALLOWED(400, "RP001", "자기 자신이나 내 글은 신고할 수 없습니다."),
+    // 작성자가 없는 글(시스템 글·탈퇴한 회원의 글)은 책임질 사람이 없어 신고 대상이 아니다.
+    REPORT_TARGET_NOT_REPORTABLE(400, "RP002", "신고할 수 없는 대상입니다."),
+    // 사용자 신고에는 «콘텐츠 삭제» 가 없다 — 기각하거나 정지(③)한다.
+    MODERATION_ACTION_NOT_SUPPORTED(400, "RP003", "이 대상에는 할 수 없는 조치입니다."),
+    // 내가 볼 수 없는 대상(다른 모임의 글·응원, 모임을 같이 안 하는 회원)도 «없음» 과 같게 404.
+    REPORT_TARGET_NOT_FOUND(404, "RP004", "신고 대상을 찾을 수 없습니다.");
 
     private final int status;
     private final String code;

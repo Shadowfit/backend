@@ -1,0 +1,200 @@
+package com.shadowfit.service.moderation;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.dto.common.PageResponse;
+import com.shadowfit.dto.moderation.AdminReportTargetDto;
+import com.shadowfit.dto.moderation.ModerationActionDto;
+import com.shadowfit.global.error.BusinessException;
+import com.shadowfit.global.error.ErrorCode;
+import com.shadowfit.model.group.EventCheer;
+import com.shadowfit.model.group.GroupEvent;
+import com.shadowfit.model.member.Member;
+import com.shadowfit.model.moderation.ModerationAction;
+import com.shadowfit.model.moderation.ModerationActionType;
+import com.shadowfit.model.moderation.ModerationStatus;
+import com.shadowfit.model.moderation.ReportReason;
+import com.shadowfit.model.moderation.ReportStatus;
+import com.shadowfit.model.moderation.ReportTargetType;
+import com.shadowfit.repository.moderation.ContentReportRepository;
+import com.shadowfit.repository.moderation.ModerationActionRepository;
+import com.shadowfit.service.member.AdminMemberService;
+import jakarta.persistence.EntityManager;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 관리자 신고 처리(문서 40 R2·R4). 신고는 대상 단위로 묶어 보여 주고, 처리도 대상 단위다 — 그 대상의 검토 전 신고가 한꺼번에 닫힌다.
+ * 모든 조치는 {@code moderation_actions} 에 남는다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AdminModerationService {
+
+    private final EntityManager em;
+    private final ContentReportRepository reportRepository;
+    private final ModerationActionRepository actionRepository;
+    private final ObjectMapper objectMapper;
+
+    /** 신고된 대상 목록 — 첫 신고가 오래된 것부터(오래 기다린 것을 먼저 본다). {@code type} 이 null 이면 전부. */
+    @Transactional(readOnly = true)
+    public PageResponse<AdminReportTargetDto> targets(ReportStatus status, ReportTargetType type, int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
+        String where = " WHERE status = :status" + (type == null ? "" : " AND target_type = :type");
+
+        var countQ = em.createNativeQuery("SELECT COUNT(*) FROM (SELECT 1 FROM content_reports" + where
+                + " GROUP BY target_type, target_id) t");
+        var listQ = em.createNativeQuery("SELECT target_type, target_id, MAX(target_owner_id), COUNT(*), MIN(created_at), MAX(created_at)"
+                + " FROM content_reports" + where
+                + " GROUP BY target_type, target_id ORDER BY MIN(created_at), target_type, target_id");
+        countQ.setParameter("status", status.name());
+        listQ.setParameter("status", status.name());
+        if (type != null) {
+            countQ.setParameter("type", type.name());
+            listQ.setParameter("type", type.name());
+        }
+        long total = ((Number) countQ.getSingleResult()).longValue();
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = listQ.setFirstResult(safePage * safeSize).setMaxResults(safeSize).getResultList();
+
+        Map<ReportTargetType, List<Long>> idsByType = new EnumMap<>(ReportTargetType.class);
+        for (Object[] r : rows) {
+            idsByType.computeIfAbsent(ReportTargetType.valueOf((String) r[0]), k -> new ArrayList<>()).add(((Number) r[1]).longValue());
+        }
+        Map<String, Map<ReportReason, Long>> reasons = new HashMap<>();
+        idsByType.forEach((t, ids) -> {
+            for (ContentReportRepository.ReasonCount c : reportRepository.countReasons(t, ids, status)) {
+                reasons.computeIfAbsent(t + ":" + c.getTargetId(), k -> new EnumMap<>(ReportReason.class))
+                        .put(c.getReason(), c.getCount());
+            }
+        });
+
+        List<AdminReportTargetDto> items = rows.stream().map(r -> {
+            ReportTargetType t = ReportTargetType.valueOf((String) r[0]);
+            long id = ((Number) r[1]).longValue();
+            Member owner = em.find(Member.class, ((Number) r[2]).longValue());
+            return describe(t, id, owner, ((Number) r[3]).longValue(),
+                    reasons.getOrDefault(t + ":" + id, Map.of()), toTime(r[4]), toTime(r[5]));
+        }).toList();
+        return PageResponse.of(items, safePage, safeSize, total);
+    }
+
+    /** 삭제 — 글·응원을 REMOVED 로, 검토 전 신고를 ACTIONED 로. 사용자 신고에는 없다(기각하거나 ③ 정지). */
+    @Transactional
+    public void remove(ReportTargetType type, Long targetId, String adminEmail, String reason) {
+        if (type == ReportTargetType.MEMBER) {
+            throw new BusinessException(ErrorCode.MODERATION_ACTION_NOT_SUPPORTED);
+        }
+        moderatable(type, targetId).accept(ModerationStatus.REMOVED);
+        reportRepository.resolveOpen(type, targetId, ReportStatus.ACTIONED, LocalDateTime.now(), adminEmail);
+        record(adminEmail, ModerationActionType.REMOVE_CONTENT, type, targetId, reason);
+    }
+
+    /** 복구·기각 — 글·응원은 숨김을 풀고, 검토 전 신고를 DISMISSED 로(다음 자동 숨김 판정에 안 센다). 사용자 신고는 기각만. */
+    @Transactional
+    public void restore(ReportTargetType type, Long targetId, String adminEmail, String reason) {
+        if (type == ReportTargetType.MEMBER) {
+            if (em.find(Member.class, targetId) == null) {
+                throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
+            }
+            reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(), adminEmail);
+            record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
+            return;
+        }
+        moderatable(type, targetId).accept(null);
+        reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(), adminEmail);
+        record(adminEmail, ModerationActionType.RESTORE_CONTENT, type, targetId, reason);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ModerationActionDto> actions(ReportTargetType type, Long targetId, int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
+        var found = actionRepository.search(type, targetId, PageRequest.of(safePage, safeSize));
+        return PageResponse.of(found.map(ModerationActionDto::from).getContent(), safePage, safeSize, found.getTotalElements());
+    }
+
+    private java.util.function.Consumer<ModerationStatus> moderatable(ReportTargetType type, Long targetId) {
+        if (type == ReportTargetType.FEED_POST) {
+            GroupEvent e = em.find(GroupEvent.class, targetId);
+            if (e == null) {
+                throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
+            }
+            return e::moderate;
+        }
+        EventCheer c = em.find(EventCheer.class, targetId);
+        if (c == null) {
+            throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
+        }
+        return c::moderate;
+    }
+
+    private void record(String adminEmail, ModerationActionType action, ReportTargetType type, Long targetId, String reason) {
+        actionRepository.save(ModerationAction.builder().adminEmail(adminEmail).action(action)
+                .targetType(type).targetId(targetId)
+                .reason(reason == null || reason.isBlank() ? null : reason.strip()).build());
+        log.info("관리자 검수 조치 — {} {} {} by {}", action, type, targetId, adminEmail);
+    }
+
+    private AdminReportTargetDto describe(ReportTargetType t, long id, Member owner, long count,
+                                          Map<ReportReason, Long> reasons, LocalDateTime first, LocalDateTime last) {
+        Long ownerId = owner == null ? null : owner.getId();
+        String ownerName = owner == null ? null : owner.getUsername();
+        return switch (t) {
+            case FEED_POST -> {
+                GroupEvent e = em.find(GroupEvent.class, id);
+                if (e == null) {
+                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, null, null, null, null, null, count, reasons, first, last);
+                }
+                JsonNode p = parse(e.getPayload());
+                yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, e.getGroup().getId(), e.getGroup().getName(),
+                        text(p, "caption"), text(p, "photoUrl"), e.getModerationStatus(), count, reasons, first, last);
+            }
+            case CHEER -> {
+                EventCheer c = em.find(EventCheer.class, id);
+                if (c == null) {
+                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, null, null, null, null, null, count, reasons, first, last);
+                }
+                yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, c.getEvent().getGroup().getId(),
+                        c.getEvent().getGroup().getName(), c.getMessage(), null, c.getModerationStatus(), count, reasons, first, last);
+            }
+            case MEMBER -> new AdminReportTargetDto(t, id, owner != null, ownerId, ownerName, null, null,
+                    ownerName, owner == null ? null : owner.getProfileImageUrl(), null, count, reasons, first, last);
+        };
+    }
+
+    private JsonNode parse(String payload) {
+        try {
+            return objectMapper.readTree(payload == null ? "{}" : payload);
+        } catch (Exception e) {
+            return objectMapper.createObjectNode();
+        }
+    }
+
+    private static String text(JsonNode p, String field) {
+        return p.hasNonNull(field) ? p.get(field).asText() : null;
+    }
+
+    private static LocalDateTime toTime(Object v) {
+        if (v instanceof Timestamp ts) {
+            return ts.toLocalDateTime();
+        }
+        if (v instanceof LocalDateTime ldt) {
+            return ldt;
+        }
+        return v == null ? null : LocalDateTime.parse(v.toString().replace(' ', 'T'));
+    }
+}

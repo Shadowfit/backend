@@ -48,6 +48,19 @@ public class EventCheer {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
+    /**
+     * 검수 상태(V42, 문서 40 R2·R4). {@code null} 정상, HIDDEN 누적 신고로 자동 숨김, REMOVED 관리자 삭제.
+     * 둘 다 피드에서 빠진다. 행은 지우지 않는다 — 관리자가 복구할 수 있다.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "moderation_status", length = 20)
+    private com.shadowfit.model.moderation.ModerationStatus moderationStatus;
+
+    /** 관리자 조치 — 삭제(REMOVED)·복구(null). 자동 숨김은 경합 때문에 조건부 UPDATE 로 한다(저장소). */
+    public void moderate(com.shadowfit.model.moderation.ModerationStatus status) {
+        this.moderationStatus = status;
+    }
+
     public void changeMessage(String message) {
         this.message = message;
     }

@@ -47,7 +47,9 @@ public interface GroupEventRepository extends JpaRepository<GroupEvent, Long> {
     List<GroupEvent> findAllByGroupIdAndSeqLessThanOrderBySeqDesc(Long groupId, Long beforeSeq, Pageable pageable);
 
     /**
-     * {@link #findAllByGroupIdAndSeqLessThanOrderBySeqDesc} + 차단 관계인 사람의 글 제외(문서 40 R3).
+     * {@link #findAllByGroupIdAndSeqLessThanOrderBySeqDesc} + 차단 관계인 사람의 글 제외(문서 40 R3)
+     * + 검수 상태가 있는(숨김·삭제) 글과 내가 신고한 글 제외(R2).
+     * {@code hidden}·{@code reported} 둘 다 비면 안 된다({@code MemberBlockService.forNotIn}).
      * DB 에서 거르므로 페이지가 덜 차지 않는다 — 다음 커서 판정(«꽉 찼으면 더 있다»)이 그대로 맞다.
      * {@code hidden} 은 비어 있으면 안 된다({@code MemberBlockService.forNotIn}). 작성자가 없는(탈퇴·시스템) 글은 남는다.
      */
@@ -55,10 +57,12 @@ public interface GroupEventRepository extends JpaRepository<GroupEvent, Long> {
             select e from GroupEvent e
              where e.group.id = :groupId and e.seq < :beforeSeq
                and (e.sender is null or e.sender.id not in :hidden)
+               and e.moderationStatus is null and e.id not in :reported
              order by e.seq desc""")
     List<GroupEvent> findVisibleFeed(@org.springframework.data.repository.query.Param("groupId") Long groupId,
                                      @org.springframework.data.repository.query.Param("beforeSeq") Long beforeSeq,
                                      @org.springframework.data.repository.query.Param("hidden") java.util.Collection<Long> hidden,
+                                     @org.springframework.data.repository.query.Param("reported") java.util.Collection<Long> reported,
                                      Pageable pageable);
 
     /** {@link #findAllByGroupIdAndSeqGreaterThanOrderBySeqAsc} + 차단 관계인 사람의 글 제외(문서 40 R3). */
@@ -66,10 +70,22 @@ public interface GroupEventRepository extends JpaRepository<GroupEvent, Long> {
             select e from GroupEvent e
              where e.group.id = :groupId and e.seq > :afterSeq
                and (e.sender is null or e.sender.id not in :hidden)
+               and e.moderationStatus is null and e.id not in :reported
              order by e.seq asc""")
     List<GroupEvent> findVisibleAfter(@org.springframework.data.repository.query.Param("groupId") Long groupId,
                                       @org.springframework.data.repository.query.Param("afterSeq") Long afterSeq,
-                                      @org.springframework.data.repository.query.Param("hidden") java.util.Collection<Long> hidden);
+                                      @org.springframework.data.repository.query.Param("hidden") java.util.Collection<Long> hidden,
+                                      @org.springframework.data.repository.query.Param("reported") java.util.Collection<Long> reported);
+
+
+    /**
+     * 자동 숨김(문서 40 R2) — 아직 정상(null)일 때만 HIDDEN 으로. 조건부라 동시 신고 여럿이 기준을 같이 넘어도 한 번만 전환된다
+     * (반환값 1 인 쪽만 «내가 숨겼다»). 이미 REMOVED 면 건드리지 않는다.
+     */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @org.springframework.data.jpa.repository.Query("update GroupEvent x set x.moderationStatus = "
+            + "com.shadowfit.model.moderation.ModerationStatus.HIDDEN where x.id = :id and x.moderationStatus is null")
+    int hideIfVisible(@org.springframework.data.repository.query.Param("id") Long id);
 
     // 리액션 대상 — 프론트가 가진 식별자가 (groupId, seq) 라 id 가 아니라 이걸로 찾는다(§4-5 ③).
     Optional<GroupEvent> findByGroupIdAndSeq(Long groupId, Long seq);
