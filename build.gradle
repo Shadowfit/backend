@@ -192,6 +192,14 @@ sourceSets {
 		// JvmTimezoneStartupCheck 가 같은 전제를 기동 때 막는다.
 		jvmArgs '-Duser.timezone=Asia/Seoul'
 
+		// 테스트 JVM 힙 (2026-12-04). 설정이 없어 Gradle 기본 힙(512MB)으로 돌았는데, 12-02 에 머지된 PR 들(#965~#969)이
+		// 각자 통과한 뒤 main 에서 합쳐지자 컨텍스트 로딩 중 OutOfMemoryError 가 났다 — @TestPropertySource·@MockitoBean 조합마다
+		// 컨텍스트가 하나씩 캐시에 남는다(스레드 풀·gRPC 채널 포함).
+		// ⚠️ 컨텍스트 캐시 상한(spring.test.context.cache.maxSize)을 줄이는 쪽은 안 된다. 밀려난 컨텍스트가 닫히면서 ddl-auto
+		// create-drop 이 같은 H2(jdbc:h2:mem:testdb, DB_CLOSE_DELAY=-1)를 쓰는 다른 컨텍스트의 테이블까지 지운다 —
+		// 16 으로 줄여 돌렸더니 193건이 «Table USERS not found» 로 실패했다(2026-12-04 로컬).
+		maxHeapSize = '2g'
+
 		// 아래 셋은 같은 문제의 서로 다른 사례다 — gradlew 에 준 -D 는 Gradle 자신의 JVM 에만
 		// 붙고 포크된 테스트 JVM 으로 자동 전달되지 않아, 그대로 두면 @EnabledIfSystemProperty 가
 		// 테스트 쪽에서 못 보고 **조용히 스킵**된다. 셋 다 기본값이 없으므로 평소에는 프로퍼티
