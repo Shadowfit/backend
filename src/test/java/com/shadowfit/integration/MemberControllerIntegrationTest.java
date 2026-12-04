@@ -97,7 +97,7 @@ class MemberControllerIntegrationTest {
     }
 
     @Test
-    @DisplayName("회원가입 — 인증 없이 호출 가능, 200 + username 반환")
+    @DisplayName("회원가입 — 인증 없이 호출 가능, 200 + {username} JSON")
     void signup_noAuthRequired_returns200() throws Exception {
         MemberRequestDto dto = new MemberRequestDto("newuser", "new@test.com", "pw1234", Sex.MALE);
 
@@ -105,7 +105,21 @@ class MemberControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk())
-                .andExpect(content().string("newuser"));
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.username").value("newuser"));
+    }
+
+    @Test
+    @DisplayName("🔴 회원가입 응답은 Accept: text/html 이어도 HTML 로 나가지 않는다 — 입력값 반사형 XSS (CodeQL java/xss)")
+    void signup_neverRespondsAsHtml() throws Exception {
+        MemberRequestDto dto = new MemberRequestDto("xssprobe", "xss@test.com", "pw1234", Sex.MALE);
+
+        // 예전엔 username 문자열을 그대로 돌려줘서 Accept 에 따라 text/html 로도 나갔다.
+        mockMvc.perform(post("/member/signup")
+                        .accept(MediaType.TEXT_HTML, MediaType.ALL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(dto)))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
     }
 
     /**

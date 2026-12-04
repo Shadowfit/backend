@@ -58,6 +58,9 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        // CSRF 를 끄는 것은 의도다 — 인증이 Authorization Bearer 헤더(JWT)뿐이고 세션·쿠키가 없어(STATELESS),
+        // 브라우저가 자동으로 실어 보내는 자격증명이 없다. CodeQL(java/spring-disabled-csrf-protection) 알림 #1 을
+        // 이 이유로 오탐 처리했다(2026-12-04). 🔴 쿠키 기반 인증을 도입하면 다시 켤 것.
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));

@@ -3,6 +3,7 @@ package com.shadowfit.controller;
 import com.shadowfit.dto.login.LoginRequestDto;
 import com.shadowfit.dto.login.LoginResponseDto;
 import com.shadowfit.dto.login.MemberRequestDto;
+import com.shadowfit.dto.login.SignupResponseDto;
 import com.shadowfit.dto.login.ReissueRequestDto;
 import com.shadowfit.dto.onboarding.OnboardingDto;
 import com.shadowfit.dto.onboarding.OnboardingRequestDto;
@@ -61,10 +62,10 @@ public class MemberController {
 
     @Operation(summary="회원가입",description = "회원가입을 할 수 있음")
     @PostMapping("/signup")
-    public ResponseEntity<String> signup(@Valid @RequestBody MemberRequestDto dto) {
-        //Member entity = modelMapper.map(member, Member.class);
-        String id = memberService.signup(dto);
-        return ResponseEntity.status(HttpStatus.OK).body(id);
+    public ResponseEntity<SignupResponseDto> signup(@Valid @RequestBody MemberRequestDto dto) {
+        // 입력값(username)을 문자열 그대로 되돌리지 않는다 — JSON 으로 감싼다 (SignupResponseDto 주석, CodeQL java/xss).
+        String username = memberService.signup(dto);
+        return ResponseEntity.status(HttpStatus.OK).body(new SignupResponseDto(username));
     }
 
     @Operation(summary="회원탈퇴", description = "회원탈퇴를 할 수 있음 (본인만)")

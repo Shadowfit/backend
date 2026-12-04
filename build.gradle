@@ -1,3 +1,24 @@
+// 🔧 빌드 도구 쪽 Jackson 도 앱과 같은 버전으로 (보안 점검 2026-12-04).
+//
+// 아래 ext['jackson-bom.version'] 은 **앱**(runtimeClasspath)만 올린다. Spring Boot Gradle 플러그인은 자기 몫으로
+// jackson 2.21.4 를 따로 끌고 와서(`./gradlew :backend:buildEnvironment`) 빌드 클래스패스에 남는다. 그 값은 앱 jar 에
+// 안 들어가지만 dependency-submission 이 그래프에 올려, Dependabot 의 jackson 알림 11건이 #917 뒤에도 열려 있었다.
+// 2.23.0 은 2.21 과 같은 2.x 라인이라 플러그인과 호환된다(bootJar 확인).
+buildscript {
+	configurations.classpath {
+		resolutionStrategy.eachDependency { details ->
+			// jackson-annotations 는 2.20 부터 패치 번호 없이(2.23) 나와서 2.23.0 으로 고정하면 못 찾는다 —
+			// databind 가 끌고 오는 jackson-bom 2.23.0 이 맞는 값을 정하게 둔다.
+			if (details.requested.group in ['com.fasterxml.jackson.core', 'com.fasterxml.jackson.dataformat',
+					'com.fasterxml.jackson.datatype', 'com.fasterxml.jackson.module']
+					&& details.requested.name != 'jackson-annotations') {
+				details.useVersion '2.23.0'
+				details.because 'Spring Boot 플러그인이 끄는 jackson 2.21.4 의 Dependabot 알림 — 앱과 버전을 맞춘다'
+			}
+		}
+	}
+}
+
 plugins {
 	id 'java'
 	id 'org.springframework.boot' version '3.5.16'
