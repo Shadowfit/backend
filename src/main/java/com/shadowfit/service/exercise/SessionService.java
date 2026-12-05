@@ -86,6 +86,11 @@ public class SessionService {
     @Value("${ai.channel-pool-size:3}")
     private int aiChannelPoolSize;
 
+    // 배정 «값»(host:port)을 만들려면 워커 주소가 필요하다 — ExerciseAnalysisService 와 같은 프로퍼티다.
+    // 비어 있으면(단위 테스트) 배정을 기록하지 않고, 읽는 쪽이 해시로 되돌아간다.
+    @Value("${grpc.client.fastapi-client.address:}")
+    private String aiAddress;
+
     /**
      * [세션 생성] 새로운 운동 분석 프로세스를 시작하기 위한 초기 레코드를 생성합니다.
      *
@@ -158,7 +163,16 @@ public class SessionService {
                 .targetSets(appDto.getTargetSets())
                 .build();
 
-        return sessionRepository.save(session);
+        Session saved = sessionRepository.save(session);
+
+        // 어느 AI 워커가 이 세션을 맡을지 «여기서 한 번» 정해 기록한다(ai-sticky-routing.md §5-2 ㄴ).
+        // 세션 id 가 INSERT 뒤에야 나와서 save 다음에 넣는다 — 같은 트랜잭션이라 커밋 때 UPDATE 한 번이 나가고,
+        // 이 컬럼은 낙관적 락에서 빠져 있어(@OptimisticLock) 버전이 안 오른다. 값은 예전에 매번 계산하던
+        // sessionId % N 과 같아서 배치는 그대로고, 달라지는 건 «N 이 바뀌어도 이 세션은 안 옮겨 간다» 뿐이다.
+        if (aiAddress != null && !aiAddress.isBlank()) {
+            saved.assignAiInstance(AiWorkerEndpoints.assign(aiAddress, aiChannelPoolSize, saved.getId()));
+        }
+        return saved;
     }
 
     /**
@@ -191,7 +205,8 @@ public class SessionService {
         return sessionRepository
                 .findFirstByMemberIdAndStatusOrderByStartTimeDesc(currentMemberId, Status.IN_PROGRESS)
                 .map(session -> ActiveSessionResponseDto.from(
-                        session, Math.floorMod(session.getId(), aiChannelPoolSize)));
+                        session, AiWorkerEndpoints.indexOf(
+                                aiAddress, aiChannelPoolSize, session.getId(), session.getAiInstanceEndpoint())));
     }
 
     /**

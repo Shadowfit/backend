@@ -44,6 +44,12 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
     // findTimeoutCandidatesByStatus 와 같은 전제로 전체 스캔을 감수한다.
     List<Long> findIdsByStatus(Status status);
 
+    // 세션이 붙은 AI 워커의 «기록된» 엔드포인트만 가볍게 읽는다(ai-sticky-routing.md §5-2 ㄴ). 컬럼이 NULL 이면
+    // (기록 도입 전 세션) 빈 Optional — 호출부가 sessionId 해시로 되돌아간다. 엔티티를 안 읽는 이유: 재부착·중단
+    // 경로는 라우팅 키 하나만 필요하고, 세션+종목 조인을 한 번 더 태울 이유가 없다.
+    @Query("SELECT s.aiInstanceEndpoint FROM Session s WHERE s.id = :sessionId")
+    Optional<String> findAiInstanceEndpointById(@Param("sessionId") Long sessionId);
+
     // 현재 조회 중인 세션 자체를 "이전 세션"으로 잘못 뽑지 않도록 excludeSessionId로 제외
     // (CodeRabbit 리뷰로 발견 — 현재 세션이 해당 운동의 가장 최근 완료 세션이면 자기 자신과
     // 비교하는 조용한 버그가 있었음, ReportService.getSessionReport §3).

@@ -193,6 +193,22 @@ public class ExerciseAnalysisService {
     }
 
     /**
+     * 이 세션이 붙은 AI 워커의 채널 인덱스 — <b>기록된 배정</b>을 읽는다(ai-sticky-routing.md §5-2 ㄴ).
+     *
+     * <p>돌려주는 값은 0 이상 풀 크기 미만이라 {@link #aiChannelIndexFor} 에 그대로 넣어도 {@code floorMod} 가
+     * 값을 안 바꾼다 — 그래서 기존 {@code asyncStubFor}/{@code blockingStubFor}/{@code aiCircuitBreaker} 에
+     * 세션 id 대신 이 값을 «라우팅 키» 로 넘기면 된다. 종목 id 를 키로 쓰는 추출 경로는 그대로 해시다.
+     *
+     * <p>기록이 없으면(이 기능 이전 세션·단위 테스트) {@code sessionId} 해시와 같은 값이다. DB 읽기가 실패하면
+     * 해시로 «대신» 가지 않고 예외를 그대로 던진다 — 틀린 워커로 보내면 AI 가 세션을 모른다고 반려해 세션이
+     * FAILED 로 걷히는데, 호출자(아웃박스)는 예외를 재시도로 처리하므로 잠깐 기다리는 쪽이 안전하다.
+     */
+    long routeKeyFor(long sessionId) {
+        String recorded = sessionRepository.findAiInstanceEndpointById(sessionId).orElse(null);
+        return AiWorkerEndpoints.indexOf(fastApiAddress, aiChannelPoolSize, sessionId, recorded);
+    }
+
+    /**
      * AI 가 «내려갔다» 가 아니라 «이 요청을 거절했다» 인가.
      *
      * <p>둘을 가르는 이유는 서킷브레이커 집계다. 서킷은 <b>상대의 건강</b>을 재는 장치인데,
@@ -461,7 +477,8 @@ public class ExerciseAnalysisService {
         // 클라가 받는 값이 DB 와 갈린다 — Session 의 @PrePersist 가 초 이하를 자르므로(#446)
         // 이 값은 이미 DB 에 박힌 것과 같은 값이다.
         return new StartedSession(sessionId, savedSession.getSessionNonce(),
-                savedSession.getStartTime(), Math.floorMod(sessionId, aiChannelPoolSize),
+                savedSession.getStartTime(),
+                AiWorkerEndpoints.indexOf(fastApiAddress, aiChannelPoolSize, sessionId, savedSession.getAiInstanceEndpoint()),
                 savedSession.getTargetRepsPerSet(), savedSession.getTargetSets(),
                 // 판정 기준은 AnalyzeRequest 와 같은 targets 에서 꺼낸다 — 앱이 칠하는 기준과 AI 가 판정하는 기준이 한 값.
                 targets.syncGoodThreshold(), targets.syncWarnThreshold());
@@ -511,7 +528,8 @@ public class ExerciseAnalysisService {
                         .build());
             }
 
-            CircuitBreaker cb = aiCircuitBreaker(sessionId);
+            long route = routeKeyFor(sessionId);
+            CircuitBreaker cb = aiCircuitBreaker(route);
             if (!cb.tryAcquirePermission()) {
                 log.warn("AI 서버 서킷브레이커 OPEN — 분석 시작 요청 스킵 (세션 ID: {})", sessionId);
                 // 스킵된 세션을 IN_PROGRESS로 방치하면 SessionTimeoutScheduler 버퍼(기본 30분+)가
@@ -524,7 +542,7 @@ public class ExerciseAnalysisService {
             }
             long callStart = System.nanoTime();
 
-            getAuthenticatedStub(sessionId).startAnalysis(requestBuilder.build(), CorrelationIds.preserving(new StreamObserver<AnalyzeResponse>() {
+            getAuthenticatedStub(route).startAnalysis(requestBuilder.build(), CorrelationIds.preserving(new StreamObserver<AnalyzeResponse>() {
                 @Override
                 public void onNext(AnalyzeResponse value) {
                     final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
@@ -610,7 +628,8 @@ public class ExerciseAnalysisService {
             ReattachRequest request = reattachRequestBuilder.build(sessionId, currentMemberId);
             // ↑ 여기서 트랜잭션이 끝나고 커넥션이 반납된다. 아래 gRPC 는 커넥션을 쥐지 않는다.
 
-            CircuitBreaker cb = aiCircuitBreaker(sessionId);
+            long route = routeKeyFor(sessionId);
+            CircuitBreaker cb = aiCircuitBreaker(route);
             if (!cb.tryAcquirePermission()) {
                 log.warn("AI 서버 서킷브레이커 OPEN — 재부착 실패 (세션 ID: {})", sessionId);
                 throw new BusinessException(ErrorCode.SESSION_REATTACH_UNAVAILABLE);
@@ -619,7 +638,7 @@ public class ExerciseAnalysisService {
             long callStart = System.nanoTime();
             ReattachResponse response;
             try {
-                response = getAuthenticatedBlockingStub(sessionId).reattachAnalysis(request);
+                response = getAuthenticatedBlockingStub(route).reattachAnalysis(request);
             } catch (StatusRuntimeException e) {
                 final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
                 cb.onError(elapsedNanos, TimeUnit.NANOSECONDS, e);
@@ -653,7 +672,7 @@ public class ExerciseAnalysisService {
             return ReattachSessionResponseDto.of(
                     sessionId, response.getRepCount(), request.getInitialRejectedCount(),
                     response.getAlreadyActive(), reattachNonce,
-                    Math.floorMod(sessionId, aiChannelPoolSize),
+                    (int) route,
                     request.getSyncGoodThreshold(), request.getSyncWarnThreshold());
         }
     }
@@ -685,7 +704,8 @@ public class ExerciseAnalysisService {
 
             StopRequest request = StopRequest.newBuilder().setSessionId(sessionId).build();
 
-            CircuitBreaker cb = aiCircuitBreaker(sessionId);
+            long route = routeKeyFor(sessionId);
+            CircuitBreaker cb = aiCircuitBreaker(route);
             if (!cb.tryAcquirePermission()) {
                 // 이전에는 여기서 그냥 return 해 통보를 통째로 버렸다(E1 의 두 번째 유실 경로).
                 // 하필 AI 가 죽어 통보가 가장 많이 쌓이는 구간이었다. 이제는 행이 PENDING 으로 남아
@@ -698,7 +718,7 @@ public class ExerciseAnalysisService {
             long callStart = System.nanoTime();
             StopResponse response;
             try {
-                response = getAuthenticatedBlockingStub(sessionId).stopAnalysis(request);
+                response = getAuthenticatedBlockingStub(route).stopAnalysis(request);
             } catch (StatusRuntimeException e) {
                 final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
                 cb.onError(elapsedNanos, TimeUnit.NANOSECONDS, e);
@@ -783,7 +803,9 @@ public class ExerciseAnalysisService {
     public void enqueueReattachForWorker(int workerIndex) {
         try (CorrelationIds.Scope task = CorrelationIds.startTask("ai-cb-open-w" + workerIndex)) {
             List<Long> targets = sessionRepository.findIdsByStatus(Status.IN_PROGRESS).stream()
-                    .filter(id -> Math.floorMod(id, aiChannelPoolSize) == workerIndex)
+                    // 기록된 배정으로 «이 워커가 물고 있던» 세션을 가른다 — 해시를 다시 계산하면 N 이 바뀐 뒤에는
+                    // 다른 워커의 세션을 재부착 대상으로 잘못 뽑는다. 기록 없는 옛 세션은 routeKeyFor 가 해시로 되돌아간다.
+                    .filter(id -> routeKeyFor(id) == workerIndex)
                     .toList();
 
             int queued = 0;
@@ -824,7 +846,8 @@ public class ExerciseAnalysisService {
                 return DispatchOutcome.TERMINAL_FAILED;
             }
 
-            CircuitBreaker cb = aiCircuitBreaker(sessionId);
+            long route = routeKeyFor(sessionId);
+            CircuitBreaker cb = aiCircuitBreaker(route);
             if (!cb.tryAcquirePermission()) {
                 sessionMetrics.aiReattachResult("circuit-open");
                 return DispatchOutcome.RETRY;
@@ -833,7 +856,7 @@ public class ExerciseAnalysisService {
             long callStart = System.nanoTime();
             ReattachResponse response;
             try {
-                response = getAuthenticatedBlockingStub(sessionId).reattachAnalysis(request);
+                response = getAuthenticatedBlockingStub(route).reattachAnalysis(request);
             } catch (StatusRuntimeException e) {
                 final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
                 cb.onError(elapsedNanos, TimeUnit.NANOSECONDS, e);

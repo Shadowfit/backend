@@ -155,6 +155,58 @@ class SessionServiceTest {
         }
 
         /**
+         * AI 워커 배정 기록(ai-sticky-routing.md §5-2 ㄴ). 정책은 예전과 같은 해시라 «어느 워커인가» 는 그대로고,
+         * 달라지는 건 그 결과가 DB 에 남는다는 것 — 그리고 그 갱신이 낙관적 락 버전을 올리지 않는다는 것이다
+         * (올리면 AI 완료 콜백·타임아웃 스케줄러의 재시도율이 세션마다 한 번씩 오른다).
+         */
+        @Test
+        @DisplayName("AI 워커 배정이 해시 값으로 기록되고, 그 갱신은 @Version 을 올리지 않는다")
+        void createSession_recordsAiAssignmentWithoutBumpingVersion() {
+            SessionService target = org.springframework.test.util.AopTestUtils.getTargetObject(sessionService);
+            Object oldAddress = org.springframework.test.util.ReflectionTestUtils.getField(target, "aiAddress");
+            Object oldPool = org.springframework.test.util.ReflectionTestUtils.getField(target, "aiChannelPoolSize");
+            org.springframework.test.util.ReflectionTestUtils.setField(target, "aiAddress", "static://shadowfit-ai:8585");
+            org.springframework.test.util.ReflectionTestUtils.setField(target, "aiChannelPoolSize", 3);
+            try {
+                VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
+
+                Session result = sessionService.createSession(dto, member.getId(), "https://youtu.be/dummy");
+                em.flush();
+                em.clear();
+
+                Session reloaded = sessionRepository.findById(result.getId()).orElseThrow();
+                int expectedIndex = (int) (result.getId() % 3);
+                assertThat(reloaded.getAiInstanceEndpoint())
+                        .isEqualTo("shadowfit-ai:" + (8585 + expectedIndex));
+                assertThat(reloaded.getVersion())
+                        .as("배정 기록은 @OptimisticLock(excluded) 라 버전을 안 올린다")
+                        .isZero();
+                assertThat(sessionRepository.findAiInstanceEndpointById(result.getId()))
+                        .contains("shadowfit-ai:" + (8585 + expectedIndex));
+            } finally {
+                org.springframework.test.util.ReflectionTestUtils.setField(target, "aiAddress", oldAddress);
+                org.springframework.test.util.ReflectionTestUtils.setField(target, "aiChannelPoolSize", oldPool);
+            }
+        }
+
+        @Test
+        @DisplayName("워커 주소 설정이 없으면 배정을 기록하지 않는다 (읽는 쪽이 해시로 되돌아간다)")
+        void createSession_withoutAiAddress_leavesAssignmentNull() {
+            SessionService target = org.springframework.test.util.AopTestUtils.getTargetObject(sessionService);
+            Object oldAddress = org.springframework.test.util.ReflectionTestUtils.getField(target, "aiAddress");
+            org.springframework.test.util.ReflectionTestUtils.setField(target, "aiAddress", "");
+            try {
+                VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
+
+                Session result = sessionService.createSession(dto, member.getId(), "https://youtu.be/dummy");
+
+                assertThat(result.getAiInstanceEndpoint()).isNull();
+            } finally {
+                org.springframework.test.util.ReflectionTestUtils.setField(target, "aiAddress", oldAddress);
+            }
+        }
+
+        /**
          * 세트 목표(V26). body 에 없으면 추천 공식 — 이 회원은 workoutLevel 이 없어 level 1, BEGINNER 라 baseReps 10
          * → targetReps 10 (RecommendationService.buildRecommendation). 추천 level 은 difficultyLevel 에도 들어간다.
          */

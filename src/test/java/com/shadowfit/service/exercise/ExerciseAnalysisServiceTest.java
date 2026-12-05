@@ -128,6 +128,51 @@ class ExerciseAnalysisServiceTest {
         assertThat(sessionRepository.findById(started.sessionId()).orElseThrow().getReferenceSource()).isEmpty();
     }
 
+    // ---- AI 워커 배정 기록 (ai-sticky-routing.md §5-2 ㄴ) ----
+
+    @Test
+    @DisplayName("세션 시작 — 배정이 DB 에 기록되고, 폰에 내려간 aiWorkerIndex 와 이후 라우팅 키가 같은 값이다")
+    void startAnalysis_recordsAssignment_andRoutingFollowsIt() {
+        VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
+
+        var started = analysisService.startAnalysis(dto, member.getId());
+
+        Session created = sessionRepository.findById(started.sessionId()).orElseThrow();
+        assertThat(created.getAiInstanceEndpoint()).as("시작 때 한 번 기록된다").isNotNull();
+        assertThat(analysisService.routeKeyFor(started.sessionId()))
+                .as("재부착·중단이 쓰는 라우팅 키 = 폰이 X-AI-Worker 로 보내는 인덱스")
+                .isEqualTo(started.aiWorkerIndex());
+    }
+
+    @Test
+    @DisplayName("라우팅 키는 sessionId 해시가 아니라 «기록된» 배정을 따른다 — 풀 크기가 바뀐 뒤에도 세션이 안 옮겨 간다")
+    void routeKeyFor_followsRecordedAssignment_notHash() {
+        VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
+        Long sessionId = analysisService.startAnalysis(dto, member.getId()).sessionId();
+        int poolSize = (int) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "aiChannelPoolSize");
+        int hashed = (int) (sessionId % poolSize);
+        int other = (hashed + 1) % poolSize;   // 해시와 «다른» 워커로 기록을 돌려 둔다
+        Session s = sessionRepository.findById(sessionId).orElseThrow();
+        s.assignAiInstance(AiWorkerEndpoints.endpointOf(
+                (String) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "fastApiAddress"), other));
+        sessionRepository.saveAndFlush(s);
+
+        assertThat(analysisService.routeKeyFor(sessionId)).isEqualTo(other).isNotEqualTo(hashed);
+    }
+
+    @Test
+    @DisplayName("기록이 없는 옛 세션은 예전과 같은 해시로 라우팅된다")
+    void routeKeyFor_withoutRecord_fallsBackToHash() {
+        VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
+        Long sessionId = analysisService.startAnalysis(dto, member.getId()).sessionId();
+        Session s = sessionRepository.findById(sessionId).orElseThrow();
+        s.assignAiInstance(null);
+        sessionRepository.saveAndFlush(s);
+        int poolSize = (int) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "aiChannelPoolSize");
+
+        assertThat(analysisService.routeKeyFor(sessionId)).isEqualTo((int) (sessionId % poolSize));
+    }
+
     @Test
     @DisplayName("세션 시작 — 정상 케이스면 세션이 즉시 IN_PROGRESS로 동기 생성·반환됨 " +
             "(self.sendAnalysisRequestToFastApi가 진짜 비동기로 나가 이 트랜잭션 안에서 영향 없어야 함)")

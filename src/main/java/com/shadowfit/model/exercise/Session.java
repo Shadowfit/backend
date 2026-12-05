@@ -4,6 +4,7 @@ import com.shadowfit.model.member.Member;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import jakarta.persistence.Version;
@@ -132,13 +133,18 @@ public class Session {
     private String sessionNonce;
 
     /**
-     * AI 인스턴스 수평확장 준비용 필드 — 아직 아무도 안 읽고 안 쓴다.
+     * 이 세션이 붙어 있는 AI 워커의 gRPC 엔드포인트({@code host:port}) — 세션 시작 때 한 번 정해 기록한다
+     * ({@code docs/decisions/ai-sticky-routing.md} §5-2 ㄴ). 이후 Spring→AI 호출(재부착·중단)과 폰에 내려가는
+     * {@code aiWorkerIndex} 는 {@code sessionId % N} 을 다시 계산하지 않고 이 값을 읽는다.
      *
-     * <p>{@code docs/decisions/ai-sticky-routing.md} §5-2(㉯ 매핑 위치)의 추천을 스키마에
-     * 먼저 반영한 것뿐이다. AI 가 여전히 1 인스턴스인 동안은 항상 {@code null}이고,
-     * §8(㉠·㉮·㉰)이 confirm 되기 전까지는 이 필드를 채우거나 읽는 코드를 추가하지 않는다.
+     * <p>{@code null} 이면 <b>이 기록을 시작하기 전에 만든 세션</b>이다 — 읽는 쪽이 예전과 같은 해시로 되돌아간다.
+     *
+     * <p>{@link OptimisticLock#excluded()} — 이 컬럼만 바뀌는 갱신은 {@code @Version} 을 올리지 않는다.
+     * 배정 갱신이 AI 완료 콜백·타임아웃 스케줄러가 기대는 낙관적 락을 «무관한 이유로» 깨면 그쪽 재시도율이
+     * 오른다(ai-sticky-routing.md §10-6 ⑥-(c)). 값 자체는 세션 수명 동안 의미가 같아 락이 지킬 경쟁이 없다.
      */
     @Column(length = 128)
+    @OptimisticLock(excluded = true)
     private String aiInstanceEndpoint;
 
     // 낙관적 락: FastAPI 완료 콜백과 스케줄러 타임아웃이 동시에 같은 세션을 갱신할 때 충돌 감지용.
@@ -210,6 +216,14 @@ public class Session {
             return lastActiveAt.plusMinutes(idleMinutes);
         }
         return startTime.plusMinutes(expectedDurationMinutes).plusMinutes(bufferMinutes);
+    }
+
+    /**
+     * 세션이 붙을 AI 워커 엔드포인트를 기록한다. 세션 시작 트랜잭션 안에서 한 번만 부른다 —
+     * 세션 id 는 INSERT 뒤에야 알 수 있어 생성자(빌더) 시점에 못 넣는다. {@link #aiInstanceEndpoint} 참고.
+     */
+    public void assignAiInstance(String endpoint) {
+        this.aiInstanceEndpoint = endpoint;
     }
 
     /** {@code now} 기준으로 이미 타임아웃 기준을 지났는지. 스케줄러가 아직 안 돌았어도 true 일 수 있다. */
