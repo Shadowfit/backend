@@ -42,6 +42,8 @@ class MemberAttendanceStatusServiceTest {
     @Mock private AttendanceService attendanceService;
 
     private MemberAttendanceStatusService service;
+    // 기본 목은 빈 차단 목록 — 이 테스트는 차단과 무관한 규칙을 본다.
+    @org.mockito.Mock private com.shadowfit.service.member.MemberBlockService memberBlockService;
     private Group group;
     private Member me, done, alive, none;
 
@@ -50,7 +52,7 @@ class MemberAttendanceStatusServiceTest {
         MockitoAnnotations.openMocks(this);
         // 기본 전략(per-member) — 이 테스트가 보는 정렬·권한·dedup 규칙은 전략과 무관하다.
         service = new MemberAttendanceStatusService(groupRepository, groupMemberRepository, attendanceService,
-                new AttendanceProperties());
+                new AttendanceProperties(), memberBlockService);
         me = member(1L, "me");
         done = member(2L, "zed");    // 오늘 완료 — 이름이 뒤여도 맨 위
         alive = member(3L, "amy");   // 오늘 안 함, streak 8

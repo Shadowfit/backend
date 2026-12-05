@@ -52,6 +52,7 @@ public class MemberAttendanceStatusService {
     private final GroupMemberRepository groupMemberRepository;
     private final AttendanceService attendanceService;
     private final AttendanceProperties attendanceProperties;
+    private final com.shadowfit.service.member.MemberBlockService memberBlockService;
 
     /** 모임 구성원 현황 — 요청자 포함 ACTIVE 멤버 전원. 요청자가 ACTIVE 멤버가 아니면 403. */
     public List<MemberAttendanceStatusDto> groupMemberStatuses(Long groupId, Long requesterId, LocalDate today) {
@@ -80,9 +81,11 @@ public class MemberAttendanceStatusService {
         // 같은 사람이 여러 모임에 겹쳐 있으면 한 번만 — id 기준 dedup (LinkedHashMap 으로 첫 등장 순서 유지,
         // 최종 순서는 어차피 정렬이 정한다).
         Map<Long, Member> distinct = new LinkedHashMap<>();
+        // 차단 관계인 사람은 «친구 현황» 에서 뺀다(문서 40 R3). 모임 멤버 목록(groupMemberStatuses)은 그대로 — 멤버십 유지가 결정이다.
+        java.util.Set<Long> hidden = memberBlockService.hiddenMemberIds(memberId);
         for (GroupMember gm : groupMemberRepository.findAllWithMemberByGroupIdInAndStatus(myGroupIds, GroupMemberStatus.ACTIVE)) {
             Member m = gm.getMember();
-            if (!m.getId().equals(memberId)) {
+            if (!m.getId().equals(memberId) && !hidden.contains(m.getId())) {
                 distinct.putIfAbsent(m.getId(), m);
             }
         }

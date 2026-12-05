@@ -46,6 +46,7 @@ public class NotificationService {
     private final MemberRepository memberRepository;
     private final GroupMemberRepository groupMemberRepository;
     private final NotificationRelay notificationRelay;
+    private final com.shadowfit.service.member.MemberBlockService memberBlockService;
 
     /** 재촉하기 — 본문 없음. */
     public NotificationDto nudge(Long senderId, Long recipientId, LocalDate today) {
@@ -71,6 +72,10 @@ public class NotificationService {
         }
         Member recipient = memberRepository.findById(recipientId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        // 차단 관계(어느 방향이든)면 «없는 사람» 과 같은 404 — 403 이면 상대가 차단 사실을 알아챈다(문서 40 R3).
+        if (memberBlockService.isBlockedBetween(senderId, recipientId)) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
         if (!groupMemberRepository.shareGroupWithStatus(senderId, recipientId, GroupMemberStatus.ACTIVE)) {
             throw new BusinessException(ErrorCode.NOT_GROUP_MEMBER);
         }
@@ -98,8 +103,10 @@ public class NotificationService {
         int safePage = Math.max(page, 0);
         int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE
                 : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
-        Page<Notification> found = notificationRepository
-                .findAllByRecipientIdOrderByCreatedAtDescIdDesc(recipientId, PageRequest.of(safePage, safeSize));
+        // 차단 관계인 사람이 보낸 알림은 빼고 준다(문서 40 R3) — 차단 전에 받은 것도. 해제하면 돌아온다.
+        Page<Notification> found = notificationRepository.findVisibleByRecipientId(recipientId,
+                com.shadowfit.service.member.MemberBlockService.forNotIn(memberBlockService.hiddenMemberIds(recipientId)),
+                PageRequest.of(safePage, safeSize));
         return PageResponse.of(found.map(NotificationDto::from).getContent(),
                 safePage, safeSize, found.getTotalElements());
     }
@@ -107,7 +114,9 @@ public class NotificationService {
     /** 안 읽은 알림 수 — 홈 종 아이콘 배지. */
     @Transactional(readOnly = true)
     public long unreadCount(Long recipientId) {
-        return notificationRepository.countByRecipientIdAndReadAtIsNull(recipientId);
+        // 목록과 같은 규칙 — 배지 숫자와 목록이 어긋나면 «안 읽은 1» 을 끝내 못 지운다.
+        return notificationRepository.countVisibleUnread(recipientId,
+                com.shadowfit.service.member.MemberBlockService.forNotIn(memberBlockService.hiddenMemberIds(recipientId)));
     }
 
     /** 오늘 내가 이미 재촉한 회원 id — 화면을 다시 열어도 «재촉함» 을 유지하는 근거. 날짜는 하루 1회 판정과 같은 기준. */

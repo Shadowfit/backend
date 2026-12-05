@@ -28,6 +28,29 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     // 종 아이콘 배지 — 안 읽은 알림 수. 인덱스 (recipient_id, created_at) 의 선두 열로 좁힌다.
     long countByRecipientIdAndReadAtIsNull(Long recipientId);
 
+    /** 알림함 + 차단 관계인 사람이 보낸 것 제외(문서 40 R3). 보낸 사람이 없는(탈퇴) 알림은 남는다. {@code hidden} 은 비면 안 된다. */
+    @EntityGraph(attributePaths = "sender")
+    @org.springframework.data.jpa.repository.Query(value = """
+            select n from Notification n
+             where n.recipient.id = :recipientId
+               and (n.sender is null or n.sender.id not in :hidden)
+             order by n.createdAt desc, n.id desc""",
+            countQuery = """
+            select count(n) from Notification n
+             where n.recipient.id = :recipientId
+               and (n.sender is null or n.sender.id not in :hidden)""")
+    Page<Notification> findVisibleByRecipientId(
+            @org.springframework.data.repository.query.Param("recipientId") Long recipientId,
+            @org.springframework.data.repository.query.Param("hidden") java.util.Collection<Long> hidden,
+            Pageable pageable);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select count(n) from Notification n
+             where n.recipient.id = :recipientId and n.readAt is null
+               and (n.sender is null or n.sender.id not in :hidden)""")
+    long countVisibleUnread(@org.springframework.data.repository.query.Param("recipientId") Long recipientId,
+                            @org.springframework.data.repository.query.Param("hidden") java.util.Collection<Long> hidden);
+
     // 오늘 내가 이미 재촉한 사람들 — 화면을 다시 열어도 «재촉함» 이 유지되게. UNIQUE 의 선두 두 열(sender, recipient)로 읽는다.
     @org.springframework.data.jpa.repository.Query("select n.recipient.id from Notification n "
             + "where n.sender.id = :senderId and n.type = :type and n.targetDate = :targetDate")
