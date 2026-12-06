@@ -243,7 +243,7 @@ public class SessionService {
      * {@link #findReattachableSession} 의 시스템 트리거 버전 — 서킷브레이커 OPEN 자동 복구
      * (ai-channel-pool-hardening.md §3-1 ㄴ) 전용. 회원 소유권 조건이 없다: 호출자가 사용자
      * 요청이 아니라 아웃박스 발행기이므로 대조할 {@code currentMemberId} 자체가 없다 —
-     * {@code sessionRepository.findIdsByStatus(IN_PROGRESS)} 로 서버가 직접 뽑은 id 만 여기로
+     * {@code sessionRepository.findAiAssignmentsByStatus(IN_PROGRESS)} 로 서버가 직접 뽑은 id 만 여기로
      * 들어온다(클라이언트 입력 아님).
      *
      * <p>검증 로직({@link #assertReattachable})은 그대로 공유한다 — "이어붙일 수 있는 상태인가"의

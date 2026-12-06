@@ -33,16 +33,24 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
     // 서킷브레이커 OPEN 자동 재부착(REATTACH_ANALYSIS) 전용 — 위 findSessionWithExerciseByIdAndMemberId
     // 와 달리 소유권(memberId) 조건이 없다. 호출 경로가 사용자 요청이 아니라 시스템(서킷브레이커
     // 이벤트 → 아웃박스 발행기)이라 "요청자"가 없다 — 애초에 대조할 currentMemberId 가 없다.
-    // IDOR 우려가 없는 이유: 이 경로로 얻은 sessionId는 findIdsByStatus(IN_PROGRESS)로 이미 서버가
+    // IDOR 우려가 없는 이유: 이 경로로 얻은 sessionId는 findAiAssignmentsByStatus(IN_PROGRESS)로 이미 서버가
     // 직접 뽑은 값이지, 클라이언트가 실어 보낸 값이 아니다.
     @Query("SELECT s FROM Session s JOIN FETCH s.exercise WHERE s.id = :sessionId")
     Optional<Session> findSessionWithExerciseById(@Param("sessionId") Long sessionId);
 
-    // 서킷브레이커 OPEN 시 "이 워커가 물고 있던 세션"을 찾는 선행 조회 — 결과를 Math.floorMod로
-    // 걸러 워커별로 좁힌다(ExerciseAnalysisService.enqueueReattachForWorker). IN_PROGRESS 세션
-    // 수는 동시 운동 인원 규모라 작다(ai-sticky-routing.md §1-1: DAU 1,000 가정에서 최대 116) —
-    // findTimeoutCandidatesByStatus 와 같은 전제로 전체 스캔을 감수한다.
-    List<Long> findIdsByStatus(Status status);
+    // 서킷브레이커 OPEN 시 "이 워커가 물고 있던 세션"을 찾는 선행 조회 — id 와 «기록된» 배정을 한 번에 읽어
+    // 자바에서 워커별로 좁힌다(ExerciseAnalysisService.enqueueReattachForWorker, ai-sticky-routing.md §5-2 ㄴ).
+    // 세션마다 배정을 따로 읽으면 진행 중 세션 수만큼 쿼리가 나가고, 그 비용을 서킷 전이 리스너를 부른
+    // 요청 스레드가 진다. IN_PROGRESS 세션 수는 동시 운동 인원 규모라 작다(§1-1: DAU 1,000 가정에서
+    // 최대 116) — findTimeoutCandidatesByStatus 와 같은 전제로 전체 스캔을 감수한다.
+    @Query("SELECT s.id AS id, s.aiInstanceEndpoint AS aiInstanceEndpoint FROM Session s WHERE s.status = :status")
+    List<AiAssignment> findAiAssignmentsByStatus(@Param("status") Status status);
+
+    /** {@link #findAiAssignmentsByStatus} 의 projection. 엔드포인트가 NULL 이면 기록 도입 전 세션이다. */
+    interface AiAssignment {
+        Long getId();
+        String getAiInstanceEndpoint();
+    }
 
     // 세션이 붙은 AI 워커의 «기록된» 엔드포인트만 가볍게 읽는다(ai-sticky-routing.md §5-2 ㄴ). 컬럼이 NULL 이면
     // (기록 도입 전 세션) 빈 Optional — 호출부가 sessionId 해시로 되돌아간다. 엔티티를 안 읽는 이유: 재부착·중단

@@ -216,12 +216,24 @@ class AutoReattachTest {
             ReflectionTestUtils.setField(service, "aiChannelPoolSize", 3);
         }
 
+        /** 배정 기록이 없는(기록 도입 전) 진행 중 세션들 — 큐잉 대상은 해시로 갈린다. */
+        private List<SessionRepository.AiAssignment> unrecorded(Long... ids) {
+            return java.util.Arrays.stream(ids).map(id -> assignment(id, null)).toList();
+        }
+
+        private SessionRepository.AiAssignment assignment(Long id, String endpoint) {
+            return new SessionRepository.AiAssignment() {
+                @Override public Long getId() { return id; }
+                @Override public String getAiInstanceEndpoint() { return endpoint; }
+            };
+        }
+
         @Test
         @DisplayName("이 워커로 라우팅되던(floorMod 일치) IN_PROGRESS 세션만 큐잉한다")
         void 워커에_해당하는_세션만_큐잉() {
             // floorMod(1,3)=1, (2,3)=2, (4,3)=1, (7,3)=1 → workerIndex=1 대상은 1·4·7
-            when(sessionRepository.findIdsByStatus(Status.IN_PROGRESS))
-                    .thenReturn(List.of(1L, 2L, 4L, 7L));
+            when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS))
+                    .thenReturn(unrecorded(1L, 2L, 4L, 7L));
             when(outboxEventRepository.existsByAggregateIdAndEventTypeAndStatusIn(
                     any(), eq(OutboxEventType.REATTACH_ANALYSIS), any()))
                     .thenReturn(false);
@@ -239,7 +251,7 @@ class AutoReattachTest {
         @Test
         @DisplayName("이미 PENDING/PROCESSING 인 재부착 이벤트가 있으면 건너뛴다 — 서킷 플래핑 중복 방지")
         void 이미_대기중이면_건너뛴다() {
-            when(sessionRepository.findIdsByStatus(Status.IN_PROGRESS)).thenReturn(List.of(1L, 4L));
+            when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS)).thenReturn(unrecorded(1L, 4L));
             when(outboxEventRepository.existsByAggregateIdAndEventTypeAndStatusIn(
                     eq(1L), eq(OutboxEventType.REATTACH_ANALYSIS), any()))
                     .thenReturn(true);
@@ -258,11 +270,35 @@ class AutoReattachTest {
         @DisplayName("이 워커로 라우팅되는 IN_PROGRESS 세션이 없으면 저장을 호출하지 않는다")
         void 대상없으면_저장안함() {
             // floorMod(2,3)=2, floorMod(5,3)=2 — 둘 다 workerIndex=1 이 아니다.
-            when(sessionRepository.findIdsByStatus(Status.IN_PROGRESS)).thenReturn(List.of(2L, 5L));
+            when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS)).thenReturn(unrecorded(2L, 5L));
 
             service.enqueueReattachForWorker(1);
 
             verify(outboxEventRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("배정 기록이 있으면 해시가 아니라 기록으로 고른다 — 워커 수가 바뀐 뒤 다른 워커의 세션을 잘못 뽑지 않는다")
+        void 기록된_배정으로_고른다() {
+            // 채널 i ↔ 포트 50051+i. 세션 2 는 해시로는 워커 2 지만 워커 1(50052)에 기록돼 있고,
+            // 세션 4 는 해시로는 워커 1 이지만 워커 0(50051)에 기록돼 있다. 세션 7 은 기록이 없어 해시(1)를 따른다.
+            ReflectionTestUtils.setField(service, "fastApiAddress", "static://ai-server:50051");
+            when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS)).thenReturn(List.of(
+                    assignment(2L, "ai-server:50052"),
+                    assignment(4L, "ai-server:50051"),
+                    assignment(7L, null)));
+            when(outboxEventRepository.existsByAggregateIdAndEventTypeAndStatusIn(
+                    any(), eq(OutboxEventType.REATTACH_ANALYSIS), any()))
+                    .thenReturn(false);
+
+            service.enqueueReattachForWorker(1);
+
+            ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+            verify(outboxEventRepository, times(2)).save(captor.capture());
+            assertThat(captor.getAllValues().stream().map(OutboxEvent::getAggregateId))
+                    .containsExactlyInAnyOrder(2L, 7L);
+            // 세션마다 배정을 따로 읽지 않는다 — 한 번 읽은 목록으로 가른다.
+            verify(sessionRepository, never()).findAiInstanceEndpointById(anyLong());
         }
     }
 }

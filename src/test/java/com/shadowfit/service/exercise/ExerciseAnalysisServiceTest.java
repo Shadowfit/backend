@@ -43,6 +43,7 @@ class ExerciseAnalysisServiceTest {
     @Autowired private ExercisesRepository exercisesRepository;
     @Autowired private com.shadowfit.repository.exercise.CategoryRepository categoryRepository;
     @Autowired private SessionRepository sessionRepository;
+    @Autowired private com.shadowfit.repository.outbox.OutboxEventRepository outboxEventRepository;
 
     private Member member;
     private Exercise exercise;
@@ -158,6 +159,31 @@ class ExerciseAnalysisServiceTest {
         sessionRepository.saveAndFlush(s);
 
         assertThat(analysisService.routeKeyFor(sessionId)).isEqualTo(other).isNotEqualTo(hashed);
+    }
+
+    @Test
+    @DisplayName("서킷 OPEN 재부착 큐잉 — 실제 DB 에서 한 번 읽은 배정으로 고른다(해시와 다른 워커에 기록된 세션)")
+    void enqueueReattachForWorker_selectsByRecordedAssignment() {
+        VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
+        Long sessionId = analysisService.startAnalysis(dto, member.getId()).sessionId();
+        int poolSize = (int) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "aiChannelPoolSize");
+        int hashed = (int) (sessionId % poolSize);
+        int other = (hashed + 1) % poolSize;
+        Session s = sessionRepository.findById(sessionId).orElseThrow();
+        s.assignAiInstance(AiWorkerEndpoints.endpointOf(
+                (String) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "fastApiAddress"), other));
+        sessionRepository.saveAndFlush(s);
+        var reattach = com.shadowfit.model.outbox.OutboxEventType.REATTACH_ANALYSIS;
+        var waiting = java.util.List.of(com.shadowfit.model.outbox.OutboxStatus.PENDING,
+                com.shadowfit.model.outbox.OutboxStatus.PROCESSING);
+
+        analysisService.enqueueReattachForWorker(hashed);
+        assertThat(outboxEventRepository.existsByAggregateIdAndEventTypeAndStatusIn(sessionId, reattach, waiting))
+                .as("해시가 가리키는 워커의 서킷이 열려도 이 세션은 대상이 아니다").isFalse();
+
+        analysisService.enqueueReattachForWorker(other);
+        assertThat(outboxEventRepository.existsByAggregateIdAndEventTypeAndStatusIn(sessionId, reattach, waiting))
+                .as("기록된 워커의 서킷이 열리면 대상이다").isTrue();
     }
 
     @Test
