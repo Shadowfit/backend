@@ -222,9 +222,9 @@ sourceSets {
 		// 16 으로 줄여 돌렸더니 193건이 «Table USERS not found» 로 실패했다(2026-12-04 로컬).
 		maxHeapSize = '2g'
 
-		// 아래 셋은 같은 문제의 서로 다른 사례다 — gradlew 에 준 -D 는 Gradle 자신의 JVM 에만
+		// 아래 넷은 같은 문제의 서로 다른 사례다 — gradlew 에 준 -D 는 Gradle 자신의 JVM 에만
 		// 붙고 포크된 테스트 JVM 으로 자동 전달되지 않아, 그대로 두면 @EnabledIfSystemProperty 가
-		// 테스트 쪽에서 못 보고 **조용히 스킵**된다. 셋 다 기본값이 없으므로 평소에는 프로퍼티
+		// 테스트 쪽에서 못 보고 **조용히 스킵**된다. 넷 다 기본값이 없으므로 평소에는 프로퍼티
 		// 자체가 없고 해당 테스트만 건너뛴다.
 		//
 		// 📌 이 주석이 이미 있는데도 #207 리그를 붙이며 그대로 한 번 밟았다(2026-08-17).
@@ -239,6 +239,13 @@ sourceSets {
 		// AdminMemberExplainCaptureTest — loadtest/measure_admin_filter_explain.sh 전용.
 		if (System.getProperty('explain.capture') != null) {
 			systemProperty 'explain.capture', System.getProperty('explain.capture')
+		}
+
+		// PoseDataOrphanWindowTest — 고아 창 측정(Testcontainers 라 DB 준비는 없다).
+		// 📌 2026-12-09 까지 이 전달이 없어 -Dmeasure.orphan.window=true 를 줘도 **한 번도 안 돌았다** — 위 📌 와 같은 사고의
+		//    세 번째 사례다. 주간 워크플로(backend-opt-in-weekly.yml)를 만들며 찾았다.
+		if (System.getProperty('measure.orphan.window') != null) {
+			systemProperty 'measure.orphan.window', System.getProperty('measure.orphan.window')
 		}
 
 		// SessionTimeoutSweepLoadTest(#207) — 실제 MySQL(3308)이 필요하다.
