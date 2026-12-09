@@ -28,12 +28,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>컨트롤러·DTO 를 바꿔 이 시험이 실패하면 파일을 다시 만들어 같은 PR 에 넣는다:
  * <pre>  OPENAPI_UPDATE=1 ./gradlew :backend:test --tests com.shadowfit.contract.OpenApiContractTest</pre>
- * 그다음 {@code cd frontend && npm run gen:api}, {@code cd admin-web && npm run gen:api} 로 타입도 다시 만든다.
+ * 그다음 {@code cd tools/api-types && npm ci && npm run gen} 으로 앱·관리자 웹 타입도 다시 만든다.
  *
- * <p>운영에서는 springdoc 이 꺼져 있다(application.yml) — 여기서만 켠다. {@code servers} 는 시험 환경 주소라 뺀다.
+ * <p>운영에서는 springdoc 이 꺼져 있다(main 의 application.yml). 시험은 src/test/resources/application.yml 이 그 파일을
+ * 대신하고 springdoc 설정이 없어 기본값(켜짐)이다. 🔴 {@code @SpringBootTest(properties=...)} 로 켜지 말 것 — 설정이
+ * 다르면 Spring 컨텍스트가 하나 더 뜨고, 시험 H2 는 이름이 같은 공유 DB 에 create-drop 이라 다른 시험의 테이블을
+ * 지운다(2026-12-09 CI 에서 DailyLogServiceConcurrencyTest 3건이 «테이블 없음» 으로 실패). 다른 통합 시험과 같은
+ * {@code @SpringBootTest + @AutoConfigureMockMvc} 컨텍스트를 함께 쓴다. {@code servers} 는 시험 환경 주소라 뺀다.
  * 키를 정렬해 써서 실행마다 순서가 바뀌지 않게 한다.
  */
-@SpringBootTest(properties = "springdoc.api-docs.enabled=true")
+@SpringBootTest
 @AutoConfigureMockMvc
 @DisplayName("REST API 계약(api/openapi.json)")
 class OpenApiContractTest {
@@ -69,7 +73,7 @@ class OpenApiContractTest {
         String committed = Files.readString(COMMITTED, StandardCharsets.UTF_8).replace("\r\n", "\n");
         assertThat(committed)
                 .as("api/openapi.json 이 코드와 다르다. OPENAPI_UPDATE=1 ./gradlew :backend:test --tests "
-                        + "com.shadowfit.contract.OpenApiContractTest 로 다시 만들고, 앱·관리자 웹에서 npm run gen:api 를 돌려 같은 PR 에 넣는다")
+                        + "com.shadowfit.contract.OpenApiContractTest 로 다시 만들고, tools/api-types 에서 npm run gen 을 돌려 같은 PR 에 넣는다")
                 .isEqualTo(generated);
     }
 }
