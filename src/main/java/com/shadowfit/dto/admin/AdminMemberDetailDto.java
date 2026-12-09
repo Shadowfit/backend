@@ -19,16 +19,20 @@ public record AdminMemberDetailDto(
         String username,
         String email,
         UserRole role,
+        @Schema(nullable = true)
         Sex sex,
         SelectedPersona selectedPersona,
+        @Schema(nullable = true)
         WorkoutLevel workoutLevel,
+        @Schema(nullable = true)
         Double height,
+        @Schema(nullable = true)
         Double weight,
         boolean onboardingCompleted,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime createdAt,
         @Schema(description = "전체 세션 수") long sessionCount,
         @Schema(description = "완료 세션 수") long completedSessionCount,
-        @Schema(description = "완료 세션 평균 싱크로율 (없으면 null)") Double averageSyncRate,
+        @Schema(nullable = true, description = "완료 세션 평균 싱크로율 (없으면 null)") Double averageSyncRate,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime lastSessionAt,
         @Schema(description = "참여 중인 모임") List<GroupMembership> groups,
         @Schema(description = "최근 세션 10개 (최신순)") List<RecentSession> recentSessions

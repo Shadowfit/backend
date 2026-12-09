@@ -24,7 +24,7 @@ public record AdminExerciseDetailDto(
         @Schema(description = "운동명", example = "스쿼트")
         String name,
 
-        @Schema(description = "종목 코드 — AI 분석기 키. null 이면 분석기가 없는 종목(분석을 켤 수 없다, W020)", example = "SQUAT")
+        @Schema(nullable = true, description = "종목 코드 — AI 분석기 키. null 이면 분석기가 없는 종목(분석을 켤 수 없다, W020)", example = "SQUAT")
         String code,
 
         @Schema(description = "부위 카테고리 ID")
@@ -33,17 +33,17 @@ public record AdminExerciseDetailDto(
         @Schema(description = "부위 카테고리 이름")
         String categoryName,
 
-        @Schema(description = "설명")
+        @Schema(nullable = true, description = "설명")
         String description,
 
-        @Schema(description = "대표 영상 URL")
+        @Schema(nullable = true, description = "대표 영상 URL")
         String preferredUrl,
 
-        @Schema(description = "기준 좌표를 뽑은 업로드 영상(저장 루트 기준 상대 경로). 업로드 이력이 없으면 null",
+        @Schema(nullable = true, description = "기준 좌표를 뽑은 업로드 영상(저장 루트 기준 상대 경로). 업로드 이력이 없으면 null",
                 example = "1/6f9a1c2e-….mp4")
         String referenceVideoPath,
 
-        @Schema(description = "분석 대상 관절 (JSON 문자열)")
+        @Schema(nullable = true, description = "분석 대상 관절 (JSON 문자열)")
         String targetJoints,
 
         @Schema(description = "정석 기준 — 싱크로율이 이 점수 이상이면 정석", example = "80.0")
@@ -52,7 +52,7 @@ public record AdminExerciseDetailDto(
         @Schema(description = "위험 기준 — 이 점수 이상이면 교정 필요, 미만이면 위험", example = "60.0")
         Double syncWarnThreshold,
 
-        @Schema(description = "예상 운동시간(분)", example = "15")
+        @Schema(nullable = true, description = "예상 운동시간(분)", example = "15")
         Integer expectedDurationMinutes,
 
         @Schema(description = "AI 분석 지원 여부. 이 API 로는 바꿀 수 없다 — 클래스 주석 참고")

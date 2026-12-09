@@ -11,12 +11,17 @@ public record AdminFeedPostDto(
         Long groupId,
         String groupName,
         Long seq,
+        @Schema(nullable = true)
         Long authorId,
+        @Schema(nullable = true)
         String authorUsername,
+        @Schema(nullable = true)
         String exerciseName,
+        @Schema(nullable = true)
         Integer totalReps,
+        @Schema(nullable = true)
         String caption,
-        @Schema(description = "사진 경로 \"/feed-photos/…\" (없으면 null)") String photoUrl,
+        @Schema(nullable = true, description = "사진 경로 \"/feed-photos/…\" (없으면 null)") String photoUrl,
         long cheerCount,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime createdAt
 ) {}

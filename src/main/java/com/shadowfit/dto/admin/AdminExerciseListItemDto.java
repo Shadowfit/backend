@@ -24,7 +24,7 @@ public record AdminExerciseListItemDto(
         @Schema(description = "운동명", example = "스쿼트")
         String name,
 
-        @Schema(description = "종목 코드 — AI 분석기 키. null 이면 분석을 켤 수 없는 종목", example = "SQUAT")
+        @Schema(nullable = true, description = "종목 코드 — AI 분석기 키. null 이면 분석을 켤 수 없는 종목", example = "SQUAT")
         String code,
 
         @Schema(description = "부위 카테고리 ID")
@@ -36,7 +36,7 @@ public record AdminExerciseListItemDto(
         @Schema(description = "AI 분석 지원 여부. false 면 이 종목으로 세션을 시작할 수 없다(W007)")
         Boolean analysisSupported,
 
-        @Schema(description = "예상 운동시간(분)", example = "15")
+        @Schema(nullable = true, description = "예상 운동시간(분)", example = "15")
         Integer expectedDurationMinutes,
 
         @Schema(description = "등록일시")

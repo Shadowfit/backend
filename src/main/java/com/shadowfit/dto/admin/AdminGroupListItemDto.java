@@ -9,9 +9,10 @@ import java.time.LocalDateTime;
 public record AdminGroupListItemDto(
         Long id,
         String name,
+        @Schema(nullable = true)
         String description,
         String inviteCode,
-        @Schema(description = "그룹장 닉네임 (없으면 null)") String ownerUsername,
+        @Schema(nullable = true, description = "그룹장 닉네임 (없으면 null)") String ownerUsername,
         @Schema(description = "ACTIVE 멤버 수") long activeMemberCount,
         @Schema(description = "공유 글(SESSION_SHARED) 수") long sharedPostCount,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime createdAt,

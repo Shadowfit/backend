@@ -30,7 +30,7 @@ public record AdminStatsOverviewDto(
         @Schema(description = "상태별 세션 분포 (전체 기간). 0 건인 상태도 0 으로 포함된다")
         Map<Status, Long> sessionCountByStatus,
 
-        @Schema(description = "오늘 완료된 세션의 평균 싱크로율(%). "
+        @Schema(nullable = true, description = "오늘 완료된 세션의 평균 싱크로율(%). "
                 + "완료 세션이 없으면 null — '0%' 와 '잰 적 없음'은 다르다", example = "78.35")
         Double todayAverageSyncRate,
 

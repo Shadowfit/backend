@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.detailreport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,6 +25,7 @@ import java.util.List;
 @AllArgsConstructor
 public class TrunkLeanAnalysisDto {
     private int tiltScore;      // 세션 평균, 0-100
+    @Schema(allowableValues = {"EXCELLENT", "GOOD", "FAIR", "NEEDS_WORK", "POOR"})
     private String tiltGrade;   // EXCELLENT/GOOD/FAIR/NEEDS_WORK/POOR — 깊이 등급과 같은 5단계
     private List<RepTrunkLeanDto> repTrunkLeans;
     private List<String> narrative; // 회차별 한국어 코멘트, 최대 4문장

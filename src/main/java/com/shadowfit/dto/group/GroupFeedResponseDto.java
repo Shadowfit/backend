@@ -25,7 +25,7 @@ public class GroupFeedResponseDto {
     @Schema(description = "최신순 항목", requiredMode = Schema.RequiredMode.REQUIRED)
     private List<Item> items;
 
-    @Schema(description = "다음 페이지의 beforeSeq — 이 페이지가 size 만큼 찼을 때 마지막 항목의 seq, 아니면 null")
+    @Schema(nullable = true, description = "다음 페이지의 beforeSeq — 이 페이지가 size 만큼 찼을 때 마지막 항목의 seq, 아니면 null")
     private Long nextBeforeSeq;
 
     @Getter
@@ -43,7 +43,7 @@ public class GroupFeedResponseDto {
         @Schema(description = "이벤트 타입 (SESSION_COMPLETED, MEMBER_JOINED, …)", requiredMode = Schema.RequiredMode.REQUIRED)
         private String type;
 
-        @Schema(description = "발신자 회원 id (시스템 이벤트는 null)")
+        @Schema(description = "발신자 회원 id (시스템 이벤트는 null)", nullable = true)
         private Long senderId;
 
         @Schema(description = "이벤트 페이로드(JSON 문자열)", requiredMode = Schema.RequiredMode.REQUIRED)

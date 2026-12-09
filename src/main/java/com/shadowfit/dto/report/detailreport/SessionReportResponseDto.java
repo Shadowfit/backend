@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.detailreport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.report.Report;
 import lombok.AllArgsConstructor;
@@ -26,6 +27,7 @@ public class SessionReportResponseDto {
      * 측정되지 않은 이유(V37) — {@code NO_POSE} · {@code NOT_FULLY_VISIBLE} · {@code NO_REP}. 측정된 세션이거나 사유를 모르면 {@code null}.
      * 리포트 화면이 «사람이 안 보였다» / «전신이 안 들어왔다» / «동작이 반복으로 인정되지 않았다» 를 가르는 근거다.
      */
+    @Schema(nullable = true)
     private String measurementStatus;
     /** AI 완료 콜백 없이 pose_data 만으로 완료된 세션(이슈 #799). 앱이 «AI 요약 없이 완료» 로 표시한다. */
     private boolean completedWithoutAi;
@@ -38,11 +40,14 @@ public class SessionReportResponseDto {
      */
     private int rejectedReps;
     /** 사유별 미인정 시도 수 — 0 이 아닌 사유만(예: {@code {"DEPTH_NOT_CONFIRMED": 2}}). 없으면 빈 객체. */
+    @Schema(nullable = true)
     private java.util.Map<String, Integer> rejectedRepsByReason = java.util.Map.of();
     private int workoutMinutes;
     // kcal, 정수 반올림. 2026-10-21 부터 Spring 이 체중으로 추정한다(CalorieEstimator) — 체중을 몰라 못 잰 세션은
     // 0 이 아니라 null 이다(아래 of 주석). 앱은 null 이면 «체중 필요» 로 보여 준다.
+    @Schema(nullable = true)
     private Integer caloriesBurned;
+    @Schema(nullable = true)
     private String aiSafetyReport;
 
     /**
@@ -50,9 +55,12 @@ public class SessionReportResponseDto {
      * «정석(≥ good) / 교정 필요(≥ warn) / 위험(&lt; warn)» 으로 칠하는 근거다(세션 시작 응답과 같은 의미).
      * 세션별로 박제하지 않으므로 관리자가 기준을 바꾸면 지난 리포트의 색도 새 기준을 따른다.
      */
+    @Schema(nullable = true)
     private Double syncGoodThreshold;
+    @Schema(nullable = true)
     private Double syncWarnThreshold;
 
+    @Schema(nullable = true)
     private WorstSectionDto worstSection;
 
     /**
@@ -70,30 +78,35 @@ public class SessionReportResponseDto {
      * 스쿼트 깊이 정확도 리포트(2026-09-21). 런지 세션·구버전 세션·깊이 데이터가 없는 세션은
      * null — {@code worstSection}과 같은 널 가드 규약이다.
      */
+    @Schema(nullable = true)
     private SquatDepthAnalysisDto squatDepthAnalysis;
 
     /**
      * 런지 깊이 정확도 리포트(2026-09-27). 스쿼트 세션·구버전 세션(V30 이전)·좌우 구분 깊이
      * 데이터가 없는 세션은 null — 위와 같은 널 가드 규약이다.
      */
+    @Schema(nullable = true)
     private LungeDepthAnalysisDto lungeDepthAnalysis;
 
     /**
      * 스쿼트 체간 기울기 정확도 리포트(2026-09-28). 런지 세션·구버전 세션(V31 이전)·체간 기울기
      * 데이터가 없는 세션은 null — 위와 같은 널 가드 규약이다.
      */
+    @Schema(nullable = true)
     private TrunkLeanAnalysisDto squatTrunkLeanAnalysis;
 
     /**
      * 런지 체간 기울기 정확도 리포트(2026-09-28). 스쿼트 세션·구버전 세션·체간 기울기 데이터가
      * 없는 세션은 null — 위와 같은 널 가드 규약이다.
      */
+    @Schema(nullable = true)
     private TrunkLeanAnalysisDto lungeTrunkLeanAnalysis;
 
     /**
      * 런지 보폭 정확도 리포트(2026-09-28). 스쿼트 세션(보폭 개념 없음)·구버전 세션(V32 이전)·
      * 보폭 데이터가 없는 세션은 null — 위와 같은 널 가드 규약이다.
      */
+    @Schema(nullable = true)
     private LungeStepLengthAnalysisDto lungeStepLengthAnalysis;
 
     private List<ExerciseSyncRateDto> syncRateDetails;
@@ -104,6 +117,7 @@ public class SessionReportResponseDto {
      */
     private List<SessionSetDto> sets = List.of();
 
+    @Schema(nullable = true)
     private ComparisonWithPreviousDto comparisonWithPrevious;
 
     /**

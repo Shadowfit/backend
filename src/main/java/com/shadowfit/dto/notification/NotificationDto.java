@@ -29,13 +29,13 @@ public class NotificationDto {
     @Schema(description = "종류", requiredMode = Schema.RequiredMode.REQUIRED)
     private NotificationType type;
 
-    @Schema(description = "보낸 회원 id (탈퇴했으면 null)")
+    @Schema(nullable = true, description = "보낸 회원 id (탈퇴했으면 null)")
     private Long senderId;
 
-    @Schema(description = "보낸 회원 닉네임 (탈퇴했으면 null)")
+    @Schema(nullable = true, description = "보낸 회원 닉네임 (탈퇴했으면 null)")
     private String senderUsername;
 
-    @Schema(description = "보낸 회원 프로필 이미지 URL (없거나 탈퇴했으면 null)")
+    @Schema(nullable = true, description = "보낸 회원 프로필 이미지 URL (없거나 탈퇴했으면 null)")
     private String senderProfileImageUrl;
 
     // 날짜 직렬화는 다른 group DTO 와 같이 필드에 명시한다 — 테스트 프로파일엔 write-dates-as-timestamps 설정이 없어
@@ -44,14 +44,14 @@ public class NotificationDto {
     @Schema(description = "하루 1회 판정 날짜 (서버 기준)", requiredMode = Schema.RequiredMode.REQUIRED)
     private LocalDate targetDate;
 
-    @Schema(description = "응원 본문 (CHEER). 재촉(NUDGE)은 null")
+    @Schema(nullable = true, description = "응원 본문 (CHEER). 재촉(NUDGE)은 null")
     private String message;
 
     @Schema(description = "읽었는가", requiredMode = Schema.RequiredMode.REQUIRED)
     private boolean read;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")
-    @Schema(description = "읽은 시각 (안 읽었으면 null)")
+    @Schema(nullable = true, description = "읽은 시각 (안 읽었으면 null)")
     private LocalDateTime readAt;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")

@@ -25,7 +25,7 @@ public class MemberAttendanceStatusDto {
     @Schema(description = "닉네임", requiredMode = Schema.RequiredMode.REQUIRED)
     private String username;
 
-    @Schema(description = "프로필 이미지 URL (없으면 null)")
+    @Schema(nullable = true, description = "프로필 이미지 URL (없으면 null)")
     private String profileImageUrl;
 
     @Schema(description = "오늘 COMPLETED 세션이 있는가", requiredMode = Schema.RequiredMode.REQUIRED)

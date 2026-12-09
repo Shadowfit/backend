@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.detailreport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -29,10 +30,13 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SquatDepthAnalysisDto {
+    @Schema(allowableValues = {"FULL", "HALF"})
     private String depthMode;        // "FULL" | "HALF" — 세션 완료 시점의 squatDepthMode
     private int depthScore;          // 회차별 depthScore의 평균, 0-100
+    @Schema(allowableValues = {"EXCELLENT", "GOOD", "FAIR", "NEEDS_WORK", "POOR"})
     private String depthGrade;       // "EXCELLENT" | "GOOD" | "FAIR" | "NEEDS_WORK" | "POOR"
     private List<RepDepthDto> repDepths;
     private List<String> narrative;  // 회차별 한국어 코멘트, 최대 4문장
+    @Schema(nullable = true)
     private Double targetKneeDeg;    // FULL 목표 무릎각(이하면 만점), 소수 첫째 자리. HALF·옛 리포트는 null
 }

@@ -29,7 +29,7 @@ public record AdminMemberListItemDto(
         @Schema(description = "페르소나")
         SelectedPersona selectedPersona,
 
-        @Schema(description = "운동 레벨. 온보딩 전이면 null")
+        @Schema(nullable = true, description = "운동 레벨. 온보딩 전이면 null")
         WorkoutLevel workoutLevel,
 
         @Schema(description = "온보딩 완료 여부")

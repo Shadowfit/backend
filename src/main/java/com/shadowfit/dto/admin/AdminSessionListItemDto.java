@@ -44,10 +44,10 @@ public record AdminSessionListItemDto(
         @Schema(description = "종료 시각. 진행 중이거나 타임아웃 처리 전이면 null")
         LocalDateTime endTime,
 
-        @Schema(description = "총 반복 수", example = "30")
+        @Schema(nullable = true, description = "총 반복 수", example = "30")
         Integer totalReps,
 
-        @Schema(description = "평균 싱크로율. 분석 결과가 회수되기 전이면 null", example = "75.00")
+        @Schema(nullable = true, description = "평균 싱크로율. 분석 결과가 회수되기 전이면 null", example = "75.00")
         BigDecimal avgSyncRate
 ) {
 }

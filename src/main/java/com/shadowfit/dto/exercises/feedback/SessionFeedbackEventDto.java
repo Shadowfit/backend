@@ -1,5 +1,6 @@
 package com.shadowfit.dto.exercises.feedback;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.shadowfit.model.exercise.FeedbackType;
 import com.shadowfit.model.exercise.SessionFeedbackLog;
 
@@ -10,6 +11,7 @@ import java.time.LocalDateTime;
 public record SessionFeedbackEventDto(
         Long id,
         FeedbackType feedbackType,
+        @Schema(nullable = true)
         BigDecimal syncRateAtTrigger,
         LocalDateTime occurredAt
 ) {

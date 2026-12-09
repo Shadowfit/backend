@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.detailreport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -42,5 +43,6 @@ public class WorstSectionDto {
      * 절대 저장되지 않는다(위 {@code poseDataId} 주석 참고). 세션에 유효한 대표 프레임이 없거나
      * 그 사이 행이 지워졌으면(파티션 DROP 등) null 로 남는다 — 이 경우 프론트는 화면을 그냥 생략한다.
      */
+    @Schema(nullable = true)
     private String jointCoordinates;
 }

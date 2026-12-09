@@ -15,18 +15,18 @@ import java.time.LocalDateTime;
 @Schema(description = "기준 좌표 요약")
 public record AdminReferenceSummaryDto(
         @Schema(description = "프레임 수. 0 이면 기준 없음") long frameCount,
-        @Schema(description = "MANNEQUIN_3D(3D 시범 관절) · VIDEO(업로드 영상에서 AI 가 추출) · null(없음)") String source,
-        @Schema(description = "첫 프레임부터 마지막 프레임까지(초). 없으면 null") Double durationSec,
-        @Schema(description = "기준의 가장 깊은 무릎각(도) — 좌우 평균, 이미지 평면 2D(AI 와 같은 정의). 없으면 null", example = "88.4")
+        @Schema(nullable = true, description = "MANNEQUIN_3D(3D 시범 관절) · VIDEO(업로드 영상에서 AI 가 추출) · null(없음)") String source,
+        @Schema(nullable = true, description = "첫 프레임부터 마지막 프레임까지(초). 없으면 null") Double durationSec,
+        @Schema(nullable = true, description = "기준의 가장 깊은 무릎각(도) — 좌우 평균, 이미지 평면 2D(AI 와 같은 정의). 없으면 null", example = "88.4")
         Double minKneeDeg,
-        @Schema(description = "기준의 가장 깊은 고관절각(도) — 좌우 평균. 없으면 null", example = "71.2")
+        @Schema(nullable = true, description = "기준의 가장 깊은 고관절각(도) — 좌우 평균. 없으면 null", example = "71.2")
         Double minHipDeg,
-        @Schema(description = "기준 깊이 판정 — STRICT(너무 깊어 대부분 감점) · OK · LENIENT(얕은 스쿼트도 만점) · null(프레임 없음)")
+        @Schema(nullable = true, allowableValues = {"STRICT", "OK", "LENIENT"}, description = "기준 깊이 판정 — STRICT(너무 깊어 대부분 감점) · OK · LENIENT(얕은 스쿼트도 만점) · null(프레임 없음)")
         String depthVerdict,
-        @Schema(description = "가장 최근 등록 시도 — NONE(시도 없음) · EXTRACTING(AI 추출 중) · READY · FAILED. "
+        @Schema(allowableValues = {"NONE", "EXTRACTING", "READY", "FAILED"}, description = "가장 최근 등록 시도 — NONE(시도 없음) · EXTRACTING(AI 추출 중) · READY · FAILED. "
                 + "EXTRACTING 이 10분 넘게 그대로면 FAILED 로 보인다")
         String extractionStatus,
-        @Schema(description = "FAILED 사유(관리자에게 그대로 보여줄 문장). 아니면 null")
+        @Schema(nullable = true, description = "FAILED 사유(관리자에게 그대로 보여줄 문장). 아니면 null")
         String extractionError,
         @Schema(description = "등록 상태가 바뀐 시각. 시도가 없으면 null", example = "2026-10-21T14:03:12")
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss")

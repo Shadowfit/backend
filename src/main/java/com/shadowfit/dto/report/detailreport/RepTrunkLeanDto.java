@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.detailreport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -22,11 +23,13 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class RepTrunkLeanDto {
+    @Schema(nullable = true)
     private Integer repNumber;      // 인정 반복의 회차. 미인정 시도는 null
     private double avgTiltDeg;
     private int tiltScore;          // 0-100
     private String timeStamp;       // "01:15" — 인정 반복은 그 rep의 첫 프레임, 미인정 시도는 가장 깊이 앉은 순간
     private boolean counted = true; // false = 미인정 시도
+    @Schema(nullable = true)
     private Integer attemptNumber;  // 미인정 시도 번호(1부터). 인정 반복은 null
 
     /** 인정 반복 한 행. */

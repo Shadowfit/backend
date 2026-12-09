@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.detailreport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -25,8 +26,11 @@ import java.util.List;
 @AllArgsConstructor
 public class LungeDepthAnalysisDto {
     private int depthScore;            // 회차별 depthScore의 평균, 0-100
+    @Schema(allowableValues = {"EXCELLENT", "GOOD", "FAIR", "NEEDS_WORK", "POOR"})
     private String depthGrade;         // "EXCELLENT" | "GOOD" | "FAIR" | "NEEDS_WORK" | "POOR"
+    @Schema(nullable = true)
     private Double leftAvgKneeAngle;   // 왼쪽 회차 평균 최저 무릎각 — 왼쪽 회차가 없으면 null
+    @Schema(nullable = true)
     private Double rightAvgKneeAngle;  // 오른쪽 회차 평균 최저 무릎각 — 오른쪽 회차가 없으면 null
     private List<LungeRepDepthDto> repDepths;
     private List<String> narrative;    // 회차별 한국어 코멘트, 최대 4문장

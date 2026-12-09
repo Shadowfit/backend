@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.detailreport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -29,12 +30,16 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class RepSyncRateDto {
+    @Schema(nullable = true)
     private Integer repNumber;      // 인정 반복의 회차(1부터, 세션 전체 연번). 미인정 시도는 null
     private double syncRate;        // 소수 1자리로 반올림
     private String timeStamp;       // "01:15" — 인정 반복은 대표(가장 깊은) 프레임, 미인정 시도는 가장 깊이 앉은 순간
+    @Schema(nullable = true)
     private Double timestampSec;    // timeStamp 의 숫자 원본(정렬 기준, pose_data.timestamp_sec 원점). 옛 리포트는 null
     private boolean counted = true; // false = 미인정 시도. 옛 리포트(필드 없음)는 기본값 true 로 읽힌다
+    @Schema(nullable = true)
     private Integer attemptNumber;  // 미인정 시도 번호(1부터). 인정 반복은 null
+    @Schema(nullable = true, allowableValues = {"DEPTH_NOT_CONFIRMED", "SPLIT_STANCE"})
     private String rejectReason;    // 미인정 사유(DEPTH_NOT_CONFIRMED | SPLIT_STANCE). 인정 반복은 null
 
     /** 인정 반복 한 점 — 숫자 시각 없이. 옛 형식과 같은 모양이다(테스트 픽스처·옛 리포트 재현용). */

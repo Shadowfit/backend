@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.detailreport;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -23,11 +24,13 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 public class RepDepthDto {
+    @Schema(nullable = true)
     private Integer repNumber;      // 인정 반복의 회차. 미인정 시도는 null
     private double minKneeAngle;
     private int depthScore;         // 0-100
     private String timeStamp;       // "01:15" — 가장 깊었던 프레임 기준
     private boolean counted = true; // false = 미인정 시도
+    @Schema(nullable = true)
     private Integer attemptNumber;  // 미인정 시도 번호(1부터). 인정 반복은 null
 
     /** 인정 반복 한 행. */

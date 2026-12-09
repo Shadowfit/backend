@@ -10,6 +10,6 @@ public record AdminDailyStatDto(
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd") LocalDate date,
         @Schema(description = "그날 시작된 세션 수") long sessionCount,
         @Schema(description = "그중 완료") long completedCount,
-        @Schema(description = "완료 세션 평균 싱크로율 (없으면 null)") Double averageSyncRate,
+        @Schema(nullable = true, description = "완료 세션 평균 싱크로율 (없으면 null)") Double averageSyncRate,
         @Schema(description = "그날 가입한 회원 수") long newMemberCount
 ) {}
