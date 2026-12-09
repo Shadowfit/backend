@@ -23,7 +23,8 @@ public class LoginResponseDto {
             requiredMode = Schema.RequiredMode.REQUIRED)
     private String refreshToken;
 
-    @Schema(description = "사용자 권한", example = "USER")
+    @Schema(description = "사용자 권한 — 로그인·재발급 모두 회원 엔티티에서 채워 항상 있다", example = "USER",
+            requiredMode = Schema.RequiredMode.REQUIRED)
     private UserRole role;
 
 }
