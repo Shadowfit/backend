@@ -112,6 +112,11 @@ public class SessionCompletionTx {
                 ? MeasurementStatus.fromProto(request.getMeasurementStatus())
                 : null);
 
+        // 프레임 입력 방식·관절 모델 (V43, 온디바이스 설계 §6) — 측정 여부와 상관없이 남긴다(어느 입력에서 측정이 안 됐는지도 지표다).
+        session.recordAnalysisSource(
+                com.shadowfit.model.exercise.AnalysisSource.fromProto(request.getAnalysisSource()),
+                request.getPoseModel());
+
         finishCompletion(session, reps, rejectedAttempts, calories, "ai-callback");
     }
 

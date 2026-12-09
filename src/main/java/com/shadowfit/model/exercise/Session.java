@@ -77,6 +77,18 @@ public class Session {
     private MeasurementStatus measurementStatus;
 
     /**
+     * 프레임 입력 방식(V43) — 사진(SERVER) 또는 좌표(DEVICE, 온디바이스). {@code null} 은 «모름» 이다.
+     * 완료 전이 때 한 번만 채워진다 — {@link #recordAnalysisSource}.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 10)
+    private AnalysisSource analysisSource;
+
+    /** 좌표 입력일 때 앱이 알린 관절 모델(V43, 예: blazepose_full). 그 밖은 {@code null}. */
+    @Column(length = 30)
+    private String poseModel;
+
+    /**
      * AI 완료 콜백 없이 pose_data 만으로 완료됐다(V40, 이슈 #799). 타임아웃 스케줄러의 리컨실리에이션 경로만 켠다 —
      * {@link #markCompletedWithoutAi}. 앱은 «AI 요약 없이 완료» 로 표시한다.
      */
@@ -287,6 +299,19 @@ public class Session {
      */
     public void recordMeasurementStatus(MeasurementStatus status) {
         this.measurementStatus = status;
+    }
+
+    /** 관절 모델 이름으로 받는 모양 — 소문자·숫자·밑줄, 30자까지(컬럼 길이). 그 밖은 버린다(AI 가 검증한 값이지만 저장 전에 한 번 더). */
+    private static final java.util.regex.Pattern POSE_MODEL_PATTERN = java.util.regex.Pattern.compile("[a-z0-9_]{1,30}");
+
+    /**
+     * 완료 통보가 알려 준 프레임 입력 방식과 관절 모델을 남긴다(V43). 관절 모델은 좌표 입력(DEVICE)일 때만, 이름 모양이 맞을 때만 남긴다.
+     * {@link #complete} 가 전이시킨 호출에서만 부른다 — 멱등 재전송이 첫 완료의 기록을 덮어쓰지 않게 호출부(SessionCompletionTx)가 지킨다.
+     */
+    public void recordAnalysisSource(AnalysisSource source, String model) {
+        this.analysisSource = source;
+        this.poseModel = source == AnalysisSource.DEVICE && model != null && POSE_MODEL_PATTERN.matcher(model).matches()
+                ? model : null;
     }
 
     /** pose_data 만으로 완료됐다고 남긴다(이슈 #799). {@link #complete} 가 전이시킨 호출에서만 부른다. */
