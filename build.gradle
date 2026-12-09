@@ -24,6 +24,7 @@ plugins {
 	id 'org.springframework.boot' version '3.5.16'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'com.google.protobuf' version '0.10.1'
+	id 'jacoco'
 }
 
 group = 'com.shadowfit'
@@ -250,3 +251,36 @@ sourceSets {
 			}
 		}
 	}
+
+// ── 테스트 커버리지 (JaCoCo) — 보고만 한다 ─────────────────────────────────────
+// 자동화 후보 문서 §6-5(docs/decisions/automation-and-data-pipeline-candidates.md): «어디가 시험되지
+// 않았는지 숫자로 안 보인다». test 가 끝나면 보고서를 만든다(테스트가 실패해도 만든다 — finalizedBy).
+// 🔴 기준 미달로 빌드를 깨는 jacocoTestCoverageVerification 은 일부러 걸지 않았다. 기준값은 숫자를 보고 정한다.
+//
+// 빼는 것 — 사람이 쓰지 않은 코드:
+//   · com/shadowfit/grpc/** — 루트 proto/ 에서 생성한 gRPC·protobuf 클래스(java_package 가 이것 하나)
+//   · QueryDSL Q 클래스 — annotationProcessor 가 만든 소스가 있는 클래스만 뺀다. 이름이 Q 로 시작한다고
+//     빼면 언젠가 손으로 쓴 QueueXxx 같은 클래스까지 빠진다.
+tasks.named('test') {
+	finalizedBy tasks.named('jacocoTestReport')
+}
+
+tasks.named('jacocoTestReport') {
+	dependsOn tasks.named('test')
+	reports {
+		xml.required = true   // CI 요약이 읽는다
+		html.required = true  // 아티팩트로 올린다
+		csv.required = false
+	}
+	def aptDir = layout.buildDirectory.dir('generated/sources/annotationProcessor/java/main').get().asFile
+	classDirectories.setFrom(files(classDirectories.files.collect { dir ->
+		fileTree(dir) {
+			exclude 'com/shadowfit/grpc/**'
+			exclude { element ->
+				if (element.directory || !element.name.endsWith('.class')) return false
+				def outer = element.relativePath.pathString.replaceAll(/\$.*$/, '').replaceAll(/\.class$/, '')
+				new File(aptDir, outer + '.java').exists()
+			}
+		}
+	}))
+}
