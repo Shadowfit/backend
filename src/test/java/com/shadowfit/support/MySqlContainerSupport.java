@@ -37,10 +37,17 @@ import java.time.Duration;
         disabledReason = "-Dmysql.container=false 로 실 MySQL 테스트를 명시적으로 껐다")
 public abstract class MySqlContainerSupport {
 
+    /**
+     * 운영 compose(docker-compose.prod.yml)의 MySQL 과 같은 버전(§4-5). 다르면 «테스트는 통과했는데 운영 MySQL 에서만 다르게 도는»
+     * 일이 생긴다. 운영 버전을 올리면 여기도 같이 — scripts/ci/check_prod_compose.py 10번이 어긋나면 실패시킨다.
+     * 다이제스트는 붙이지 않는다: Testcontainers 가 «mysql» 이미지인지 이름으로 확인하는데, 태그+다이제스트 형식은 그 확인과 맞는지 보장이 없다.
+     */
+    static final String MYSQL_IMAGE = "mysql:8.0.46";
+
     // protected: 앱 계정(test)은 자기 스키마 권한뿐이라, 스크래치 스키마가 필요한 테스트
     // (PoseDataPartitionMaintenanceRaceTest)가 root 로 붙을 때 URL·비밀번호를 여기서 얻는다.
     @ServiceConnection
-    protected static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
+    protected static final MySQLContainer<?> MYSQL = new MySQLContainer<>(MYSQL_IMAGE)
             .withCommand(
                     "--character-set-server=utf8mb4",
                     "--collation-server=utf8mb4_unicode_ci",
