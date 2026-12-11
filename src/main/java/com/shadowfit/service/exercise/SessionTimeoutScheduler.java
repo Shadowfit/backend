@@ -12,6 +12,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -38,19 +39,23 @@ public class SessionTimeoutScheduler {
     private final SessionMetrics sessionMetrics;
     private final Integer idleMinutes;
     private final Integer defaultBufferMinutes;
+    /** 타임아웃 판정의 «지금»(#640) — 시험이 경계 시각을 고정할 수 있게. */
+    private final Clock clock;
 
     public SessionTimeoutScheduler(SessionRepository sessionRepository,
                                    SessionService sessionService,
                                    SessionCompletionTx sessionCompletionTx,
                                    SessionMetrics sessionMetrics,
                                    @Value("${exercise.session.timeout.idle-minutes:10}") Integer idleMinutes,
-                                   @Value("${exercise.session.timeout.default-buffer-minutes:30}") Integer bufferMinutes) {
+                                   @Value("${exercise.session.timeout.default-buffer-minutes:30}") Integer bufferMinutes,
+                                   Clock clock) {
         this.sessionRepository = sessionRepository;
         this.sessionService = sessionService;
         this.sessionCompletionTx = sessionCompletionTx;
         this.sessionMetrics = sessionMetrics;
         this.idleMinutes = idleMinutes;
         this.defaultBufferMinutes = bufferMinutes;
+        this.clock = clock;
         // 게이지를 기동 시각으로 만들어 둔다 — 첫 tick 전에도 «마지막 성공 이후 경과» 를 계산할 수 있게.
         this.sessionMetrics.registerScheduler(SCHEDULER_NAME);
     }
@@ -93,7 +98,7 @@ public class SessionTimeoutScheduler {
                 return;
             }
 
-            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime now = LocalDateTime.now(clock);
             int timeoutCount = 0;
             int yieldedCount = 0;
             int reconciledCount = 0;
