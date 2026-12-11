@@ -38,6 +38,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ExerciseAnalysisServiceTest {
 
     @Autowired private ExerciseAnalysisService analysisService;
+    @Autowired private AiChannelPool aiChannelPool;
+    @org.springframework.beans.factory.annotation.Value("${grpc.client.fastapi-client.address}") private String aiAddress;
     @Autowired private CircuitBreakerRegistry circuitBreakerRegistry;
     @Autowired private MemberRepository memberRepository;
     @Autowired private ExercisesRepository exercisesRepository;
@@ -65,7 +67,7 @@ class ExerciseAnalysisServiceTest {
     void resetCircuitBreaker() {
         // 워커별 서킷(#556)이라 이 테스트 클래스가 쓸 수 있는 인덱스를 전부 닫는다 —
         // exercise/session id 가 H2 auto-increment 라 어느 인덱스로 갔는지 테스트마다 다르다.
-        int poolSize = (int) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "aiChannelPoolSize");
+        int poolSize = aiChannelPool.size();
         for (int i = 0; i < poolSize; i++) {
             circuitBreakerRegistry.circuitBreaker("aiServer-" + i).transitionToClosedState();
         }
@@ -150,12 +152,12 @@ class ExerciseAnalysisServiceTest {
     void routeKeyFor_followsRecordedAssignment_notHash() {
         VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
         Long sessionId = analysisService.startAnalysis(dto, member.getId()).sessionId();
-        int poolSize = (int) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "aiChannelPoolSize");
+        int poolSize = aiChannelPool.size();
         int hashed = (int) (sessionId % poolSize);
         int other = (hashed + 1) % poolSize;   // 해시와 «다른» 워커로 기록을 돌려 둔다
         Session s = sessionRepository.findById(sessionId).orElseThrow();
         s.assignAiInstance(AiWorkerEndpoints.endpointOf(
-                (String) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "fastApiAddress"), other));
+                aiAddress, other));
         sessionRepository.saveAndFlush(s);
 
         assertThat(analysisService.routeKeyFor(sessionId)).isEqualTo(other).isNotEqualTo(hashed);
@@ -166,12 +168,12 @@ class ExerciseAnalysisServiceTest {
     void enqueueReattachForWorker_selectsByRecordedAssignment() {
         VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
         Long sessionId = analysisService.startAnalysis(dto, member.getId()).sessionId();
-        int poolSize = (int) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "aiChannelPoolSize");
+        int poolSize = aiChannelPool.size();
         int hashed = (int) (sessionId % poolSize);
         int other = (hashed + 1) % poolSize;
         Session s = sessionRepository.findById(sessionId).orElseThrow();
         s.assignAiInstance(AiWorkerEndpoints.endpointOf(
-                (String) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "fastApiAddress"), other));
+                aiAddress, other));
         sessionRepository.saveAndFlush(s);
         var reattach = com.shadowfit.model.outbox.OutboxEventType.REATTACH_ANALYSIS;
         var waiting = java.util.List.of(com.shadowfit.model.outbox.OutboxStatus.PENDING,
@@ -194,7 +196,7 @@ class ExerciseAnalysisServiceTest {
         Session s = sessionRepository.findById(sessionId).orElseThrow();
         s.assignAiInstance(null);
         sessionRepository.saveAndFlush(s);
-        int poolSize = (int) org.springframework.test.util.ReflectionTestUtils.getField(analysisService, "aiChannelPoolSize");
+        int poolSize = aiChannelPool.size();
 
         assertThat(analysisService.routeKeyFor(sessionId)).isEqualTo((int) (sessionId % poolSize));
     }

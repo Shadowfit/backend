@@ -19,7 +19,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Optional;
@@ -75,10 +74,8 @@ class ReferenceExtractionFailureTest {
         service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
                 memberRepository, sessionService, referenceRepository,
                 circuitBreakerRegistry, new SessionMetrics(new SimpleMeterRegistry()),
-                outboxEventRepository, reattachRequestBuilder, statusService);
-        ReflectionTestUtils.setField(service, "internalToken", "test-token");
-        ReflectionTestUtils.setField(service, "aiChannelPoolSize", 1);
-        ReflectionTestUtils.setField(service, "aiAsyncStubPool", List.of(stub));
+                outboxEventRepository, reattachRequestBuilder, statusService,
+                AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of()));
 
         when(exercisesRepository.findByIdCached(EXERCISE_ID))
                 .thenReturn(Optional.of(Exercise.builder().id(EXERCISE_ID).code("SQUAT").build()));
