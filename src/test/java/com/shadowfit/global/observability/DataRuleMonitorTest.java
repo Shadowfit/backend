@@ -40,7 +40,7 @@ class DataRuleMonitorTest {
                 + "start_time DATETIME NOT NULL)");
         registry = new SimpleMeterRegistry();
         Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
-        monitor = new DataRuleMonitor(jdbc, registry, clock);
+        monitor = new DataRuleMonitor(jdbc, registry, clock, 1);
         monitor.registerGauges();
     }
 
@@ -63,7 +63,8 @@ class DataRuleMonitorTest {
         outbox("PURGE_MEMBER_DATA", "SENT", "{\"sessionIds\":[1,2]}", NOW.minusDays(1));
         session("COMPLETED", NOW.minusDays(1));
         monitor.refresh();
-        for (Rule r : Rule.values()) {
+        // pose_data 파티션 규칙(§4-1)은 H2 에 파티션이 없어 여기서 못 센다 — DataRuleMonitorPartitionRaceTest(실 MySQL)가 본다.
+        for (Rule r : new Rule[]{Rule.MEMBER_PURGE_OVERDUE, Rule.STALE_IN_PROGRESS_SESSION, Rule.OUTBOX_PAYLOAD_EMAIL}) {
             assertThat(gauge(r.tag)).as(r.tag).isZero();
         }
     }

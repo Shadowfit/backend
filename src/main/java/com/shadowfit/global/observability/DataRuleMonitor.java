@@ -6,6 +6,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -13,10 +14,17 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * «있으면 안 되는 상태» 를 매일 세서 게이지로 낸다 (decisions/automation-and-data-pipeline-candidates.md §4-8).
@@ -29,6 +37,12 @@ import java.util.concurrent.atomic.AtomicLong;
  * 자동으로 지우면 원인이 사라져 버린다. 고아 pose_data 는 이미 {@code PoseDataOrphanMonitor} 가 따로 센다.
  *
  * <p>읽기 전용이라 여러 서버에서 겹쳐 돌아도 결과는 같다. ShedLock 은 쿼리 낭비만 막는다.
+ *
+ * <p><b>pose_data 파티션 세 규칙(§4-1).</b> {@code PoseDataPartitionScheduler}(매일 04:00)가 멈추면 INSERT 는 실패하지 않고
+ * {@code pfuture}(MAXVALUE)로 들어간다. 그 행은 월 파티션이 아니라 DROP 대상이 아니므로 <b>보존 기간이 지나도 지워지지 않는다</b>
+ * (개인정보 파기). 나중에 스케줄러가 살아나면 큰 pfuture 를 REORGANIZE 하느라 오래 잠근다. 그래서 행이 pfuture 로 가기
+ * <b>전에</b>(이번 달·다음 달 파티션 없음) 먼저 알리고, 이미 간 행과 안 지워진 만료 달도 센다. 04:40 은 스케줄러 뒤라
+ * 정상이면 셋 다 0 이다.
  */
 @Slf4j
 @Service
@@ -61,7 +75,14 @@ public class DataRuleMonitor {
                 "SELECT COUNT(*) FROM exercise_sessions WHERE status = 'IN_PROGRESS' AND start_time < ?"),
         /** outbox 페이로드에 이메일 같은 개인정보가 들어 있다 — 페이로드는 90일까지 남고 로그에도 찍힌다. */
         OUTBOX_PAYLOAD_EMAIL("outbox_payload_email",
-                "SELECT COUNT(*) FROM outbox_events WHERE REGEXP_LIKE(payload, ?)");
+                "SELECT COUNT(*) FROM outbox_events WHERE REGEXP_LIKE(payload, ?)"),
+        /** pfuture(MAXVALUE)에 들어간 행 — 월 파티션이 아니라서 보존 기간이 지나도 DROP 되지 않는다. 정상 0. */
+        POSE_PARTITION_FUTURE_ROWS("pose_partition_future_rows",
+                "SELECT COUNT(*) FROM pose_data PARTITION (pfuture)"),
+        /** 보존 기간(이번 달 + 버퍼)보다 오래된 월 파티션 수 — 04:00 DROP 이 안 됐다. */
+        POSE_PARTITION_EXPIRED("pose_partition_expired", null),
+        /** 이번 달·다음 달 중 월 파티션이 없는 달 수 — 그 달 행은 pfuture 로 간다. 스케줄러는 2개월 앞까지 만들어 두므로 정상 0. */
+        POSE_PARTITION_AHEAD_MISSING("pose_partition_ahead_missing", null);
 
         final String tag;
         final String sql;
@@ -72,20 +93,29 @@ public class DataRuleMonitor {
         }
     }
 
+    private static final Pattern MONTH_PARTITION = Pattern.compile("^p(\\d{4})_(\\d{2})$");
+    private static final String MONTH_PARTITIONS_SQL =
+            "SELECT partition_name FROM information_schema.partitions "
+            + "WHERE table_schema = DATABASE() AND table_name = 'pose_data' AND partition_name IS NOT NULL";
+
     private final JdbcTemplate jdbcTemplate;
     private final MeterRegistry registry;
     private final Clock clock;
+    /** PoseDataPartitionScheduler 와 같은 설정을 읽는다 — 보존 기준이 둘에서 달라지면 안 된다. */
+    private final int retentionBufferMonths;
     private final Map<Rule, AtomicLong> last = new EnumMap<>(Rule.class);
 
     @Autowired
-    public DataRuleMonitor(JdbcTemplate jdbcTemplate, MeterRegistry registry) {
-        this(jdbcTemplate, registry, Clock.system(SEOUL));
+    public DataRuleMonitor(JdbcTemplate jdbcTemplate, MeterRegistry registry,
+                           @Value("${pose-data.partition.retention-buffer-months:1}") int retentionBufferMonths) {
+        this(jdbcTemplate, registry, Clock.system(SEOUL), retentionBufferMonths);
     }
 
-    DataRuleMonitor(JdbcTemplate jdbcTemplate, MeterRegistry registry, Clock clock) {
+    DataRuleMonitor(JdbcTemplate jdbcTemplate, MeterRegistry registry, Clock clock, int retentionBufferMonths) {
         this.jdbcTemplate = jdbcTemplate;
         this.registry = registry;
         this.clock = clock;
+        this.retentionBufferMonths = retentionBufferMonths;
         for (Rule r : Rule.values()) {
             last.put(r, new AtomicLong(0));
         }
@@ -124,13 +154,46 @@ public class DataRuleMonitor {
 
     long count(Rule r) {
         LocalDateTime now = LocalDateTime.now(clock);
-        Object arg = switch (r) {
-            case MEMBER_PURGE_OVERDUE -> now.minus(PURGE_DEADLINE);
-            case STALE_IN_PROGRESS_SESSION -> now.minus(STALE_SESSION);
-            case OUTBOX_PAYLOAD_EMAIL -> EMAIL_PATTERN;
+        YearMonth current = YearMonth.from(now);
+        return switch (r) {
+            case MEMBER_PURGE_OVERDUE -> query(r, now.minus(PURGE_DEADLINE));
+            case STALE_IN_PROGRESS_SESSION -> query(r, now.minus(STALE_SESSION));
+            case OUTBOX_PAYLOAD_EMAIL -> query(r, EMAIL_PATTERN);
+            case POSE_PARTITION_FUTURE_ROWS -> query(r);
+            case POSE_PARTITION_EXPIRED -> {
+                YearMonth keepFrom = current.minusMonths(retentionBufferMonths);
+                yield monthPartitions().stream().filter(m -> m.isBefore(keepFrom)).count();
+            }
+            case POSE_PARTITION_AHEAD_MISSING -> {
+                Set<YearMonth> have = monthPartitions();
+                yield Stream.of(current, current.plusMonths(1)).filter(m -> !have.contains(m)).count();
+            }
         };
-        Long n = jdbcTemplate.queryForObject(r.sql, Long.class, arg);
+    }
+
+    private long query(Rule r, Object... args) {
+        Long n = jdbcTemplate.queryForObject(r.sql, Long.class, args);
         return n != null ? n : 0L;
+    }
+
+    /**
+     * pose_data 의 월 파티션(pYYYY_MM). 이름이 패턴 밖이면 셈에서 뺀다 — 스케줄러도 그런 파티션은 건드리지 않는다.
+     * 파티션이 하나도 없으면(표가 파티션 표가 아니면) 그 자체가 이상이라 예외로 올린다 — 0 으로 보고하면 «다음 달 파티션 2개 없음» 대신
+     * 엉뚱한 값이 된다.
+     */
+    private Set<YearMonth> monthPartitions() {
+        List<String> names = jdbcTemplate.queryForList(MONTH_PARTITIONS_SQL, String.class);
+        if (names.isEmpty()) {
+            throw new IllegalStateException("pose_data 에 파티션이 없다 — 파티션 표가 아니다");
+        }
+        Set<YearMonth> months = new HashSet<>();
+        for (String name : names) {
+            Matcher m = MONTH_PARTITION.matcher(name);
+            if (m.matches()) {
+                months.add(YearMonth.of(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2))));
+            }
+        }
+        return months;
     }
 
     long lastValue(Rule r) {
