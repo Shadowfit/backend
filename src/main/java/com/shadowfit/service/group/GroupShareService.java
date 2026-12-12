@@ -53,6 +53,7 @@ public class GroupShareService {
     private final MemberRepository memberRepository;
     private final FeedPhotoStorage feedPhotoStorage;
     private final ObjectMapper objectMapper;
+    private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
 
     public GroupFeedResponseDto.Item share(Long groupId, Long memberId, Long sessionId, String caption, MultipartFile photo) {
         if (!groupMemberRepository.existsByGroupIdAndMemberIdAndStatus(groupId, memberId, GroupMemberStatus.ACTIVE)) {
@@ -65,6 +66,8 @@ public class GroupShareService {
             throw new BusinessException(ErrorCode.SESSION_ALREADY_SHARED);
         }
 
+        // 사진을 저장하기 전에 본다 — 거절할 글의 사진이 디스크에 남지 않게(문서 40 R5).
+        profanityFilter.check(caption);
         String photoName = photo == null || photo.isEmpty() ? null : feedPhotoStorage.store(photo);
         String text = caption == null ? null : caption.strip();
         if (text != null && text.length() > 200) {

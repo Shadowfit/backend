@@ -49,7 +49,8 @@ class NotificationServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new NotificationService(notificationRepository, notificationWriter, memberRepository,
-                groupMemberRepository, notificationRelay, memberBlockService);
+                groupMemberRepository, notificationRelay, memberBlockService,
+                new com.shadowfit.service.moderation.ProfanityFilter());
         me = member(1L, "me");
         friend = member(2L, "friend");
         when(memberRepository.findById(1L)).thenReturn(Optional.of(me));
@@ -138,6 +139,17 @@ class NotificationServiceTest {
         assertThat(dto.getType()).isEqualTo(NotificationType.CHEER);
         assertThat(dto.getMessage()).isEqualTo("오늘도 힘내!");
         verify(notificationRelay).relay(eq(2L), any(NotificationDto.class));
+    }
+
+    @Test
+    @DisplayName("cheer — 문구에 금칙어가 있으면 M001, 보내지 않는다(문서 40 R5)")
+    void cheer_bannedWord_rejected() {
+        assertThatThrownBy(() -> service.cheer(1L, 2L, "ㅅㅂ 운동 좀 해", TODAY))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.BANNED_WORD);
+        verify(notificationWriter, never()).insert(any(), any(), any(), any(), any());
+        verify(notificationRelay, never()).relay(any(), any());
     }
 
     @Test

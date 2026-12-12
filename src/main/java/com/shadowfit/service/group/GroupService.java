@@ -38,8 +38,11 @@ public class GroupService {
     private final GroupInvitationRepository groupInvitationRepository;
     private final GroupEventService groupEventService;
     private final ObjectMapper objectMapper;
+    private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
 
     public GroupResponseDto createGroup(Long creatorId, CreateGroupRequestDto request) {
+        // 모임 이름·설명은 초대받은 사람에게 보인다(문서 40 R5).
+        profanityFilter.check(request.getName(), request.getDescription());
         Member creator = memberRepository.findById(creatorId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 

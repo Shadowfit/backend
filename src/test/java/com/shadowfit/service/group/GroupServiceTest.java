@@ -62,7 +62,8 @@ class GroupServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         groupService = new GroupService(groupRepository, groupMemberRepository, memberRepository, inviteCodeGenerator,
-                groupInvitationRepository, groupEventService, new ObjectMapper());
+                groupInvitationRepository, groupEventService, new ObjectMapper(),
+                new com.shadowfit.service.moderation.ProfanityFilter());
         creator = newMember(MEMBER_ID, "creator");
         // 기본: 첫 번째로 뽑은 코드가 곧 통과한다. 충돌 시나리오는 개별 테스트에서 덮어쓴다.
         when(inviteCodeGenerator.generate()).thenReturn("FRESHCD1");
@@ -86,6 +87,18 @@ class GroupServiceTest {
         verify(groupMemberRepository).save(captor.capture());
         assertThat(captor.getValue().getRole()).isEqualTo(GroupRole.OWNER);
         assertThat(captor.getValue().getStatus()).isEqualTo(GroupMemberStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("createGroup — 이름에 금칙어가 있으면 M001, 아무것도 저장하지 않는다(문서 40 R5)")
+    void createGroup_bannedWord_rejected() {
+        when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(creator));
+
+        assertThatThrownBy(() -> groupService.createGroup(MEMBER_ID, new CreateGroupRequestDto("씨 발 모임")))
+                .isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.BANNED_WORD);
+        verify(groupRepository, never()).save(any());
     }
 
     @Test

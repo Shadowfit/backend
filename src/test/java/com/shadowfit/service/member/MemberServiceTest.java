@@ -87,12 +87,25 @@ class MemberServiceTest {
                 sessionRepository, memberPurgeService, passwordEncoder,
                 new com.shadowfit.global.security.jwt.RefreshTokenHasher(),
                 new LoginAttemptLimiter(new AuthRateLimitProperties()), pushTokenRepository,
-                groupWithdrawalService, consentService);
+                groupWithdrawalService, consentService, new com.shadowfit.service.moderation.ProfanityFilter());
     }
 
     @Nested
     @DisplayName("회원가입")
     class Signup {
+
+        @Test
+        @DisplayName("닉네임에 금칙어 — M001, 중복 검사·저장 전에 거절(문서 40 R5)")
+        void signup_bannedUsername_rejected() {
+            MemberRequestDto dto = new MemberRequestDto("fuck_you", EMAIL, "raw-pw", Sex.MALE);
+
+            assertThatThrownBy(() -> memberService.signup(dto))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getErrorCode())
+                    .isEqualTo(ErrorCode.BANNED_WORD);
+            verify(memberRepository, never()).existsByUsername(anyString());
+            verify(memberRepository, never()).save(any());
+        }
 
         @Test
         @DisplayName("정상 가입 — 비밀번호 인코딩 후 저장, username 반환")

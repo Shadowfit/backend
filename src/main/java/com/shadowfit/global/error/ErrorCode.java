@@ -203,7 +203,11 @@ public enum ErrorCode {
     // 사용자 신고에는 «콘텐츠 삭제» 가 없다 — 기각하거나 정지(③)한다.
     MODERATION_ACTION_NOT_SUPPORTED(400, "RP003", "이 대상에는 할 수 없는 조치입니다."),
     // 내가 볼 수 없는 대상(다른 모임의 글·응원, 모임을 같이 안 하는 회원)도 «없음» 과 같게 404.
-    REPORT_TARGET_NOT_FOUND(404, "RP004", "신고 대상을 찾을 수 없습니다.");
+    REPORT_TARGET_NOT_FOUND(404, "RP004", "신고 대상을 찾을 수 없습니다."),
+
+    // --- 금칙어 (문서 40 R5) ---
+    // 어느 낱말이 걸렸는지는 싣지 않는다 — 실으면 목록을 하나씩 캐낼 수 있다.
+    BANNED_WORD(400, "M001", "사용할 수 없는 표현이 있어요.");
 
     private final int status;
     private final String code;

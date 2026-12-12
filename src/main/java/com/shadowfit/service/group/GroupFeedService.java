@@ -50,6 +50,7 @@ public class GroupFeedService {
     private final EventCheerRepository eventCheerRepository;
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
     private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
+    private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
 
     @Transactional(readOnly = true)
     public GroupFeedResponseDto feed(Long groupId, Long memberId, Long beforeSeq, int size) {
@@ -111,6 +112,7 @@ public class GroupFeedService {
     @Transactional
     public List<EventCheerDto> cheer(Long groupId, Long seq, Long memberId, String message) {
         GroupEvent event = target(groupId, seq, memberId);
+        profanityFilter.check(message);
         String text = message.strip();
         eventCheerRepository.findByEventIdAndMemberId(event.getId(), memberId).ifPresentOrElse(
                 c -> c.changeMessage(text),
