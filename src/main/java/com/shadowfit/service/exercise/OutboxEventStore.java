@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -27,17 +28,25 @@ public class OutboxEventStore {
     private final Set<String> typeNames;
     private final int batchSize;
     private final long lockTimeoutSeconds;
+    /** 선점·재시도·송신 시각의 기준(#640) — 발행기도 이 시계를 쓴다({@link #now()}). */
+    private final Clock clock;
 
     /**
      * @param lockTimeoutSeconds 선점 유효 시간. 송신 데드라인 × 배치보다 넉넉해야 한다 — 아직 송신 중인 행을
      *                           다른 발행기가 "죽은 것"으로 보고 회수하면 불필요한 중복이 난다.
      */
     public OutboxEventStore(OutboxEventRepository outboxRepository, Set<OutboxEventType> types,
-                            int batchSize, long lockTimeoutSeconds) {
+                            int batchSize, long lockTimeoutSeconds, Clock clock) {
         this.outboxRepository = outboxRepository;
         this.typeNames = types.stream().map(Enum::name).collect(java.util.stream.Collectors.toUnmodifiableSet());
         this.batchSize = batchSize;
         this.lockTimeoutSeconds = lockTimeoutSeconds;
+        this.clock = clock;
+    }
+
+    /** 이 차선의 «지금». 선점 쿼리·lease 만료·재시도 예약·송신 기록이 한 시계를 본다. */
+    public LocalDateTime now() {
+        return LocalDateTime.now(clock);
     }
 
     public long lockTimeoutSeconds() {
@@ -50,13 +59,13 @@ public class OutboxEventStore {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public List<OutboxEvent> claimPending(String publisherId) {
-        return claim(outboxRepository.lockPendingBatch(typeNames, LocalDateTime.now(), batchSize), publisherId);
+        return claim(outboxRepository.lockPendingBatch(typeNames, now(), batchSize), publisherId);
     }
 
     /** 선점 후 만료된 {@code PROCESSING} 회수 — 송신 도중 죽은 발행기가 남긴 행이다. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public List<OutboxEvent> claimStale(String publisherId) {
-        List<OutboxEvent> stale = outboxRepository.lockStaleProcessingBatch(typeNames, LocalDateTime.now(), batchSize);
+        List<OutboxEvent> stale = outboxRepository.lockStaleProcessingBatch(typeNames, now(), batchSize);
         if (!stale.isEmpty()) {
             log.warn("만료된 선점 행 회수 - {}건 (이전 발행기가 송신 중 종료됐을 수 있음)", stale.size());
         }
@@ -70,7 +79,7 @@ public class OutboxEventStore {
         outboxRepository.markProcessing(
                 rows.stream().map(OutboxEvent::getId).toList(),
                 publisherId,
-                LocalDateTime.now().plusSeconds(lockTimeoutSeconds));
+                now().plusSeconds(lockTimeoutSeconds));
         return rows;
     }
 

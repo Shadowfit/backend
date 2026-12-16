@@ -48,13 +48,17 @@ class SessionTimeoutSchedulerTest {
     private SimpleMeterRegistry meterRegistry;
 
     private static final int SQUAT_EXPECTED_MINUTES = 15;
+    // 판정의 «지금» 을 고정한다(#640) — 예전엔 시험과 스케줄러가 now() 를 따로 읽어 경계 바로 옆은 시험할 수 없었다.
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 12, 9, 0, 0);
+    private static final java.time.ZoneId ZONE = java.time.ZoneId.of("Asia/Seoul");
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         meterRegistry = new SimpleMeterRegistry();
         scheduler = new SessionTimeoutScheduler(sessionRepository, sessionService, sessionCompletionTx,
-                new SessionMetrics(meterRegistry), 10, 30);
+                new SessionMetrics(meterRegistry), 10, 30,
+                java.time.Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
     }
 
     /** {@link SessionRepository.TimeoutCandidate} 목 — id·startTime·expectedDurationMinutes 만 지정하면 된다. */
@@ -76,7 +80,7 @@ class SessionTimeoutSchedulerTest {
         // mock()/when() 을 List.of(...) 인자 자리(다른 when().thenReturn() 호출 도중)에서 하면
         // Mockito 의 "진행 중 스터빙" 상태와 충돌해 UnfinishedStubbingException 이 난다 — 그래서
         // candidate() 호출은 항상 별도 문장으로 먼저 끝낸다.
-        SessionRepository.TimeoutCandidate c1 = candidate(1L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate c1 = candidate(1L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c1));
         when(sessionService.markAsFailedIfStillInProgress(eq(1L), any(LocalDateTime.class), eq(true)))
                 .thenReturn(true);
@@ -90,7 +94,7 @@ class SessionTimeoutSchedulerTest {
     @Test
     @DisplayName("#799 — pose_data 로 완료되면 FAILED 로 걷지 않는다")
     void reconciledSessionIsNotFailed() {
-        SessionRepository.TimeoutCandidate c = candidate(5L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate c = candidate(5L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c));
         when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(eq(5L), any(LocalDateTime.class))).thenReturn(true);
 
@@ -102,7 +106,7 @@ class SessionTimeoutSchedulerTest {
     @Test
     @DisplayName("#799 — pose_data 완료가 AI 콜백과 부딪히면(낙관적 락) 양보하고 FAILED 로도 걷지 않는다")
     void reconcileConflictYields() {
-        SessionRepository.TimeoutCandidate c = candidate(6L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate c = candidate(6L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c));
         when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(eq(6L), any(LocalDateTime.class)))
                 .thenThrow(new ObjectOptimisticLockingFailureException(Session.class, 6L));
@@ -115,7 +119,7 @@ class SessionTimeoutSchedulerTest {
     @Test
     @DisplayName("타임아웃되지 않은 세션은 markAsFailed 호출되지 않아야 함")
     void testNonTimeoutSessionNotCalled() {
-        SessionRepository.TimeoutCandidate c2 = candidate(2L, LocalDateTime.now().minusMinutes(5), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate c2 = candidate(2L, NOW.minusMinutes(5), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c2));
 
         scheduler.checkAndTimeoutSessions();
@@ -142,7 +146,7 @@ class SessionTimeoutSchedulerTest {
     @DisplayName("운동별 예상시간에 따라 타임아웃을 다르게 적용해야 함")
     void testTimeoutBasedOnExerciseDuration() {
         // 예상시간 30분 + 버퍼 30분 = 60분 임계, 50분 경과 → 타임아웃 아님
-        SessionRepository.TimeoutCandidate c3 = candidate(3L, LocalDateTime.now().minusMinutes(50), 30);
+        SessionRepository.TimeoutCandidate c3 = candidate(3L, NOW.minusMinutes(50), 30);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c3));
 
         scheduler.checkAndTimeoutSessions();
@@ -155,7 +159,7 @@ class SessionTimeoutSchedulerTest {
     @Test
     @DisplayName("예상시간 10분인 운동은 41분 경과 시 타임아웃되어야 함")
     void testQuickExerciseTimeoutAfter40Minutes() {
-        SessionRepository.TimeoutCandidate c4 = candidate(4L, LocalDateTime.now().minusMinutes(41), 10);
+        SessionRepository.TimeoutCandidate c4 = candidate(4L, NOW.minusMinutes(41), 10);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c4));
         when(sessionService.markAsFailedIfStillInProgress(eq(4L), any(LocalDateTime.class), eq(true)))
                 .thenReturn(true);
@@ -167,11 +171,35 @@ class SessionTimeoutSchedulerTest {
     }
 
     @Test
+    @DisplayName("임계 시각 정확히 그때는 아직 아니다 — «지난 뒤» 부터 타임아웃 (예상 10분 + 버퍼 30분)")
+    void boundary_exactlyAtThresholdIsNotTimedOut() {
+        SessionRepository.TimeoutCandidate atEdge = candidate(20L, NOW.minusMinutes(40), 10);
+        when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(atEdge));
+
+        scheduler.checkAndTimeoutSessions();
+
+        verifyNoInteractions(sessionService);
+    }
+
+    @Test
+    @DisplayName("임계 시각을 1초라도 넘기면 타임아웃 — 판정 시각으로 고정 시계의 값이 넘어간다")
+    void boundary_oneSecondPastThresholdIsTimedOut() {
+        SessionRepository.TimeoutCandidate past = candidate(21L, NOW.minusMinutes(40).minusSeconds(1), 10);
+        when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(past));
+        when(sessionService.markAsFailedIfStillInProgress(eq(21L), any(LocalDateTime.class), eq(true)))
+                .thenReturn(true);
+
+        scheduler.checkAndTimeoutSessions();
+
+        verify(sessionService).markAsFailedIfStillInProgress(eq(21L), eq(NOW), eq(true));
+    }
+
+    @Test
     @DisplayName("[동시성] FastAPI 완료와 충돌 시 OptimisticLockException을 양보하고 다른 세션 처리는 계속해야 함")
     void testYieldOnOptimisticLockConflict() {
         // 두 세션 모두 타임아웃 대상이지만 첫 번째는 충돌, 두 번째는 정상
-        SessionRepository.TimeoutCandidate c10 = candidate(10L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
-        SessionRepository.TimeoutCandidate c11 = candidate(11L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate c10 = candidate(10L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate c11 = candidate(11L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c10, c11));
 
         when(sessionService.markAsFailedIfStillInProgress(eq(10L), any(LocalDateTime.class), eq(true)))
@@ -199,7 +227,7 @@ class SessionTimeoutSchedulerTest {
     @Test
     @DisplayName("[동시성] markAsFailed가 false를 리턴(이미 COMPLETED)하면 정상 진행해야 함")
     void testYieldWhenAlreadyCompleted() {
-        SessionRepository.TimeoutCandidate c1 = candidate(1L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate c1 = candidate(1L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c1));
         // FastAPI가 한 발 빨라 IN_PROGRESS가 아니게 된 경우
         when(sessionService.markAsFailedIfStillInProgress(eq(1L), any(LocalDateTime.class), eq(true)))
@@ -252,8 +280,8 @@ class SessionTimeoutSchedulerTest {
     @Test
     @DisplayName("[지표] 건별 처리에서 예상 밖 예외가 나면 partial — 나머지 세션은 계속 처리한다")
     void tick_itemFails_isPartial_andContinues() {
-        SessionRepository.TimeoutCandidate bad = candidate(1L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
-        SessionRepository.TimeoutCandidate good = candidate(2L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate bad = candidate(1L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate good = candidate(2L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(bad, good));
         when(sessionService.markAsFailedIfStillInProgress(eq(1L), any(LocalDateTime.class), eq(true)))
                 .thenThrow(new RuntimeException("boom"));
@@ -270,7 +298,7 @@ class SessionTimeoutSchedulerTest {
     @Test
     @DisplayName("[지표] 낙관락 양보는 정상 경로다 — partial 이 아니라 success")
     void tick_optimisticLockYield_isStillSuccess() {
-        SessionRepository.TimeoutCandidate c = candidate(3L, LocalDateTime.now().minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        SessionRepository.TimeoutCandidate c = candidate(3L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c));
         when(sessionService.markAsFailedIfStillInProgress(eq(3L), any(LocalDateTime.class), eq(true)))
                 .thenThrow(new ObjectOptimisticLockingFailureException(Session.class, 3L));

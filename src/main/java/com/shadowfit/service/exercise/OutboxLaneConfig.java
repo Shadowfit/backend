@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
+import java.time.Clock;
 import java.util.Set;
 
 /**
@@ -21,11 +22,11 @@ public class OutboxLaneConfig {
 
     @Bean
     @Primary
-    OutboxEventStore outboxEventStore(OutboxEventRepository repository,
+    OutboxEventStore outboxEventStore(OutboxEventRepository repository, Clock clock,
                                       @Value("${outbox.publisher.batch-size:20}") int batchSize,
                                       /* gRPC 데드라인(5초)×배치보다 넉넉해야 한다 — 기존 값 그대로 */
                                       @Value("${outbox.publisher.lock-timeout-seconds:60}") long lockTimeoutSeconds) {
-        return new OutboxEventStore(repository, OutboxPublisher.TYPES, batchSize, lockTimeoutSeconds);
+        return new OutboxEventStore(repository, OutboxPublisher.TYPES, batchSize, lockTimeoutSeconds, clock);
     }
 
     /**
@@ -33,9 +34,9 @@ public class OutboxLaneConfig {
      * loadtest/results/gemini-latency-2026-09-14 실측에서 유도했다.
      */
     @Bean
-    OutboxEventStore weeklyReportOutboxStore(OutboxEventRepository repository,
+    OutboxEventStore weeklyReportOutboxStore(OutboxEventRepository repository, Clock clock,
                                              @Value("${outbox.weekly-report.batch-size:3}") int batchSize,
                                              @Value("${outbox.weekly-report.lock-timeout-seconds:60}") long lockTimeoutSeconds) {
-        return new OutboxEventStore(repository, Set.of(OutboxEventType.GENERATE_WEEKLY_REPORT), batchSize, lockTimeoutSeconds);
+        return new OutboxEventStore(repository, Set.of(OutboxEventType.GENERATE_WEEKLY_REPORT), batchSize, lockTimeoutSeconds, clock);
     }
 }

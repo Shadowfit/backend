@@ -158,7 +158,7 @@ public abstract class AbstractOutboxPublisher {
 
         switch (outcome) {
             case SENT -> {
-                LocalDateTime now = LocalDateTime.now();
+                LocalDateTime now = store.now();
                 if (!owned(store.recordSent(event.getId(), publisherId, now), event)) {
                     return;
                 }
@@ -189,7 +189,7 @@ public abstract class AbstractOutboxPublisher {
                             event.getId(), event.getAggregateType(), event.getAggregateId(), attempts);
                     return;
                 }
-                LocalDateTime nextAt = LocalDateTime.now().plusSeconds(backoffSeconds(attempts));
+                LocalDateTime nextAt = store.now().plusSeconds(backoffSeconds(attempts));
                 if (!owned(store.recordRetry(event.getId(), publisherId, nextAt, lastError), event)) {
                     return;
                 }
