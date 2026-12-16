@@ -25,7 +25,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p><b>왜 기본 7인가</b> — 새로 고른 숫자가 아니라 커넥션 풀에서 끌어낸 값이다.
  * <ul>
  *   <li>풀(15)은 HTTP 요청·스케줄러와 <b>같이</b> 쓴다. gRPC 콜백만으로 풀을 다 잡으면 앱 API 가 같이 멈춘다.</li>
- *   <li>콜백 하나가 커넥션을 최대 둘 잡을 수 있다 — 바깥 트랜잭션 안에서 {@code REQUIRES_NEW}(outbox 기록)가 한 번 더 빌린다.</li>
+ *   <li>콜백 하나가 커넥션을 최대 둘 잡을 수 있다 — 기준 추출({@code extractReferenceData})의 실패 기록이
+ *       {@code ReferenceExtractionStatusService} 의 {@code REQUIRES_NEW} 로 한 번 더 빌린다. (세션 완료의 outbox 기록은
+ *       같은 트랜잭션이라 하나다.)</li>
  *   <li>그래서 7 스레드 × 2 = 14 &lt; 15 — gRPC 콜백이 몰려도 풀이 바닥나지 않고 최소 1개가 남는다(중첩 대기로 서로 막히는 일도 없다).</li>
  * </ul>
  * 남는 호출은 실행기 큐에서 기다린다(커넥션 대기 대신 큐 대기 — 지연은 같고 Hikari 타임아웃 오류가 안 난다). 큐는 막지 않는다:
