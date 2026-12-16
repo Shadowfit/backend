@@ -71,6 +71,7 @@ class AutoReattachTest {
     private ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub;
     private ExerciseAnalysisService service;
     private static final Long SESSION_ID = 42L;
+    private static final String AI_ADDRESS = "static://localhost:6565";
 
     @BeforeEach
     void setUp() {
@@ -88,10 +89,8 @@ class AutoReattachTest {
         service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
                 memberRepository, sessionService, referenceRepository,
                 circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
-                mock(ReferenceExtractionStatusService.class));
-        ReflectionTestUtils.setField(service, "internalToken", "test-token");
-        ReflectionTestUtils.setField(service, "aiChannelPoolSize", 1);
-        ReflectionTestUtils.setField(service, "aiBlockingStubPool", List.of(blockingStub));
+                mock(ReferenceExtractionStatusService.class),
+                AiChannelPool.ofStubs(AI_ADDRESS, 1, "test-token", List.of(), List.of(blockingStub)));
     }
 
     private Session session() {
@@ -213,7 +212,8 @@ class AutoReattachTest {
         @BeforeEach
         void poolOf3() {
             // floorMod 필터링을 보려면 워커가 둘 이상이어야 한다.
-            ReflectionTestUtils.setField(service, "aiChannelPoolSize", 3);
+            ReflectionTestUtils.setField(service, "aiChannelPool",
+                    AiChannelPool.ofStubs(AI_ADDRESS, 3, "test-token", List.of(), List.of(blockingStub)));
         }
 
         /** 배정 기록이 없는(기록 도입 전) 진행 중 세션들 — 큐잉 대상은 해시로 갈린다. */
@@ -282,7 +282,9 @@ class AutoReattachTest {
         void 기록된_배정으로_고른다() {
             // 채널 i ↔ 포트 50051+i. 세션 2 는 해시로는 워커 2 지만 워커 1(50052)에 기록돼 있고,
             // 세션 4 는 해시로는 워커 1 이지만 워커 0(50051)에 기록돼 있다. 세션 7 은 기록이 없어 해시(1)를 따른다.
-            ReflectionTestUtils.setField(service, "fastApiAddress", "static://ai-server:50051");
+            // 채널 i ↔ 포트 50051+i 로 주소를 고정한 풀.
+            ReflectionTestUtils.setField(service, "aiChannelPool",
+                    AiChannelPool.ofStubs("static://ai-server:50051", 3, "test-token", List.of(), List.of(blockingStub)));
             when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS)).thenReturn(List.of(
                     assignment(2L, "ai-server:50052"),
                     assignment(4L, "ai-server:50051"),

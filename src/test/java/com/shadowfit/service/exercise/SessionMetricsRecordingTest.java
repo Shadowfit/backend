@@ -29,7 +29,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -133,11 +132,8 @@ SessionMetricsRecordingTest {
             service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
                     memberRepository, sessionService, referenceRepository,
                     circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
-                    mock(ReferenceExtractionStatusService.class));
-            ReflectionTestUtils.setField(service, "internalToken", "test-token");
-            ReflectionTestUtils.setField(service, "aiChannelPoolSize", 1);
-            ReflectionTestUtils.setField(service, "aiAsyncStubPool", List.of(stub));
-            ReflectionTestUtils.setField(service, "aiBlockingStubPool", List.of(blockingStub));
+                    mock(ReferenceExtractionStatusService.class),
+                    AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of(blockingStub)));
 
             when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());
         }

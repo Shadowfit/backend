@@ -26,7 +26,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -84,10 +83,8 @@ class ReattachFailurePathTest {
         service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
                 memberRepository, sessionService, referenceRepository,
                 circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
-                mock(ReferenceExtractionStatusService.class));
-        ReflectionTestUtils.setField(service, "internalToken", "test-token");
-        ReflectionTestUtils.setField(service, "aiChannelPoolSize", 1);
-        ReflectionTestUtils.setField(service, "aiBlockingStubPool", List.of(blockingStub));
+                mock(ReferenceExtractionStatusService.class),
+                AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(), List.of(blockingStub)));
         when(sessionService.findReattachableSession(SESSION_ID, MEMBER_ID)).thenReturn(session());
         when(poseDataRepository.findMaxRepNumberBySessionId(eq(SESSION_ID), any())).thenReturn(3);
         when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());

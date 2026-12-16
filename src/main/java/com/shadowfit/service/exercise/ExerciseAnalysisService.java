@@ -5,7 +5,6 @@ import com.shadowfit.dto.exercises.session.ReattachSessionResponseDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.CorrelationIds;
-import com.shadowfit.global.observability.GrpcCorrelationClientInterceptor;
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.grpc.*;
 import com.shadowfit.model.exercise.Exercise;
@@ -24,17 +23,12 @@ import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
-import io.grpc.ManagedChannel;
-import io.grpc.ManagedChannelBuilder;
-import io.grpc.Metadata;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 import jakarta.annotation.PostConstruct;
-import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Async;
@@ -43,7 +37,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -63,6 +56,7 @@ public class ExerciseAnalysisService {
     private final ReattachRequestBuilder reattachRequestBuilder;
     // 기준 좌표 추출 접수 실패를 종목 행에 남긴다(V34) — gRPC 콜백 스레드에서 부르므로 별도 빈(트랜잭션 프록시)이어야 한다.
     private final ReferenceExtractionStatusService referenceExtractionStatusService;
+    private final AiChannelPool aiChannelPool;
 
     // 자기 주입: startAnalysis → sendAnalysisRequestToFastApi 호출이 Spring 프록시를 통과해
     // @Async가 적용되도록 함(:199 주석 참조).
@@ -70,57 +64,13 @@ public class ExerciseAnalysisService {
     @Autowired
     private ExerciseAnalysisService self;
 
-    @Value("${internal.api.token}")
-    private String internalToken;
-
-    // 실측(2026-08-26, EC2 격리 테스트): net.devh 의 단일 채널(@GrpcClient) 은 커넥션 하나를
-    // 계속 재사용해, AI 서버를 프로세스 여러 개로 띄워도(SO_REUSEPORT) 트래픽이 그중 하나로만
-    // 몰린다는 걸 확인했다. 채널을 sessionId 기준으로 N개 풀에서 골라 쓰면 같은 세션의 호출은
-    // 계속 같은 채널(=같은 프로세스)로 가면서, 세션마다는 서로 다른 채널로 흩어진다.
-    //
-    // 풀 크기는 상수가 아니라 ai.channel-pool-size(= docker-compose 의 AI_WORKER_COUNT 와
-    // 같은 소스)에서 읽는다 — entrypoint.sh 가 띄우는 실제 워커 수와 손으로 맞출 필요가 없다
-    // (docs/decisions/ai-channel-pool-hardening.md).
-    @Value("${ai.channel-pool-size:3}")
-    private int aiChannelPoolSize;
-
-    @Value("${grpc.client.fastapi-client.address}")
-    private String fastApiAddress; // "static://host:port" 형식
-
-    private final List<ManagedChannel> aiChannelPool = new ArrayList<>();
-    // 채널당 스텁을 한 번만 만들어 캐싱한다 — asyncStubFor/blockingStubFor 가 매 호출마다
-    // ExerciseServiceGrpc.newStub(channel)을 새로 짓지 않는다. 이래야 단위 테스트가 옛
-    // 방식(exerciseAsyncStub/exerciseBlockingStub 필드를 mock으로 reflection 주입) 그대로
-    // aiAsyncStubPool/aiBlockingStubPool 을 List.of(mock)으로 주입할 수 있다 — 채널을
-    // mock 하려면 Channel.newCall()까지 흉내내야 해서 훨씬 무겁다.
-    private final List<ExerciseServiceGrpc.ExerciseServiceStub> aiAsyncStubPool = new ArrayList<>();
-    private final List<ExerciseServiceGrpc.ExerciseServiceBlockingStub> aiBlockingStubPool = new ArrayList<>();
-
-    // aiChannelPool 은 net.devh 의 @GrpcClient 관리 밖에서 ManagedChannelBuilder 로 직접 만들어져
-    // GrpcObservabilityConfig 의 @GrpcGlobalClientInterceptor 가 안 걸린다(#555) — 인증 헤더처럼
-    // 스텁에 수동으로 붙여야 cid 가 AI 로그까지 이어진다. 상태가 없어 인스턴스 하나를 공유해도 안전하다.
-    private static final GrpcCorrelationClientInterceptor CORRELATION_INTERCEPTOR = new GrpcCorrelationClientInterceptor();
-
-    // 🔴 실측(2026-08-26)에서 잡힌 버그: 처음엔 채널 3개를 전부 같은 포트로 만들었다.
-    //    AI가 SO_REUSEPORT(포트 공유)였을 때는 커널이 그래도 분산시켜줘서 우연히 맞았는데,
-    //    AI를 포트별로 분리(8585/8586/8587, entrypoint.sh)한 뒤에는 채널 3개가 전부 8585
-    //    (=워커 0)로만 가서 세션 6개가 전부 같은 프로세스로 몰렸다 — 실측: pid=7 6/6.
-    //    채널 인덱스 i는 반드시 gRPC 포트 base+i 와 짝을 맞춰야 한다.
+    // 워커별 서킷을 미리 만들고, OPEN 전이를 «워커 장애 감지» 로 써서 그 워커의 세션을 재부착 큐에 넣는다.
+    // 채널 자체(생성·종료·스텁)는 AiChannelPool 이 맡는다(#637).
     @PostConstruct
-    private void initAiChannelPool() {
-        String hostPort = fastApiAddress.replaceFirst("^static://", "");
-        String host = hostPort.substring(0, hostPort.lastIndexOf(':'));
-        int basePort = Integer.parseInt(hostPort.substring(hostPort.lastIndexOf(':') + 1));
-        for (int i = 0; i < aiChannelPoolSize; i++) {
-            int port = basePort + i;
-            ManagedChannel channel = ManagedChannelBuilder.forAddress(host, port).usePlaintext().build();
-            aiChannelPool.add(channel);
-            aiAsyncStubPool.add(ExerciseServiceGrpc.newStub(channel));
-            aiBlockingStubPool.add(ExerciseServiceGrpc.newBlockingStub(channel));
-            log.info("AI gRPC 채널[{}] 초기화 완료 (대상: {}:{})", i, host, port);
-            // 워커별 서킷을 여기서 미리 만들어둔다(#556) — 안 만들면 그 워커로 첫 호출이 갈
-            // 때까지 /actuator/health 의 circuitBreakers 에 안 잡혀, "워커 하나가 계속
-            // 조용하다"를 관측으로 구분할 수 없다.
+    private void registerWorkerCircuitBreakers() {
+        for (int i = 0; i < aiChannelPool.size(); i++) {
+            // 여기서 미리 만들어둔다(#556) — 안 만들면 그 워커로 첫 호출이 갈 때까지 /actuator/health 의
+            // circuitBreakers 에 안 잡혀, "워커 하나가 계속 조용하다"를 관측으로 구분할 수 없다.
             CircuitBreaker workerBreaker = circuitBreakerRegistry.circuitBreaker("aiServer-" + i);
 
             // 서킷브레이커 OPEN 자동 재부착 (#581, ai-channel-pool-hardening.md §3-1 ㄴ).
@@ -136,42 +86,6 @@ public class ExerciseAnalysisService {
         }
     }
 
-    // initAiChannelPool 과 대칭 — 없으면 ManagedChannel 이 쥔 커넥션·스레드가 컨텍스트 종료
-    // 후에도 정리되지 않은 채 프로세스 종료에만 기댄다. shutdownNow()로 강제 종료하는
-    // 이유: 진행 중인 프레임 요청이 있어도 앱 컨텍스트가 이미 내려가는 중이라 우아하게
-    // 끝날 때까지 기다려줄 대상(다음 요청을 받을 서비스)이 없다 — stopAnalysis 의 동기
-    // gRPC 호출(getAuthenticatedBlockingStub)이 여기 걸려 있다면 타임아웃(5초)까지 막느니
-    // 즉시 끊는 편이 종료를 안 늘린다.
-    @PreDestroy
-    private void shutdownAiChannelPool() {
-        for (int i = 0; i < aiChannelPool.size(); i++) {
-            ManagedChannel ch = aiChannelPool.get(i);
-            ch.shutdownNow();
-            try {
-                if (!ch.awaitTermination(3, TimeUnit.SECONDS)) {
-                    log.warn("AI gRPC 채널[{}] 3초 내 종료 안 됨 — 그냥 넘어간다", i);
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                log.warn("AI gRPC 채널[{}] 종료 대기 중 인터럽트", i);
-            }
-        }
-        log.info("AI gRPC 채널 풀 {}개 종료 완료", aiChannelPool.size());
-    }
-
-    private ExerciseServiceGrpc.ExerciseServiceStub asyncStubFor(long routingKey) {
-        return aiAsyncStubPool.get(Math.floorMod(routingKey, aiChannelPoolSize));
-    }
-
-    private ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStubFor(long routingKey) {
-        return aiBlockingStubPool.get(Math.floorMod(routingKey, aiChannelPoolSize));
-    }
-
-    // AI가 죽지 않고 그냥 응답을 안 주는(hang) 경우, 데드라인 없이는 onNext/onError
-    // 둘 다 안 불려서 서킷브레이커가 그 호출을 영원히 실패/느림으로 못 잡음. 셋 다
-    // "빠른 ack" 성격의 제어 호출이라 5초로 통일(실측 튜닝된 값 아닌 보수적 기본값).
-    private static final long GRPC_CALL_TIMEOUT_SECONDS = 5;
-
     // 워커별로 서킷을 분리한다 (#556, docs/decisions/circuit-breaker-worker-aggregation.md).
     //
     // 예전엔 인스턴스 하나("aiServer")를 세 호출(추출·분석시작·중단)이 공유했다 — 그때는
@@ -185,7 +99,7 @@ public class ExerciseAnalysisService {
     // 한다. 이름에 워커 수를 박지 않은 이유는 application.yml 의 resilience4j 설정을
     // "configs.default"로 둬서다 — AI_WORKER_COUNT 가 바뀌어도 설정을 안 늘려도 된다.
     int aiChannelIndexFor(long routingKey) {
-        return Math.floorMod(routingKey, aiChannelPoolSize);
+        return aiChannelPool.indexFor(routingKey);
     }
 
     private CircuitBreaker aiCircuitBreaker(long routingKey) {
@@ -205,7 +119,7 @@ public class ExerciseAnalysisService {
      */
     long routeKeyFor(long sessionId) {
         String recorded = sessionRepository.findAiInstanceEndpointById(sessionId).orElse(null);
-        return AiWorkerEndpoints.indexOf(fastApiAddress, aiChannelPoolSize, sessionId, recorded);
+        return aiChannelPool.workerFor(sessionId, recorded);
     }
 
     /**
@@ -227,33 +141,14 @@ public class ExerciseAnalysisService {
                 && e.getStatus().getCode() == io.grpc.Status.Code.INVALID_ARGUMENT;
     }
 
-    // 토큰 fastapi에게 보내고, 데드라인을 걸어 hang 상태도 onError(DEADLINE_EXCEEDED)로
-    // 귀결시킨다 — 이래야 서킷브레이커가 hang도 실패로 기록할 수 있음.
+    // 인증 헤더·cid·데드라인(5초)은 풀이 붙인다 — 데드라인이 있어야 AI 가 hang 해도 onError(DEADLINE_EXCEEDED)로
+    // 귀결돼 서킷브레이커가 실패로 센다.
     private ExerciseServiceGrpc.ExerciseServiceStub getAuthenticatedStub(long routingKey) {
-        Metadata header = new Metadata();
-        Metadata.Key<String> authKey = Metadata.Key.of("Authorization", Metadata.ASCII_STRING_MARSHALLER);
-        header.put(authKey, "Bearer " + internalToken);
-
-        // .attachHeaders() 호출 시 명확하게 stub 타입을 맞춰줍니다.
-        return asyncStubFor(routingKey).withInterceptors(
-                io.grpc.stub.MetadataUtils.newAttachHeadersInterceptor(header),
-                CORRELATION_INTERCEPTOR
-        ).withDeadlineAfter(GRPC_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        return aiChannelPool.asyncStub(routingKey);
     }
 
-    /**
-     * 블로킹 스텁 버전. 데드라인이 특히 중요하다 — 없으면 AI 가 hang 했을 때 발행기 스레드가
-     * 무한정 잡혀 폴링 자체가 멈춘다(비동기였다면 스레드는 안 잡혔을 지점).
-     */
     private ExerciseServiceGrpc.ExerciseServiceBlockingStub getAuthenticatedBlockingStub(long routingKey) {
-        Metadata header = new Metadata();
-        Metadata.Key<String> authKey = Metadata.Key.of("Authorization", Metadata.ASCII_STRING_MARSHALLER);
-        header.put(authKey, "Bearer " + internalToken);
-
-        return blockingStubFor(routingKey).withInterceptors(
-                io.grpc.stub.MetadataUtils.newAttachHeadersInterceptor(header),
-                CORRELATION_INTERCEPTOR
-        ).withDeadlineAfter(GRPC_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        return aiChannelPool.blockingStub(routingKey);
     }
 
     /**
@@ -478,7 +373,7 @@ public class ExerciseAnalysisService {
         // 이 값은 이미 DB 에 박힌 것과 같은 값이다.
         return new StartedSession(sessionId, savedSession.getSessionNonce(),
                 savedSession.getStartTime(),
-                AiWorkerEndpoints.indexOf(fastApiAddress, aiChannelPoolSize, sessionId, savedSession.getAiInstanceEndpoint()),
+                aiChannelPool.workerFor(sessionId, savedSession.getAiInstanceEndpoint()),
                 savedSession.getTargetRepsPerSet(), savedSession.getTargetSets(),
                 // 판정 기준은 AnalyzeRequest 와 같은 targets 에서 꺼낸다 — 앱이 칠하는 기준과 AI 가 판정하는 기준이 한 값.
                 targets.syncGoodThreshold(), targets.syncWarnThreshold());
@@ -602,7 +497,7 @@ public class ExerciseAnalysisService {
      * <p>[왜 동기인가] {@code sendAnalysisRequestToFastApi}(시작)는 fire-and-forget 이어도 됐다 —
      * 클라는 어차피 프레임을 보내기 시작하면 되니까. 재부착은 <b>다르다.</b> 클라가 "이어할 수 있는지"를
      * 알아야 프레임을 보낼지 새로 시작할지 정한다. 성공/실패가 곧 응답이라 블로킹 스텁을 쓴다.
-     * 사용자 요청 스레드가 최대 {@code GRPC_CALL_TIMEOUT_SECONDS} 대기하지만, 재부착은 세션당 드물게
+     * 사용자 요청 스레드가 최대 {@code AiChannelPool.CALL_TIMEOUT_SECONDS} 대기하지만, 재부착은 세션당 드물게
      * 일어나는 복구 경로라 상시 처리량에 영향을 주지 않는다.
      *
      * <p>[실패 시 세션을 FAILED 로 바꾸지 않는 이유] 시작 경로는 AI 가 죽으면 즉시 FAILED 로 돌려
@@ -613,7 +508,7 @@ public class ExerciseAnalysisService {
      *
      * <p>[왜 트랜잭션 밖에서 gRPC 를 하는가] DB 작업은 {@link #loadReattachRequest} 안에서 끝내고
      * 커넥션을 반납한 뒤에 gRPC 를 호출한다. 한 트랜잭션 안에서 호출하면 커넥션을 쥔 채로 최대
-     * {@code GRPC_CALL_TIMEOUT_SECONDS} 를 기다리게 되어, AI 가 느려지는 순간 <b>재부착과 무관한
+     * {@code AiChannelPool.CALL_TIMEOUT_SECONDS} 를 기다리게 되어, AI 가 느려지는 순간 <b>재부착과 무관한
      * 요청까지</b> 풀 고갈로 막힌다(풀 15, connection-timeout 30초). 재부착은 드물지만 <b>몰릴 때
      * 몰린다</b> — AI 재시작 직후에는 살아있던 세션들이 한꺼번에 들어온다. 이슈 #76.
      *
@@ -788,7 +683,7 @@ public class ExerciseAnalysisService {
     /**
      * 워커 {@code workerIndex} 의 서킷브레이커가 OPEN 으로 전이하는 순간 호출된다(#581).
      * 그 워커에 붙어 있던(= 기록된 배정이 가리키는 인덱스가 {@code workerIndex} 인, 기록이 없으면
-     * {@code Math.floorMod(sessionId, aiChannelPoolSize)} 인 — {@link #routeKeyFor} 와 같은 규칙)
+     * {@code floorMod(sessionId, 워커 수)} 인 — {@link #routeKeyFor} 와 같은 규칙)
      * IN_PROGRESS 세션마다 {@code REATTACH_ANALYSIS} 아웃박스 행을 하나씩 남긴다 — 실제 gRPC 재부착 호출은 여기서 하지 않는다(서킷이 막 열린 시점이라 어차피 실패한다). 발행기가
      * 폴링하며 재시도·백오프를 처리하다가, 컨테이너가 재기동돼 서킷이 다시 닫히면 그때 성공한다.
      *
@@ -807,8 +702,7 @@ public class ExerciseAnalysisService {
             List<Long> targets = sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS).stream()
                     // 기록된 배정으로 «이 워커가 물고 있던» 세션을 가른다 — 해시를 다시 계산하면 N 이 바뀐 뒤에는
                     // 다른 워커의 세션을 재부착 대상으로 잘못 뽑는다. 기록 없는 옛 세션은 해시로 되돌아간다(routeKeyFor 와 같은 규칙).
-                    .filter(a -> AiWorkerEndpoints.indexOf(fastApiAddress, aiChannelPoolSize,
-                            a.getId(), a.getAiInstanceEndpoint()) == workerIndex)
+                    .filter(a -> aiChannelPool.workerFor(a.getId(), a.getAiInstanceEndpoint()) == workerIndex)
                     .map(SessionRepository.AiAssignment::getId)
                     .toList();
 
