@@ -170,6 +170,7 @@ grpc:
   port: 6565
   server:
     port: 6565
+    # 핸들러 스레드 상한(#598)은 shadowfit.grpc.server.threads — GrpcServerExecutorConfig 주석에 근거(Hikari 15 에서 끌어낸 7)
     reflection-enabled: true
   client:
     fastapi-client: # @GrpcClient("fastapi-client")와 일치
