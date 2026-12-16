@@ -373,6 +373,50 @@ class AdminConsoleIntegrationTest {
         mockMvc.perform(auth(get("/admin/groups/" + groupId), admin)).andExpect(status().isNotFound());
     }
 
+    @Test
+    @DisplayName("회원 삭제 — 확인 이메일이 다르면 400 · 관리자 계정 409 · 일반 회원 403 · 맞으면 204 로 회원과 세션이 사라진다")
+    void deleteMember() throws Exception {
+        Session done = sessionRepository.saveAndFlush(Session.builder().member(jiwoo).exercise(squat)
+                .startTime(LocalDateTime.now().minusHours(1)).endTime(LocalDateTime.now().minusMinutes(40))
+                .status(Status.COMPLETED).build());
+        String path = "/admin/members/" + jiwoo.getId();
+
+        mockMvc.perform(json(delete(path), admin).content("{\"confirmEmail\":\"someone-else@console.test\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(ErrorCode.ADMIN_DELETE_CONFIRM_MISMATCH.getCode()));
+        mockMvc.perform(json(delete(path), admin).content("{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(json(delete("/admin/members/" + admin.getId()), admin)
+                        .content("{\"confirmEmail\":\"" + admin.getEmail() + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCode.ADMIN_DELETE_ADMIN_FORBIDDEN.getCode()));
+        mockMvc.perform(json(delete(path), minho).content("{\"confirmEmail\":\"" + jiwoo.getEmail() + "\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(memberRepository.findById(jiwoo.getId())).isPresent();
+
+        // 대소문자·앞뒤 공백은 같은 이메일로 본다 — 메일 본문에서 옮겨 적은 값이다.
+        mockMvc.perform(json(delete(path), admin)
+                        .content("{\"confirmEmail\":\"  " + jiwoo.getEmail().toUpperCase() + " \"}"))
+                .andExpect(status().isNoContent());
+        assertThat(memberRepository.findById(jiwoo.getId())).isEmpty();
+        assertThat(sessionRepository.findById(done.getId())).isEmpty();
+        mockMvc.perform(json(delete(path), admin).content("{\"confirmEmail\":\"" + jiwoo.getEmail() + "\"}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("회원 삭제 — 프레임이 들어오는(운동 중인) 회원은 사용자 탈퇴와 같이 409(W010)로 막는다")
+    void deleteMember_blockedWhileWorkingOut() throws Exception {
+        sessionRepository.saveAndFlush(Session.builder().member(minho).exercise(squat)
+                .startTime(LocalDateTime.now()).lastActiveAt(LocalDateTime.now()).status(Status.IN_PROGRESS).build());
+
+        mockMvc.perform(json(delete("/admin/members/" + minho.getId()), admin)
+                        .content("{\"confirmEmail\":\"" + minho.getEmail() + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(ErrorCode.WITHDRAWAL_BLOCKED_BY_ACTIVE_SESSION.getCode()));
+        assertThat(memberRepository.findById(minho.getId())).isPresent();
+    }
+
     private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder req, Member who) {
         CustomUserInfoDto info = CustomUserInfoDto.builder().email(who.getEmail()).role(who.getRole()).build();
         return req.header("Authorization", "Bearer " + jwtUtil.createAccessToken(info));

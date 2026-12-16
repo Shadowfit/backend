@@ -14,6 +14,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import com.shadowfit.global.security.auth.CustomUserDetails;
+import com.shadowfit.dto.admin.AdminMemberDeleteRequestDto;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -36,6 +42,18 @@ public class AdminMemberController {
     @GetMapping("/{memberId}")
     public ResponseEntity<AdminMemberDetailDto> getMember(@PathVariable Long memberId) {
         return ResponseEntity.ok(adminInsightService.memberDetail(memberId));
+    }
+
+    @Operation(summary = "회원 삭제",
+               description = "메일로 받은 계정 삭제 요청을 처리한다. 사용자 탈퇴와 같은 삭제를 하고 되돌릴 수 없다. "
+                       + "본문 confirmEmail 이 회원 이메일과 다르면 400(U008), 관리자 계정이면 409(U009), "
+                       + "운동 중이면 409(W010), 멤버가 남은 그룹장이면 409(G010).")
+    @DeleteMapping("/{memberId}")
+    public ResponseEntity<Void> deleteMember(@PathVariable Long memberId,
+                                             @Valid @RequestBody AdminMemberDeleteRequestDto body,
+                                             @AuthenticationPrincipal CustomUserDetails admin) {
+        adminMemberService.deleteMember(memberId, body.confirmEmail(), admin.getMember().getEmail());
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "회원 목록 조회",
