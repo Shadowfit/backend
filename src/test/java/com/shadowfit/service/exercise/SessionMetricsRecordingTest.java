@@ -195,6 +195,24 @@ SessionMetricsRecordingTest {
         }
 
         @Test
+        @DisplayName("입력 방식 DEVICE 는 AnalyzeRequest.input_source=\"device\" 로, 생략하면 빈 문자열로 간다 (2026-12-17)")
+        void sendAnalysisRequest_carriesInputSource() {
+            org.mockito.ArgumentCaptor<AnalyzeRequest> captor =
+                    org.mockito.ArgumentCaptor.forClass(AnalyzeRequest.class);
+            VideoRequestDto device = VideoRequestDto.builder().exerciseId(1L)
+                    .inputSource(com.shadowfit.model.exercise.PoseInputSource.DEVICE).build();
+
+            service.sendAnalysisRequestToFastApi(5L, device, "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
+                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+            service.sendAnalysisRequestToFastApi(6L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
+                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+
+            verify(stub, org.mockito.Mockito.times(2)).startAnalysis(captor.capture(), any());
+            assertThat(captor.getAllValues().get(0).getInputSource()).isEqualTo("device");
+            assertThat(captor.getAllValues().get(1).getInputSource()).isEmpty();
+        }
+
+        @Test
         @DisplayName("gRPC onError로 세션을 걷어내면 FAILED 전이가 source=grpc-error 로 기록된다")
         void grpcError_recordsFailedTransition() {
             // 서킷은 CLOSED — 호출은 나가고 그 호출이 실패하는 경로.

@@ -1,5 +1,6 @@
 package com.shadowfit.dto.exercises;
 
+import com.shadowfit.model.exercise.PoseInputSource;
 import com.shadowfit.model.exercise.SquatDepthMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Min;
@@ -53,5 +54,12 @@ public class VideoRequestDto {
     @Min(value = 1, message = "목표 세트 수는 1 이상이어야 합니다.")
     @Schema(description = "목표 세트 수. 생략하면 열린 세트", example = "3")
     private Integer targetSets;
+
+    /**
+     * 입력 방식(선택, 2026-12-17). {@code DEVICE} 면 AI 가 세션 시작 때 검출기 자리를 잡지 않는다 — 좌표 세션은 서버
+     * 검출기를 안 쓰는데, 자리부터 잡으면 시작이 몰릴 때 «동시 세션 상한» 으로 거절됐다. 생략하면 {@code SERVER} 와 같다.
+     */
+    @Schema(description = "입력 방식 (DEVICE = 폰이 관절 좌표를 보냄, SERVER = 사진을 보냄). 생략하면 SERVER", example = "DEVICE")
+    private PoseInputSource inputSource;
 
 }

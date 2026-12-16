@@ -416,7 +416,9 @@ public class ExerciseAnalysisService {
                     .setTargetSets(targets.targetSets())
                     // 판정 기준 한 쌍(V34, proto 11·12). 시작 응답(StartedSession)에 나간 것과 같은 값이다.
                     .setSyncGoodThreshold(targets.syncGoodThreshold())
-                    .setSyncWarnThreshold(targets.syncWarnThreshold());
+                    .setSyncWarnThreshold(targets.syncWarnThreshold())
+                    // 입력 방식(proto 13, 2026-12-17). DEVICE 면 AI 가 검출기 자리를 잡지 않는다. 생략 = 빈 문자열 = 사진 방식.
+                    .setInputSource(appDto.getInputSource() == null ? "" : appDto.getInputSource().wire());
 
             for (ExerciseReference ref : referencePoses) {
                 requestBuilder.addReferencePoses(PoseDataRequest.newBuilder()
