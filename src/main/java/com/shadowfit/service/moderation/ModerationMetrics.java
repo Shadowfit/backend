@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.Clock;
 
 /**
  * 검수 지표(문서 40 R7). 알람은 outbox FAILED 와 같은 경로(호스트 스크립트 → CloudWatch → SNS → 웹훅)로 건다.
@@ -45,8 +46,10 @@ public class ModerationMetrics {
 
     private final MeterRegistry registry;
     private final JdbcTemplate jdbc;
+    private final Clock clock; // 대기 시간 계산의 «지금» — ClockConfig 빈(#640)
 
-    public ModerationMetrics(MeterRegistry registry, JdbcTemplate jdbc) {
+    public ModerationMetrics(MeterRegistry registry, JdbcTemplate jdbc, Clock clock) {
+        this.clock = clock;
         this.registry = registry;
         this.jdbc = jdbc;
         Gauge.builder(PENDING, this, ModerationMetrics::pending)
@@ -75,6 +78,6 @@ public class ModerationMetrics {
         if (oldest == null) {
             return 0;
         }
-        return Math.max(0, Duration.between(oldest.toLocalDateTime(), LocalDateTime.now()).toMinutes());
+        return Math.max(0, Duration.between(oldest.toLocalDateTime(), LocalDateTime.now(clock)).toMinutes());
     }
 }

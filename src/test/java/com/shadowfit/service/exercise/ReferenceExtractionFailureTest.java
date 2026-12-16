@@ -75,7 +75,7 @@ class ReferenceExtractionFailureTest {
                 memberRepository, sessionService, referenceRepository,
                 circuitBreakerRegistry, new SessionMetrics(new SimpleMeterRegistry()),
                 outboxEventRepository, reattachRequestBuilder, statusService,
-                AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of()));
+                AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of()), java.time.Clock.systemDefaultZone());
 
         when(exercisesRepository.findByIdCached(EXERCISE_ID))
                 .thenReturn(Optional.of(Exercise.builder().id(EXERCISE_ID).code("SQUAT").build()));

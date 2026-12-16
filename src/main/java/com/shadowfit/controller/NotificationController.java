@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.time.Clock;
 
 /**
  * 내 알림함. 알림을 만드는 쪽은 각 기능의 컨트롤러다(재촉은 {@code POST /friends/{memberId}/nudge}) —
@@ -32,6 +33,7 @@ import java.time.LocalDateTime;
 public class NotificationController {
 
     private final NotificationService notificationService;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Operation(summary = "내 알림 목록",
             description = "최신순. 보낸 사람이 탈퇴했으면 sender* 필드가 null. 페이지 크기는 최대 100.")
@@ -63,6 +65,6 @@ public class NotificationController {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         return ResponseEntity.ok(notificationService.markRead(
-                userDetails.getMember().getId(), notificationId, LocalDateTime.now()));
+                userDetails.getMember().getId(), notificationId, LocalDateTime.now(clock)));
     }
 }

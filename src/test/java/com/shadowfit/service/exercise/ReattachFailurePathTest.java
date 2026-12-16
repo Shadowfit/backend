@@ -84,7 +84,7 @@ class ReattachFailurePathTest {
                 memberRepository, sessionService, referenceRepository,
                 circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
                 mock(ReferenceExtractionStatusService.class),
-                AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(), List.of(blockingStub)));
+                AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(), List.of(blockingStub)), java.time.Clock.systemDefaultZone());
         when(sessionService.findReattachableSession(SESSION_ID, MEMBER_ID)).thenReturn(session());
         when(poseDataRepository.findMaxRepNumberBySessionId(eq(SESSION_ID), any())).thenReturn(3);
         when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());

@@ -33,6 +33,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.time.Clock;
 
 /**
  * 관리자 신고 처리(문서 40 R2·R4). 신고는 대상 단위로 묶어 보여 주고, 처리도 대상 단위다 — 그 대상의 검토 전 신고가 한꺼번에 닫힌다.
@@ -47,6 +48,7 @@ public class AdminModerationService {
     private final ContentReportRepository reportRepository;
     private final ModerationActionRepository actionRepository;
     private final ObjectMapper objectMapper;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /** 신고된 대상 목록 — 첫 신고가 오래된 것부터(오래 기다린 것을 먼저 본다). {@code type} 이 null 이면 전부. */
     @Transactional(readOnly = true)
@@ -99,7 +101,7 @@ public class AdminModerationService {
             throw new BusinessException(ErrorCode.MODERATION_ACTION_NOT_SUPPORTED);
         }
         moderatable(type, targetId).accept(ModerationStatus.REMOVED);
-        reportRepository.resolveOpen(type, targetId, ReportStatus.ACTIONED, LocalDateTime.now(), adminEmail);
+        reportRepository.resolveOpen(type, targetId, ReportStatus.ACTIONED, LocalDateTime.now(clock), adminEmail);
         record(adminEmail, ModerationActionType.REMOVE_CONTENT, type, targetId, reason);
     }
 
@@ -110,12 +112,12 @@ public class AdminModerationService {
             if (em.find(Member.class, targetId) == null) {
                 throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
             }
-            reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(), adminEmail);
+            reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
             record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
             return;
         }
         moderatable(type, targetId).accept(null);
-        reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(), adminEmail);
+        reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
         record(adminEmail, ModerationActionType.RESTORE_CONTENT, type, targetId, reason);
     }
 

@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.time.Clock;
 
 /**
  * 관리자 대시보드 집계 ({@code admin-page-scope.md} §3-D).
@@ -46,12 +47,13 @@ public class AdminStatsService {
 
     private final SessionRepository sessionRepository;
     private final MemberRepository memberRepository;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Transactional(readOnly = true)
     public AdminStatsOverviewDto getOverview() {
         // "오늘"은 서버 타임존 기준이다. JDBC URL 이 serverTimezone=Asia/Seoul 이고
         // 엔티티가 LocalDateTime 이라 DB 와 앱이 같은 벽시계를 본다 (application.yml:17).
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         LocalDateTime dayStart = today.atStartOfDay();
         // 종료 경계는 '다음 날 00:00 미만'이다. loe(오늘 23:59:59) 로 잡으면 그 1초 사이가
         // 빠진다 — A·B 목록 필터가 쓰는 규칙과 같다 (MemberQueryRepositoryImpl#joinedLt).

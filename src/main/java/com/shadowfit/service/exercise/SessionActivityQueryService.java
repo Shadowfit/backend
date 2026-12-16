@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.time.Clock;
 
 /**
  * {@link SessionService} 에서 조회 전용 6개(주간/캘린더/일별 집계)를 뗀 클래스 (#176).
@@ -44,12 +45,13 @@ public class SessionActivityQueryService {
     private final AttendanceService attendanceService;
     private final SessionSetRepository sessionSetRepository;
     private final DailyLogRepository dailyLogRepository;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Transactional(readOnly = true)
     public WeeklyActivityResponseDto getWeeklyActivity(Long memberId) {
 
         // 1. 이번 주 시작일(월)과 종료일(일) 계산
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         LocalDate startOfWeek = today.with(java.time.DayOfWeek.MONDAY);
         LocalDate endOfWeek = today.with(java.time.DayOfWeek.SUNDAY);
 
@@ -168,7 +170,7 @@ public class SessionActivityQueryService {
         response.setTotalAvgSyncRate((int) avgSyncRate);
         // 연속일수는 출석 정의(COMPLETED 만, 창 없이 커서)를 한곳에 둔 AttendanceService 가 센다 —
         // 예전엔 여기서 status 전부·100일 창으로 따로 셌다(social-cheer-and-group-feed.md §3-B).
-        response.setConsecutiveDays(attendanceService.currentStreak(memberId, LocalDate.now()));
+        response.setConsecutiveDays(attendanceService.currentStreak(memberId, LocalDate.now(clock)));
 
         response.setYear(year);   // 파라미터로 받은 year 세팅
         response.setMonth(month); // 파라미터로 받은 month 세팅

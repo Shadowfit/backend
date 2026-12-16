@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.time.ZonedDateTime;
 import java.util.Date;
+import java.time.Clock;
 
 @Slf4j
 @Component
@@ -25,16 +26,19 @@ public class JwtUtil {
     private final SecretKey key;
     private final long accessTokenExpTime;
     private final long refreshTokenExpTime;
+    private final Clock clock; // 발급·만료 시각의 기준 — ClockConfig 빈(#640)
 
     public JwtUtil(
             @Value("${jwt.secret}") final String secretKey,
             @Value("${jwt.expiration_time}") final long accessTokenExpTime,
-            @Value("${jwt.refresh_expiration_time}") final long refreshTokenExpTime)
+            @Value("${jwt.refresh_expiration_time}") final long refreshTokenExpTime,
+            final Clock clock)
     {
         byte[] keyBytes = secretKey.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         this.key = Keys.hmacShaKeyFor(keyBytes);
         this.accessTokenExpTime = accessTokenExpTime;
         this.refreshTokenExpTime = refreshTokenExpTime;
+        this.clock = clock;
     }
 
     // Access Token 생성
@@ -79,7 +83,7 @@ public class JwtUtil {
     }
 
     private String createToken(CustomUserInfoDto member, long expireTime, Long tokenVersion){
-        ZonedDateTime now = ZonedDateTime.now();
+        ZonedDateTime now = ZonedDateTime.now(clock);
         ZonedDateTime tokenValidity = now.plusSeconds(expireTime);
 
         JwtBuilder builder = Jwts.builder()
@@ -130,7 +134,7 @@ public class JwtUtil {
     // SignatureException)이 이 catch에 안 걸리고 그대로 던져지는 버그가 있었음 — JwtUtilTest로 발견.
     public boolean isValidToken(String token){
         try{
-            Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
+            Jwts.parser().verifyWith(key).clock(this::jwtNow).build().parseSignedClaims(token);
             return true;
         } catch (SecurityException | MalformedJwtException e) {
             log.info("Invalid JWT signature.", e);
@@ -149,11 +153,17 @@ public class JwtUtil {
     // 블랙리스트를 없애면서(이슈 #137, decisions/token-lifecycle.md ㄴ-4) 호출부가 0 이 됐다.
     // 만료 시각이 다시 필요해지면 parseClaims(token).getExpiration() 으로 바로 얻을 수 있다.
 
+    // 만료 검증도 발급과 같은 시계로 — 시험이 고정 시계로 발급한 토큰을 시스템 시계로 검증하면 어긋난다(#640).
+    private java.util.Date jwtNow() {
+        return java.util.Date.from(clock.instant());
+    }
+
     // Claims 추출
     public Claims parseClaims(String accessToken){
         try{
             return Jwts.parser()
                     .verifyWith(key)
+                    .clock(this::jwtNow)
                     .build()
                     .parseSignedClaims(accessToken)
                     .getPayload();

@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.time.Clock;
 
 /**
  * {@code weekly_reports} 행의 트랜잭션 경계 — 생성 요청(행 + 아웃박스 한 트랜잭션)과 종료 기록.
@@ -27,6 +28,7 @@ public class WeeklyReportStore {
 
     private final WeeklyReportRepository weeklyReportRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /**
      * PENDING 행 INSERT + 아웃박스 {@code GENERATE_WEEKLY_REPORT} — 한 트랜잭션. 유니크 충돌은 호출자가 잡아
@@ -58,11 +60,11 @@ public class WeeklyReportStore {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean completeWithLlm(Long id, String summary, String citedMetricsJson, String model, String promptVersion) {
         return weeklyReportRepository.completeWithLlmIfPending(id, summary, citedMetricsJson, model, promptVersion,
-                LocalDateTime.now()) > 0;
+                LocalDateTime.now(clock)) > 0;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean fallBack(Long id, String reason, String model, String promptVersion) {
-        return weeklyReportRepository.fallBackIfPending(id, reason, model, promptVersion, LocalDateTime.now()) > 0;
+        return weeklyReportRepository.fallBackIfPending(id, reason, model, promptVersion, LocalDateTime.now(clock)) > 0;
     }
 }

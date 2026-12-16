@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
+import java.time.Clock;
 
 /**
  * 끝난 주의 리포트 조회 — 템플릿 요약은 즉시, LLM 문장은 «있으면 같이, 없으면 만들라고 걸어두고» (report-generation-llm.md §14-2 B-a+a-1).
@@ -31,12 +32,13 @@ public class WeeklyReportService {
     private final WeeklySummaryService weeklySummaryService;
     private final WeeklyReportStore weeklyReportStore;
     private final MemberRepository memberRepository;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /**
      * @param anyDayOfWeek 그 주의 아무 날. null 이면 지난주. 이번 주·미래 주는 400 — LLM 문장은 끝난 주에만 만든다.
      */
     public WeeklyReportResponseDto getWeeklyReport(Long memberId, LocalDate anyDayOfWeek) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(clock);
         LocalDate base = anyDayOfWeek != null ? anyDayOfWeek : today.minusWeeks(1);
         LocalDate start = base.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate end = start.plusWeeks(1);

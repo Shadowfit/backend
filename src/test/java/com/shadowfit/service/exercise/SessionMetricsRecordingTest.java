@@ -133,7 +133,7 @@ SessionMetricsRecordingTest {
                     memberRepository, sessionService, referenceRepository,
                     circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
                     mock(ReferenceExtractionStatusService.class),
-                    AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of(blockingStub)));
+                    AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of(blockingStub)), java.time.Clock.systemDefaultZone());
 
             when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());
         }

@@ -39,6 +39,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.time.Clock;
 
 
 @Service
@@ -57,6 +58,7 @@ public class ExerciseAnalysisService {
     // 기준 좌표 추출 접수 실패를 종목 행에 남긴다(V34) — gRPC 콜백 스레드에서 부르므로 별도 빈(트랜잭션 프록시)이어야 한다.
     private final ReferenceExtractionStatusService referenceExtractionStatusService;
     private final AiChannelPool aiChannelPool;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     // 자기 주입: startAnalysis → sendAnalysisRequestToFastApi 호출이 Spring 프록시를 통과해
     // @Async가 적용되도록 함(:199 주석 참조).
@@ -430,7 +432,7 @@ public class ExerciseAnalysisService {
                 // 스킵된 세션을 IN_PROGRESS로 방치하면 SessionTimeoutScheduler 버퍼(기본 30분+)가
                 // 돌 때까지 사용자가 응답 없는 세션을 붙들고 있게 됨 — AI가 이미 죽은 걸 아는
                 // 상황이니 여기서 바로 FAILED 처리해서 사용자 피드백을 앞당긴다.
-                if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now())) {
+                if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now(clock))) {
                     sessionMetrics.sessionTransition(Status.FAILED, "circuit-open");
                 }
                 return;
@@ -473,7 +475,7 @@ public class ExerciseAnalysisService {
                     // 있다. 후자면 통보하지 않는 한 그 상태가 그대로 남는다 (이슈 #98). 헛방이어도
                     // AI 가 success=false 를 주고 TERMINAL_FAILED 로 한 번에 끝나므로 안전한 쪽이다.
                     // (서킷 OPEN 분기는 반대다 — 거긴 아예 보내지 않았으므로 통보하지 않는다.)
-                    if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now(), true)) {
+                    if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now(clock), true)) {
                         sessionMetrics.sessionTransition(Status.FAILED, "grpc-error");
                     }
                 }
@@ -791,7 +793,7 @@ public class ExerciseAnalysisService {
      */
     private void failSessionFast(Long sessionId, String source) {
         try {
-            if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now())) {
+            if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now(clock))) {
                 sessionMetrics.sessionTransition(Status.FAILED, source);
             }
         } catch (ObjectOptimisticLockingFailureException e) {

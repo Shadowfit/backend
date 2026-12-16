@@ -41,7 +41,7 @@ class GoalServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new GoalService(goalRepository, sessionRepository, memberRepository);
+        service = new GoalService(goalRepository, sessionRepository, memberRepository, java.time.Clock.systemDefaultZone());
     }
 
     @Test

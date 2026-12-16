@@ -55,7 +55,7 @@ class ExerciseGrpcServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         grpcService = new ExerciseGrpcService(poseDataService, sessionService, feedbackLogService, sessionMetrics,
-                rejectedAttemptService);
+                rejectedAttemptService, java.time.Clock.systemDefaultZone());
     }
 
     @Test

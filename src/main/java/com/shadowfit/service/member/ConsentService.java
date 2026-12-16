@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.time.Clock;
 
 /**
  * 약관·개인정보·건강정보 동의의 기록과 판정 (V36, docs/tasks/39 §A-1).
@@ -39,13 +40,16 @@ public class ConsentService {
     private final MemberRepository memberRepository;
     private final boolean enforce;
     private final Map<ConsentType, String> currentVersions = new EnumMap<>(ConsentType.class);
+    private final Clock clock; // 동의 시각의 기준 — ClockConfig 빈(#640)
 
     public ConsentService(MemberConsentRepository consentRepository,
                           MemberRepository memberRepository,
                           @Value("${consent.enforce:false}") boolean enforce,
                           @Value("${consent.version.terms:v1}") String termsVersion,
                           @Value("${consent.version.privacy:v1}") String privacyVersion,
-                          @Value("${consent.version.health-info:v1}") String healthInfoVersion) {
+                          @Value("${consent.version.health-info:v1}") String healthInfoVersion,
+                          Clock clock) {
+        this.clock = clock;
         this.consentRepository = consentRepository;
         this.memberRepository = memberRepository;
         this.enforce = enforce;
@@ -96,7 +100,7 @@ public class ConsentService {
             return;
         }
         validateVersions(items);
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         for (ConsentItemDto item : items) {
             if (consentRepository.existsByMemberIdAndConsentTypeAndVersion(
                     member.getId(), item.getType(), item.getVersion())) {

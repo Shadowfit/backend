@@ -90,7 +90,7 @@ class AutoReattachTest {
                 memberRepository, sessionService, referenceRepository,
                 circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
                 mock(ReferenceExtractionStatusService.class),
-                AiChannelPool.ofStubs(AI_ADDRESS, 1, "test-token", List.of(), List.of(blockingStub)));
+                AiChannelPool.ofStubs(AI_ADDRESS, 1, "test-token", List.of(), List.of(blockingStub)), java.time.Clock.systemDefaultZone());
     }
 
     private Session session() {

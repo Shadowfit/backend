@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.shadowfit.grpc.*;
 import net.devh.boot.grpc.server.service.GrpcService;
+import java.time.Clock;
 
 
 
@@ -34,6 +35,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
     private final FeedbackLogService feedbackLogService;
     private final SessionMetrics sessionMetrics;
     private final RejectedAttemptService rejectedAttemptService;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /**
      * 클라이언트가 <b>이미 포기한</b> 요청인가 (#206 결함 B).
@@ -338,7 +340,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
                 SessionCompleteResponse response = SessionCompleteResponse.newBuilder()
                         .setSessionId(request.getSessionId())
                         .setStatus(com.shadowfit.grpc.SessionStatus.COMPLETED)
-                        .setEndTime(com.google.protobuf.util.Timestamps.fromMillis(System.currentTimeMillis()))
+                        .setEndTime(com.google.protobuf.util.Timestamps.fromMillis(clock.millis()))
                         .build();
 
                 responseObserver.onNext(response);

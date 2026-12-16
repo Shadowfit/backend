@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.time.Clock;
 
 @Tag(name = "그룹(다중사용자 실시간 동기화)", description = "그룹 생성·조회·탈퇴, 실시간 이벤트 백필")
 @RestController
@@ -37,6 +38,7 @@ public class GroupController {
     private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
     private final MemberAttendanceStatusService memberAttendanceStatusService;
     private final GroupAttendanceCalendarService groupAttendanceCalendarService;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Operation(summary = "그룹 생성", description = "생성자가 OWNER로 자동 가입된다.")
     @PostMapping
@@ -86,7 +88,7 @@ public class GroupController {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         return ResponseEntity.ok(memberAttendanceStatusService.groupMemberStatuses(
-                groupId, userDetails.getMember().getId(), LocalDate.now()));
+                groupId, userDetails.getMember().getId(), LocalDate.now(clock)));
     }
 
     @Operation(summary = "모임 출석 캘린더",

@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.time.Clock;
 
 /**
  * 운동 목표 CRUD + 진척 조회 (BE-06). 세션 완료 시점에 currentValue를 갱신하는 코드는 이 서비스에도
@@ -35,6 +36,7 @@ public class GoalService {
     private final GoalRepository goalRepository;
     private final SessionRepository sessionRepository;
     private final MemberRepository memberRepository;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Transactional
     public GoalResponseDto createGoal(Long memberId, GoalCreateRequestDto request) {
@@ -89,7 +91,7 @@ public class GoalService {
     }
 
     private List<SessionRepository.CompletedSessionWindow> fetchWindow(Long memberId) {
-        LocalDateTime since = LocalDateTime.now().minusDays(ROLLING_WINDOW_DAYS);
+        LocalDateTime since = LocalDateTime.now(clock).minusDays(ROLLING_WINDOW_DAYS);
         return sessionRepository.findCompletedSessionWindowsSince(memberId, since);
     }
 

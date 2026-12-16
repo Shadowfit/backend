@@ -33,6 +33,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.time.Clock;
 
 @Slf4j
 @Service
@@ -46,6 +47,7 @@ public class PoseDataService {
     private final SessionMetrics sessionMetrics;
     private final TrainerConnectionRegistry trainerConnectionRegistry;
     private final PoseDataValidationGate poseDataValidationGate;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     // created_at 을 **명시적으로** 쓴다. DB DEFAULT 에 맡기면 재전송마다 값이 달라져
     // uk_pose_event 가 무력해진다 (#188, decisions/pose-batch-idempotency-implementation.md).
@@ -238,7 +240,7 @@ public class PoseDataService {
         // (위 INSERT)이 그것 때문에 유실되면 주객이 전도된다. 세션이 없으면 위 findById 에서
         // 이미 걸러졌으므로 여기서 0 행이 나오는 경우는 그 사이 삭제된 때뿐이다.
         jdbcTemplate.update("UPDATE exercise_sessions SET last_active_at = ? WHERE id = ?",
-                LocalDateTime.now(), sessionId);
+                LocalDateTime.now(clock), sessionId);
 
         // 수신/저장 행수를 분포로 남겨 실측 다운샘플 비율(R≈5)이 운영 중에도 유지되는지 관측한다.
         // 로그는 배치 1건씩만 보여주지만 지표는 "지난 1시간 평균 몇 프레임이 몇 행이 됐나"에 답한다.

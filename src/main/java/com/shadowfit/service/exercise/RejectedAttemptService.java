@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Clock;
 
 /**
  * [AI → Spring] «미인정 시도» 1건 저장 (V35, proto {@code SaveRejectedAttempt}, 2026-10-21).
@@ -59,6 +60,7 @@ public class RejectedAttemptService {
     private final JdbcTemplate jdbcTemplate;
     private final SessionMetrics sessionMetrics;
     private final ObjectMapper objectMapper;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /**
      * @return 새로 저장했으면 {@code true}. 중복(재전송)·종료된 세션·점수 없는 종목이라 저장하지 않았으면 {@code false}
@@ -108,7 +110,7 @@ public class RejectedAttemptService {
         //    줄을 서고, 뒤엣것은 UNIQUE 에서 no-op 이 된다.
         // status 조건을 같이 거는 이유: 위 상태 확인(잠금 없는 읽기)과 여기 사이에 완료 콜백이 커밋됐으면 0행이 되어,
         //    이미 확정된 리포트 뒤에 시도가 붙지 않는다.
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(clock);
         int touched = jdbcTemplate.update(
                 "UPDATE exercise_sessions SET last_active_at = ? WHERE id = ? AND status = 'IN_PROGRESS'", now, sessionId);
         if (touched == 0) {

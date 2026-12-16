@@ -52,7 +52,7 @@ class OutboxRetentionCleanerIntegrationTest {
     }
 
     private OutboxRetentionCleaner cleaner(int batchSize) {
-        return new OutboxRetentionCleaner(repository, metrics, txManager, true, 7, 90, batchSize);
+        return new OutboxRetentionCleaner(repository, metrics, txManager, true, 7, 90, batchSize, java.time.Clock.systemDefaultZone());
     }
 
     /** 상태와 나이(일)를 가진 행 하나. id 는 만든 순서대로 오른다 — 오래된 행을 먼저 만든다. */
@@ -163,11 +163,11 @@ class OutboxRetentionCleanerIntegrationTest {
     @Test
     @DisplayName("배치 크기·보존 일수가 양수가 아니면 기동 시점에 거부한다")
     void rejectsNonPositiveConfig() {
-        assertThatThrownBy(() -> new OutboxRetentionCleaner(repository, metrics, txManager, true, 7, 90, 0))
+        assertThatThrownBy(() -> new OutboxRetentionCleaner(repository, metrics, txManager, true, 7, 90, 0, java.time.Clock.systemDefaultZone()))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new OutboxRetentionCleaner(repository, metrics, txManager, true, 0, 90, 200))
+        assertThatThrownBy(() -> new OutboxRetentionCleaner(repository, metrics, txManager, true, 0, 90, 200, java.time.Clock.systemDefaultZone()))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new OutboxRetentionCleaner(repository, metrics, txManager, true, 7, -1, 200))
+        assertThatThrownBy(() -> new OutboxRetentionCleaner(repository, metrics, txManager, true, 7, -1, 200, java.time.Clock.systemDefaultZone()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

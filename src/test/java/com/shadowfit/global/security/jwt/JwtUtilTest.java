@@ -23,7 +23,7 @@ class JwtUtilTest {
 
     @BeforeEach
     void setUp() {
-        jwtUtil = new JwtUtil(SECRET, 3600L, 604800L); // access 1시간, refresh 7일
+        jwtUtil = new JwtUtil(SECRET, 3600L, 604800L, java.time.Clock.systemDefaultZone()); // access 1시간, refresh 7일
         userInfo = CustomUserInfoDto.builder().email("test@test.com").role(UserRole.USER).build();
     }
 
@@ -53,12 +53,28 @@ class JwtUtilTest {
     @Test
     @DisplayName("만료된 토큰은 isValidToken false — 단 parseClaims 는 여전히 claim 을 반환한다")
     void expiredToken_isInvalid_butClaimsStillReadable() {
-        JwtUtil expiredIssuer = new JwtUtil(SECRET, -10L, -10L); // 발급 즉시 만료
+        JwtUtil expiredIssuer = new JwtUtil(SECRET, -10L, -10L, java.time.Clock.systemDefaultZone()); // 발급 즉시 만료
         String expiredToken = expiredIssuer.createAccessToken(userInfo);
 
         assertThat(jwtUtil.isValidToken(expiredToken)).isFalse();
         Claims claims = jwtUtil.parseClaims(expiredToken);
         assertThat(claims.getSubject()).isEqualTo("test@test.com");
+    }
+
+    @Test
+    @DisplayName("만료 경계 — 발급 59분 59초 뒤엔 유효, 1시간 1초 뒤엔 만료 (발급·검증이 같은 시계를 본다, #640)")
+    void expiryBoundary_followsInjectedClock() {
+        java.time.Instant issuedAt = java.time.Instant.parse("2026-12-16T00:00:00Z");
+        String token = new JwtUtil(SECRET, 3600L, 604800L, java.time.Clock.fixed(issuedAt, java.time.ZoneOffset.UTC))
+                .createAccessToken(userInfo);
+
+        JwtUtil justBefore = new JwtUtil(SECRET, 3600L, 604800L,
+                java.time.Clock.fixed(issuedAt.plusSeconds(3599), java.time.ZoneOffset.UTC));
+        JwtUtil justAfter = new JwtUtil(SECRET, 3600L, 604800L,
+                java.time.Clock.fixed(issuedAt.plusSeconds(3601), java.time.ZoneOffset.UTC));
+
+        assertThat(justBefore.isValidToken(token)).isTrue();
+        assertThat(justAfter.isValidToken(token)).isFalse();
     }
 
     @Test

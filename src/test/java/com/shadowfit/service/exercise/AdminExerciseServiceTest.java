@@ -55,7 +55,7 @@ class AdminExerciseServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new AdminExerciseService(exercisesRepository, exerciseQueryRepository,
-                sessionRepository, exerciseReferenceRepository, categoryRepository, new ObjectMapper());
+                sessionRepository, exerciseReferenceRepository, categoryRepository, new ObjectMapper(), java.time.Clock.systemDefaultZone());
         // lenient — Update 쪽 일부 테스트는 categoryId 를 안 보내 이 스텁을 안 탄다.
         org.mockito.Mockito.lenient().when(categoryRepository.findById(categoryBack.getId()))
                 .thenReturn(Optional.of(categoryBack));

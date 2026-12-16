@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.time.Clock;
 
 /**
  * 홈 «친구의 운동 현황». 친구 = 내가 속한 모임 멤버의 합집합(social-cheer-and-group-feed.md §3-A b) —
@@ -36,6 +37,7 @@ public class FriendController {
 
     private final MemberAttendanceStatusService memberAttendanceStatusService;
     private final NotificationService notificationService;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Operation(summary = "친구의 운동 현황",
             description = "내가 속한 모든 모임의 ACTIVE 멤버(나 제외, 중복 제거)의 오늘 완료 여부·연속일수. "
@@ -45,7 +47,7 @@ public class FriendController {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         return ResponseEntity.ok(memberAttendanceStatusService.friendStatuses(
-                userDetails.getMember().getId(), LocalDate.now()));
+                userDetails.getMember().getId(), LocalDate.now(clock)));
     }
 
     @Operation(summary = "오늘 내가 재촉한 친구",
@@ -55,7 +57,7 @@ public class FriendController {
     public ResponseEntity<List<Long>> nudgedToday(
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        return ResponseEntity.ok(notificationService.nudgedToday(userDetails.getMember().getId(), LocalDate.now()));
+        return ResponseEntity.ok(notificationService.nudgedToday(userDetails.getMember().getId(), LocalDate.now(clock)));
     }
 
     // 경로가 /friends 밑인 이유: 재촉할 수 있는 조건이 «같은 모임에 둘 다 ACTIVE» = 친구(§3-A b) 그 자체라
@@ -72,7 +74,7 @@ public class FriendController {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                notificationService.nudge(userDetails.getMember().getId(), memberId, LocalDate.now()));
+                notificationService.nudge(userDetails.getMember().getId(), memberId, LocalDate.now(clock)));
     }
 
     // 재촉과 별개 종류(CHEER)라 하루 1회 제한도 따로 센다 — 같은 사람에게 재촉 한 번 + 응원 한 번이 같은 날 가능하다.
@@ -88,6 +90,6 @@ public class FriendController {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         return ResponseEntity.status(HttpStatus.CREATED).body(
-                notificationService.cheer(userDetails.getMember().getId(), memberId, request.getMessage(), LocalDate.now()));
+                notificationService.cheer(userDetails.getMember().getId(), memberId, request.getMessage(), LocalDate.now(clock)));
     }
 }

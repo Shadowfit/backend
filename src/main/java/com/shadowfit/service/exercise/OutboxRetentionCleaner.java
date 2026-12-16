@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.time.Clock;
 
 /**
  * {@code outbox_events} 보존 정리 — 지난 SENT·FAILED 행을 지운다 (#793, docs/decisions/outbox-retention-cleanup.md).
@@ -49,6 +50,7 @@ public class OutboxRetentionCleaner {
     private final long sentDays;
     private final long failedDays;
     private final int batchSize;
+    private final Clock clock; // 보존 기한의 «지금» — ClockConfig 빈(#640)
 
     public OutboxRetentionCleaner(OutboxEventRepository repository,
                                   SessionMetrics sessionMetrics,
@@ -60,7 +62,9 @@ public class OutboxRetentionCleaner {
                                   @Value("${outbox.retention.failed-days:90}") long failedDays,
                                   /* 잠정값 — 문서 §3-3: «배치 하나의 락 보유 시간이 발행기 tick(1초)보다 충분히 짧아야 한다» 가 상한 조건이고
                                    * 값은 M2 측정으로 유도한다. 그 전까지 보수적으로 작게 둔다. */
-                                  @Value("${outbox.retention.batch-size:200}") int batchSize) {
+                                  @Value("${outbox.retention.batch-size:200}") int batchSize,
+                                  Clock clock) {
+        this.clock = clock;
         if (sentDays <= 0 || failedDays <= 0 || batchSize <= 0) {
             throw new IllegalArgumentException("outbox.retention.* 는 양수여야 한다: sent-days=" + sentDays
                     + ", failed-days=" + failedDays + ", batch-size=" + batchSize);
@@ -89,7 +93,7 @@ public class OutboxRetentionCleaner {
             return;
         }
         try {
-            Result r = cleanup(LocalDateTime.now());
+            Result r = cleanup(LocalDateTime.now(clock));
             if (r.sentDeleted() + r.failedDeleted() > 0) {
                 log.info("outbox 보존 정리 — SENT {}건, FAILED {}건 삭제 (배치 {}회)",
                         r.sentDeleted(), r.failedDeleted(), r.batches());

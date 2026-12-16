@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.time.Clock;
 
 /**
  * 주간 요약 — A층·B층 집계 + 규칙 문장. <b>LLM 없음, 저장 없음, 외부 의존 없음.</b>
@@ -36,6 +37,7 @@ public class WeeklySummaryService {
 
     private final WeeklySummaryQueryRepository weeklySummaryQueryRepository;
     private final WeeklyReportMetrics weeklyReportMetrics;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /**
      * 한 주의 요약. 기준일이 속한 주(월요일 시작)를 잡는다.
@@ -61,7 +63,7 @@ public class WeeklySummaryService {
     public Computation compute(Long memberId, LocalDate anyDayOfWeek) {
         long callStart = System.nanoTime();
 
-        LocalDate baseDate = anyDayOfWeek != null ? anyDayOfWeek : LocalDate.now();
+        LocalDate baseDate = anyDayOfWeek != null ? anyDayOfWeek : LocalDate.now(clock);
         LocalDate start = baseDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate end = start.plusWeeks(1);
         LocalDate previousStart = start.minusWeeks(1);

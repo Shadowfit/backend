@@ -87,7 +87,7 @@ class MemberServiceTest {
                 sessionRepository, memberPurgeService, passwordEncoder,
                 new com.shadowfit.global.security.jwt.RefreshTokenHasher(),
                 new LoginAttemptLimiter(new AuthRateLimitProperties()), pushTokenRepository,
-                groupWithdrawalService, consentService, new com.shadowfit.service.moderation.ProfanityFilter());
+                groupWithdrawalService, consentService, new com.shadowfit.service.moderation.ProfanityFilter(), java.time.Clock.systemDefaultZone());
     }
 
     @Nested

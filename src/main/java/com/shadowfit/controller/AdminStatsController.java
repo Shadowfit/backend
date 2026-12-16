@@ -18,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.time.Clock;
 
 @Tag(name = "관리자 - 통계", description = "대시보드 통계 (운영자 전용)")
 @RestController
@@ -28,6 +29,7 @@ public class AdminStatsController {
 
     private final AdminStatsService adminStatsService;
     private final AdminInsightService adminInsightService;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Operation(summary = "대시보드 통계 조회",
                description = "위젯 5종(오늘 세션 수·상태별 분포·오늘 평균 싱크로율·오늘 신규 가입자·활성 회원)을 "
@@ -45,13 +47,13 @@ public class AdminStatsController {
     public ResponseEntity<List<AdminDailyStatDto>> getDaily(
             @Parameter(description = "기간 (일, 1~90)") @RequestParam(defaultValue = "14") int days
     ) {
-        return ResponseEntity.ok(adminInsightService.daily(days, LocalDate.now()));
+        return ResponseEntity.ok(adminInsightService.daily(days, LocalDate.now(clock)));
     }
 
     @Operation(summary = "커뮤니티 지표",
                description = "모임 수 · ACTIVE 멤버십 · 공유 글 · 응원 한마디 · 오늘 재촉 수.")
     @GetMapping("/community")
     public ResponseEntity<AdminCommunityStatsDto> getCommunity() {
-        return ResponseEntity.ok(adminInsightService.community(LocalDate.now()));
+        return ResponseEntity.ok(adminInsightService.community(LocalDate.now(clock)));
     }
 }

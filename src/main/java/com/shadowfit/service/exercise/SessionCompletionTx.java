@@ -40,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.time.Clock;
 
 /**
  * {@code SessionService.completeSession} 이 위임하는 실제 완료 처리 — 별도 빈이라
@@ -71,6 +72,7 @@ public class SessionCompletionTx {
     private final SessionSetRepository sessionSetRepository;
     private final CalorieEstimator calorieEstimator;
     private final RejectedAttemptRepository rejectedAttemptRepository;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Transactional
     public void applyComplete(SessionCompleteRequest request) {
@@ -88,7 +90,7 @@ public class SessionCompletionTx {
         // 칼로리도 AI 값(request.getCaloriesBurned())을 쓰지 않는다 — AI 는 체중을 몰라 늘 0.0 을 보낸다
         // (exercise_servicer.py «칼로리 계산은 추후»). 체중을 가진 여기서 시작~완료 시각으로 추정하고,
         // 체중이 없으면 null(«측정 안 됨»)이다(CalorieEstimator). 완료 시각을 먼저 정해 두 값이 같은 구간을 보게 한다.
-        LocalDateTime completedAt = LocalDateTime.now();
+        LocalDateTime completedAt = LocalDateTime.now(clock);
         java.math.BigDecimal calories = calorieEstimator.estimate(
                 session.getMember().getWeight(), session.getStartTime(), completedAt);
 

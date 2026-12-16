@@ -35,6 +35,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 
 import java.util.function.Consumer;
+import java.time.Clock;
 
 @Slf4j
 @Service
@@ -51,6 +52,7 @@ public class AdminExerciseService {
     private final ExerciseReferenceRepository exerciseReferenceRepository;
     private final CategoryRepository categoryRepository;
     private final ObjectMapper objectMapper;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     // ─── 조회 ──────────────────────────────────────────────────────────────────────
 
@@ -498,7 +500,7 @@ public class AdminExerciseService {
             status = exercise.getReferenceExtractionStatus().name();
             if (exercise.getReferenceExtractionStatus() == com.shadowfit.model.exercise.ReferenceExtractionStatus.EXTRACTING
                     && at != null
-                    && at.isBefore(java.time.LocalDateTime.now().minus(REFERENCE_EXTRACTION_STALE_AFTER))) {
+                    && at.isBefore(java.time.LocalDateTime.now(clock).minus(REFERENCE_EXTRACTION_STALE_AFTER))) {
                 status = com.shadowfit.model.exercise.ReferenceExtractionStatus.FAILED.name();
                 error = REFERENCE_EXTRACTION_STALE_MESSAGE;
             }

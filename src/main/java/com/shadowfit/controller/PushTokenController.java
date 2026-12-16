@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.time.Clock;
 
 /**
  * 푸시 디바이스 토큰 등록. 삭제 API 는 없다 — 로그아웃이 계정 단위로 지우고, 죽은 토큰은 발행기(#9)가
@@ -28,6 +29,7 @@ import java.time.LocalDateTime;
 public class PushTokenController {
 
     private final PushTokenService pushTokenService;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Operation(summary = "푸시 토큰 등록(멱등)",
             description = "앱 실행마다 호출. 신규든 갱신이든 200. 같은 토큰을 다른 계정이 등록하면 소유자가 옮겨간다 "
@@ -37,6 +39,6 @@ public class PushTokenController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody PushTokenRegisterRequestDto request
     ) {
-        return ResponseEntity.ok(pushTokenService.register(userDetails.getMember().getId(), request, LocalDateTime.now()));
+        return ResponseEntity.ok(pushTokenService.register(userDetails.getMember().getId(), request, LocalDateTime.now(clock)));
     }
 }

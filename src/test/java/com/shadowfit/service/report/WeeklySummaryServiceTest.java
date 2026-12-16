@@ -45,7 +45,7 @@ class WeeklySummaryServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new WeeklySummaryService(repository, weeklyReportMetrics);
+        service = new WeeklySummaryService(repository, weeklyReportMetrics, java.time.Clock.systemDefaultZone());
         when(repository.totalsBetween(any(), any(), any())).thenReturn(WeeklyTotalsDto.empty());
         // B층 — 이 클래스의 테스트는 문장 «조립»(주 경계·위임)만 보고, B층 규칙 자체는
         // WeeklySentenceRulesTest 가 순수 함수로 따로 검증한다. 그래서 기본은 빈 결과로 둔다.
