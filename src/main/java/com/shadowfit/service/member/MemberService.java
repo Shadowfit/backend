@@ -11,6 +11,7 @@ import com.shadowfit.model.member.Member;
 import com.shadowfit.model.member.RefreshToken;
 import com.shadowfit.model.member.UserRole;
 import com.shadowfit.repository.exercise.SessionRepository;
+import com.shadowfit.repository.member.MemberErasureRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.member.RefreshTokenRepository;
 import com.shadowfit.repository.notification.PushTokenRepository;
@@ -46,6 +47,7 @@ public class MemberService{
     private final ConsentService consentService;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
+    private final MemberErasureRepository memberErasureRepository;
 
     /** 계정이 없을 때 BCrypt 를 한 번 돌리기 위한 해시. 첫 사용 때 한 번만 만든다(실제 비밀번호가 아니다). */
     private volatile String dummyPasswordHash;
@@ -399,6 +401,11 @@ public class MemberService{
         // refresh_token.member_id 는 users(id) ON DELETE CASCADE 라 DB가 자동으로 같이 지움 —
         // 수동으로도 지우면 이미 사라진 행을 또 지우려다 StaleStateException(0 row) 발생.
         // exercise_sessions.member_id 도 동일하게 CASCADE 유지(FK 그대로) — pose_data만 예외.
+        // 파기 기록(V44) — 백업에서 복원해도 이 회원이 되살아나지 않게. 같은 커밋으로 남기고, 호스트 타이머가 S3 로 내보낸다
+        // (docs/decisions/erasure-survives-restore.md). 회원 행을 지우기 전에 — 가입 시각을 그 행에서 옮긴다.
+        memberErasureRepository.deleteByMemberIdNative(member.getId());
+        memberErasureRepository.record(member.getId(), LocalDateTime.now(clock));
+
         memberRepository.delete(member);
 
         // DB 가 못 지우는 것(pose_data·사진 파일)은 삭제 이벤트를 «같은 커밋으로» 아웃박스에 적재한다 — 탈퇴가 롤백되면

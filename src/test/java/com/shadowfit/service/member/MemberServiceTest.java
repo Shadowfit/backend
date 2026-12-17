@@ -65,6 +65,7 @@ class MemberServiceTest {
     @Mock private com.shadowfit.repository.notification.PushTokenRepository pushTokenRepository;
     @Mock private com.shadowfit.service.group.GroupWithdrawalService groupWithdrawalService;
     @Mock private ConsentService consentService;
+    @Mock private com.shadowfit.repository.member.MemberErasureRepository memberErasureRepository;
 
     private MemberService memberService;
 
@@ -87,7 +88,7 @@ class MemberServiceTest {
                 sessionRepository, memberPurgeService, passwordEncoder,
                 new com.shadowfit.global.security.jwt.RefreshTokenHasher(),
                 new LoginAttemptLimiter(new AuthRateLimitProperties()), pushTokenRepository,
-                groupWithdrawalService, consentService, new com.shadowfit.service.moderation.ProfanityFilter(), java.time.Clock.systemDefaultZone());
+                groupWithdrawalService, consentService, new com.shadowfit.service.moderation.ProfanityFilter(), java.time.Clock.systemDefaultZone(), memberErasureRepository);
     }
 
     @Nested
