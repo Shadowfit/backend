@@ -107,7 +107,9 @@ public class SessionService {
         Member member = memberRepository.findByIdForUpdate(currentMemberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        if (sessionRepository.existsByMemberIdAndStatus(currentMemberId, Status.IN_PROGRESS)) {
+        // 확인은 «잠그는 읽기» 로 한다 — 잠그지 않는 exists 는 바깥 트랜잭션(startAnalysis)이 먼저 읽어 고정한 옛 스냅숏을 봐서,
+        // 회원 잠금을 기다리는 동안 커밋된 세션을 못 봤다(2026-12-17, SessionStartSnapshotRaceTest). 근거는 리포지토리 메서드 주석.
+        if (!sessionRepository.findIdsByMemberIdAndStatusLocking(currentMemberId, Status.IN_PROGRESS).isEmpty()) {
             throw new BusinessException(ErrorCode.SESSION_ALREADY_IN_PROGRESS);
         }
 
