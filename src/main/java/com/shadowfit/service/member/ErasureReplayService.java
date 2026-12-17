@@ -34,7 +34,7 @@ public class ErasureReplayService {
 
     /**
      * 파기 기록 보관 기간. 이보다 오래된 백업이 없어야 한다 — S3 덤프 30일(backup_retention_days)·binlog 30일 + 여유.
-     * Claude 선택(사용자 미확정): 40일 — 가장 오래 남는 백업(30일)보다 길게, 기록 자체도 오래 쥐지 않게.
+     * 2026-12-17 사용자 확정: 40일 — 가장 오래 남는 백업(30일)보다 길게, 기록 자체도 오래 쥐지 않게.
      * 손으로 만든 EBS 스냅숏이 이보다 오래 남아 있으면 그 스냅숏에서 복원할 때 이 기록이 없다(문서 §5).
      */
     static final int RETENTION_DAYS = 40;
