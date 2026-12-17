@@ -26,7 +26,7 @@ public class FeedbackTemplateService {
      * priority ASC 정렬. persona null 호출 시 fallback 전체 반환.
      * exercise_feedback_templates 는 쓰기 경로 없음(§2-2-1) — cache-aside, evict 불필요.
      */
-    @Cacheable(cacheNames = "feedbackTemplates", key = "#exerciseId + '_' + #persona")
+    @Cacheable(cacheNames = "feedbackTemplates", key = "#exerciseId + '_' + #persona", sync = true)
     public List<FeedbackTemplateDto> getTemplatesByExercise(Long exerciseId, SelectedPersona persona) {
         List<ExerciseFeedbackTemplate> fallback =
                 templateRepository.findByExerciseIdAndPersonaIsNullOrderByPriorityAsc(exerciseId);

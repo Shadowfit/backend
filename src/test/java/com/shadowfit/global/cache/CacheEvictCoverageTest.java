@@ -23,6 +23,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.cache.caffeine.CaffeineCache;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -56,6 +62,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>{@link Structure}: 컨텍스트 없이 리플렉션으로. 캐시 이름이 등록된 것인지, 키의 {@code #이름} 이 실제
  *       파라미터인지(이름이 틀리면 키가 null 이 돼 엉뚱한 항목을 지운다), 관리자 쓰기 메서드마다 무효화가 있는지.</li>
  *   <li>{@link Behavior}: 실제로 캐시를 채운 뒤 쓰기 메서드를 부르면 그 항목이 비는지.</li>
+ *   <li>스탬피드(2026-12-17): 모든 {@code @Cacheable} 이 {@code sync = true} 인지(구조), 빈 키에 요청이 한꺼번에 몰려도
+ *       DB 조회가 한 번인지(동작).</li>
  * </ul>
  */
 @DisplayName("캐시 무효화 누락 검사 (§2-6)")
@@ -110,6 +118,29 @@ class CacheEvictCoverageTest {
             }
             assertThat(checked).as("캐시 애노테이션을 하나도 못 찾으면 스캔이 고장 난 것").isGreaterThanOrEqualTo(10);
             assertThat(problems).isEmpty();
+        }
+
+        /**
+         * 캐시 스탬피드 — 키가 비어 있을 때(처음·1시간 만료·관리자 수정으로 비운 직후) 요청이 몰리면 {@code sync} 가 없는
+         * {@code @Cacheable} 은 «조회 → 없음 → 각자 메서드 실행 → 각자 넣기» 라 몰린 수만큼 DB 를 친다. {@code sync = true} 면
+         * Caffeine 이 키마다 한 번만 불러오고 나머지는 그 결과를 기다린다.
+         */
+        @Test
+        @DisplayName("모든 @Cacheable 은 sync = true 다 — 빈 키에 몰린 요청이 DB 를 한 번만 친다")
+        void everyCacheableIsSync() throws Exception {
+            List<String> notSync = new ArrayList<>();
+            int cacheables = 0;
+            for (Class<?> type : scanShadowfitTypes()) {
+                for (Method m : type.getDeclaredMethods()) {
+                    for (CacheSpec spec : specsOf(m)) {
+                        if (spec.evict()) continue;
+                        cacheables++;
+                        if (!spec.sync()) notSync.add(where(m));
+                    }
+                }
+            }
+            assertThat(cacheables).as("@Cacheable 을 하나도 못 찾으면 스캔이 고장 난 것").isGreaterThanOrEqualTo(3);
+            assertThat(notSync).as("sync = true 가 없는 @Cacheable — 캐시가 빈 순간 몰린 요청이 각자 DB 를 친다").isEmpty();
         }
 
         @Test
@@ -240,6 +271,46 @@ class CacheEvictCoverageTest {
                     .isLessThan(chain.indexOf("TransactionInterceptor"));
         }
 
+        /**
+         * 빈 키에 32개 요청을 한꺼번에 보내면 불러오기는 한 번이어야 한다. Caffeine 통계(application.yml {@code recordStats})의
+         * loadCount 로 센다 — sync 가 없으면 Spring 이 «get → 메서드 → put» 으로 처리해 loadCount 가 아예 늘지 않으므로,
+         * sync 를 빼면 이 시험이 실패한다.
+         */
+        @Test
+        @DisplayName("스탬피드 — 빈 키에 32개 요청이 몰려도 exercises·exerciseReferences 를 한 번씩만 불러온다")
+        void concurrentMissLoadsOnce() throws Exception {
+            Long id = newExercise();
+            assertThat(cache("exercises").get(id)).isNull();
+            assertThat(cache("exerciseReferences").get(id)).isNull();
+            long exBefore = loads("exercises");
+            long refBefore = loads("exerciseReferences");
+
+            int n = 32;
+            CyclicBarrier start = new CyclicBarrier(n);
+            ExecutorService pool = Executors.newFixedThreadPool(n);
+            try {
+                List<Future<Integer>> results = new ArrayList<>();
+                for (int i = 0; i < n; i++) {
+                    results.add(pool.submit(() -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        exercisesRepository.findByIdCached(id).orElseThrow();
+                        return referenceRepository.findByExerciseId(id).size();
+                    }));
+                }
+                for (Future<Integer> r : results) {
+                    assertThat(r.get(30, TimeUnit.SECONDS)).isEqualTo(4);
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+            assertThat(loads("exercises") - exBefore).as("exercises 를 불러온 횟수").isEqualTo(1);
+            assertThat(loads("exerciseReferences") - refBefore).as("exerciseReferences 를 불러온 횟수").isEqualTo(1);
+        }
+
+        long loads(String name) {
+            return ((CaffeineCache) cache(name)).getNativeCache().stats().loadCount();
+        }
+
         @Test
         @DisplayName("updateExercise")
         void updateExercise() {
@@ -323,24 +394,24 @@ class CacheEvictCoverageTest {
 
     // ── 도우미 ────────────────────────────────────────────────────────────────────
 
-    record CacheSpec(boolean evict, List<String> cacheNames, String key) { }
+    record CacheSpec(boolean evict, List<String> cacheNames, String key, boolean sync) { }
 
     static List<CacheSpec> specsOf(Method m) {
         List<CacheSpec> out = new ArrayList<>();
         Cacheable c = m.getAnnotation(Cacheable.class);
-        if (c != null) out.add(new CacheSpec(false, names(c.cacheNames(), c.value()), c.key()));
+        if (c != null) out.add(new CacheSpec(false, names(c.cacheNames(), c.value()), c.key(), c.sync()));
         CacheEvict e = m.getAnnotation(CacheEvict.class);
         if (e != null) out.add(evictSpec(e));
         Caching g = m.getAnnotation(Caching.class);
         if (g != null) {
-            for (Cacheable x : g.cacheable()) out.add(new CacheSpec(false, names(x.cacheNames(), x.value()), x.key()));
+            for (Cacheable x : g.cacheable()) out.add(new CacheSpec(false, names(x.cacheNames(), x.value()), x.key(), x.sync()));
             for (CacheEvict x : g.evict()) out.add(evictSpec(x));
         }
         return out;
     }
 
     static CacheSpec evictSpec(CacheEvict e) {
-        return new CacheSpec(true, names(e.cacheNames(), e.value()), e.key());
+        return new CacheSpec(true, names(e.cacheNames(), e.value()), e.key(), false);
     }
 
     static List<String> names(String[] a, String[] b) {

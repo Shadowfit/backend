@@ -16,7 +16,7 @@ public interface ExercisesRepository extends JpaRepository<Exercise,Long> {
     // 읽기 전용 캐시 조회. findById(관리자 쓰기 경로)와 분리 — 캐시가 반환하는 detached 엔티티에
     // setter로 값을 바꿔도 dirty-checking이 안 걸려 저장이 조용히 무시되기 때문에, 임계값을
     // 갱신하는 AdminExerciseService.updateThresholds는 이 메서드를 쓰면 안 됨(findById 유지).
-    @Cacheable(cacheNames = "exercises", key = "#id")
+    @Cacheable(cacheNames = "exercises", key = "#id", sync = true)
     @Query("SELECT e FROM Exercise e WHERE e.id = :id")
     Optional<Exercise> findByIdCached(@Param("id") Long id);
 

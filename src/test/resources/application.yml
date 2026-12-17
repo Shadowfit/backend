@@ -2,6 +2,14 @@ spring:
   application:
     name: shadowfit-test
 
+  # 캐시는 운영(src/main/resources/application.yml)과 같게 — 이 파일이 운영 설정을 통째로 가려서, 없으면 Caffeine 기본값
+  # (만료·상한·통계 없음)으로 돈다. CacheEvictCoverageTest 의 스탬피드 시험이 recordStats 의 loadCount 로 센다.
+  cache:
+    type: caffeine
+    cache-names: feedbackTemplates,exercises,exerciseReferences
+    caffeine:
+      spec: expireAfterWrite=1h,maximumSize=500,recordStats
+
   # 테스트는 H2 인메모리 DB 사용 (MySQL 호스트 의존 제거)
   datasource:
     # IGNORECASE=TRUE 는 취향이 아니라 **운영 컬레이션을 맞추는 설정**이다.

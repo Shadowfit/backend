@@ -145,6 +145,9 @@ spring:
   # findByIdCached(읽기 전용)만 캐시 타고 findById(쓰기 경로)는 캐시 미적용 유지.
   # exerciseReferences: 쓰기 경로(saveReferencePoses, 신규 운동 등록 시만)가 조회 메서드를
   # 재사용하지 않아 detached 엔티티 함정 없음 — findByExerciseId에 직접 @Cacheable, evict만 병행.
+  # 스탬피드(2026-12-17): 세 @Cacheable 모두 sync = true — 키가 빈 순간(처음·만료·@CacheEvict 직후) 몰린 요청 중 한 번만 DB 를
+  # 치고 나머지는 기다린다. Caffeine 이 키 단위로 잠그므로 불러오는 메서드 안에서 같은 캐시를 다시 부르면 안 된다(재귀 갱신 오류).
+  # CacheEvictCoverageTest 가 sync 누락과 «몰려도 한 번» 을 검사한다.
   cache:
     type: caffeine
     cache-names: feedbackTemplates,exercises,exerciseReferences # 시작 시 미리 등록 — 안 하면 Micrometer 가 지연생성 캐시를 못 잡음
