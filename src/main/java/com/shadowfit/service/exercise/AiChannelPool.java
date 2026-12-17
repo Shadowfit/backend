@@ -97,14 +97,41 @@ public class AiChannelPool {
     }
 
     private static List<ManagedChannel> openChannels(String address, int size) {
-        String hostPort = address.replaceFirst("^static://", "");
-        String host = hostPort.substring(0, hostPort.lastIndexOf(':'));
-        int basePort = Integer.parseInt(hostPort.substring(hostPort.lastIndexOf(':') + 1));
         List<ManagedChannel> out = new ArrayList<>(size);
+        List<String> targets = workerTargets(address, size);
         for (int i = 0; i < size; i++) {
-            int port = basePort + i;
-            out.add(ManagedChannelBuilder.forAddress(host, port).usePlaintext().build());
-            log.info("AI gRPC 채널[{}] 초기화 완료 (대상: {}:{})", i, host, port);
+            String target = targets.get(i);
+            int colon = target.lastIndexOf(':');
+            out.add(ManagedChannelBuilder.forAddress(target.substring(0, colon), Integer.parseInt(target.substring(colon + 1)))
+                    .usePlaintext().build());
+            log.info("AI gRPC 채널[{}] 초기화 완료 (대상: {})", i, target);
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * 워커 인덱스별 접속 대상("host:port") 목록.
+     *
+     * <ul>
+     *   <li>기본(compose·운영): 워커가 한 컨테이너 안 다른 포트다 — {@code host:base+i}.</li>
+     *   <li>호스트에 {@code {i}} 가 있으면: 워커가 각자 다른 호스트다 — {@code {i}} 를 인덱스로 바꾸고 포트는 그대로.
+     *       쿠버네티스에서 워커 하나 = Pod 하나(StatefulSet)일 때 Pod 마다 안정된 이름
+     *       ({@code shadowfit-ai-0.shadowfit-ai}, {@code shadowfit-ai-1.shadowfit-ai} …)이 생기는 것을 쓴다
+     *       (infra/k8s-lab/stage2). 한 Service 이름 뒤에서는 «포트 base+i → Pod i» 를 고정할 수 없어서다.</li>
+     * </ul>
+     *
+     * ⚠️ Claude 선택(사용자 미확정, 2026-12-17): 새 설정 키를 만들지 않고 기존 주소 안의 {@code {i}} 자리표시로 고른다 —
+     * 설정 한 줄(AI_SERVER_HOST)만 바꾸면 되고, 자리표시가 없는 기존 값은 동작이 그대로다.
+     */
+    static List<String> workerTargets(String address, int size) {
+        String hostPort = address.replaceFirst("^static://", "");
+        int colon = hostPort.lastIndexOf(':');
+        String host = hostPort.substring(0, colon);
+        int basePort = Integer.parseInt(hostPort.substring(colon + 1));
+        boolean perHost = host.contains("{i}");
+        List<String> out = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            out.add(perHost ? host.replace("{i}", Integer.toString(i)) + ":" + basePort : host + ":" + (basePort + i));
         }
         return List.copyOf(out);
     }

@@ -63,4 +63,13 @@ class AiChannelPoolTest {
         assertThatThrownBy(() -> AiChannelPool.ofStubs(ADDRESS, 0, "t", List.of(), List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("접속 대상 — 기본은 한 호스트의 포트 base+i, 호스트에 {i} 가 있으면 워커마다 다른 호스트·같은 포트")
+    void workerTargets() {
+        assertThat(AiChannelPool.workerTargets("static://shadowfit-ai:8585", 3))
+                .containsExactly("shadowfit-ai:8585", "shadowfit-ai:8586", "shadowfit-ai:8587");
+        assertThat(AiChannelPool.workerTargets("static://shadowfit-ai-{i}.shadowfit-ai:8585", 2))
+                .containsExactly("shadowfit-ai-0.shadowfit-ai:8585", "shadowfit-ai-1.shadowfit-ai:8585");
+    }
 }
