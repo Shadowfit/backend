@@ -5,7 +5,9 @@ import com.shadowfit.model.exercise.Status;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -147,9 +149,26 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
          + "FROM Session s WHERE s.status = :status")
     List<TimeoutCandidate> findTimeoutCandidatesByStatus(@Param("status") Status status);
 
-    // 회원당 활성 세션 1개 제약 — MemberRepository.findByIdForUpdate로 잠근 뒤 체크해야
-    // TOCTOU 없이 안전함(단독 호출 시엔 레이스 존재).
+    // 회원당 활성 세션 1개 제약 «확인용으로는 쓰지 않는다» — 잠그지 않는 읽기라 바깥 트랜잭션의 옛 스냅숏을 본다.
+    // 제약 확인은 아래 findIdsByMemberIdAndStatusLocking. 이 메서드는 읽기 경로(상태 조회)에만.
     boolean existsByMemberIdAndStatus(Long memberId, Status status);
+
+    /**
+     * 회원당 활성 세션 1개 제약 확인 — <b>잠그는 읽기</b>({@code FOR SHARE}, MySQL)라 스냅숏이 아니라 «지금 커밋된» 행을 본다.
+     *
+     * <p>왜 잠그는 읽기여야 하나(2026-12-17, {@code SessionStartSnapshotRaceTest}): {@code createSession} 은 회원 행을
+     * {@code FOR UPDATE} 로 잠가 같은 회원의 시작을 줄 세우지만, 진입점 {@code startAnalysis} 가 같은 트랜잭션에서 먼저 회원을
+     * «잠그지 않고» 읽어 REPEATABLE READ 스냅숏이 그때 고정된다. 잠금을 기다렸다 얻은 뒤의 잠그지 않는 확인은 그 옛 스냅숏을
+     * 봐서 방금 커밋된 세션을 못 본다 — 동시 시작 두 번이 5/5 회 세션 2개를 만들었다(infra/k8s-lab 3단계 실험 2).
+     * InnoDB 의 잠그는 읽기는 스냅숏과 무관하게 최신 커밋을 읽는다.
+     *
+     * <p>⚠️ Claude 선택(사용자 미확정, 2026-12-17): 공유 잠금(PESSIMISTIC_READ)으로 고른 이유 — 줄 세우기는 이미 회원 행
+     * 잠금이 하므로 여기서는 «최신을 보기» 만 필요하다. 대안이던 «startAnalysis 의 앞선 findById 를 잠그는 읽기로 바꾸기» 는
+     * 호출하는 쪽이 늘 그 순서를 지켜야 해서 다음 호출자가 또 같은 함정에 빠질 수 있어 고르지 않았다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT s.id FROM Session s WHERE s.member.id = :memberId AND s.status = :status")
+    List<Long> findIdsByMemberIdAndStatusLocking(@Param("memberId") Long memberId, @Param("status") Status status);
 
     // 진행 중 세션 조회(GET /sessions/active) — 클라가 앱 재시작 후 sessionId를 복원하는 경로.
     //
