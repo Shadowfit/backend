@@ -22,7 +22,7 @@ import java.util.Objects;
  *
  * <p>이 rep의 점수는 프레임별 {@code torsoTiltDeg}의 <b>평균</b>이다 — 깊이 점수가 최솟값 프레임
  * (정점 하나)을 쓰는 것과 다른 기준인 이유는 {@link RepTrunkLeanDto} 참고. 기존 실시간 BACK_BENT
- * 판정(ai-server app/api/endpoints/pose.py)도 이미 이 방식(rep 전체 평균)을 쓰고 있어 그대로
+ * 판정(ai-server app/api/endpoints/frame_common.py 의 finish_rep)도 이미 이 방식(rep 전체 평균)을 쓰고 있어 그대로
  * 계승했다 — 같은 35도가 실시간 피드백과 세션 후 점수 양쪽에서 "감점 시작 경계"로 일관된다.
  *
  * <p>근거: FMS(Functional Movement Screen) Deep Squat 만점 조건에 "torso stays upright"·
