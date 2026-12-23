@@ -38,7 +38,27 @@
         </encoder>
     </appender>
 
-    <root level="INFO">
-        <appender-ref ref="CONSOLE"/>
-    </root>
+    <!--
+      운영(prod)만 한 줄 JSON(자동화 후보 §1-19). CloudWatch 의 지표 필터·Logs Insights 가 문구가 아니라 필드(level·cid·sessionId·actor)로 찾게 한다.
+      MDC 는 최상위 필드로 나가고, 값이 없으면 필드가 빠진다. 예외는 stack_trace 필드 안에 들어가 여러 줄로 쪼개지지 않는다.
+      개발·시험은 사람이 읽으므로 위의 글자 형식 그대로다. ai-server 도 같은 필드 이름을 쓴다(app/observability/json_logging.py).
+      ⚠️ Claude 선택(사용자 미확정, 2026-12-23): ecs·gelf 말고 logstash 형식 — 필드가 중첩되지 않아 필터 식이 짧다.
+    -->
+    <springProfile name="prod">
+        <appender name="CONSOLE_JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+                <format>logstash</format>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+        <root level="INFO">
+            <appender-ref ref="CONSOLE_JSON"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="!prod">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
 </configuration>
