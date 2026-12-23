@@ -34,6 +34,10 @@ public class GroupFeedResponseDto {
     @Builder
     @Schema(description = "피드 항목")
     public static class Item {
+        @Schema(description = "글 id — 신고(POST /reports, FEED_POST)의 targetId. seq 와 다르다(그룹마다 1부터 센다)",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        private Long id;
+
         @Schema(description = "그룹 내 시퀀스 번호 — 리액션 경로의 {seq}", requiredMode = Schema.RequiredMode.REQUIRED)
         private Long seq;
 
@@ -61,6 +65,7 @@ public class GroupFeedResponseDto {
 
         public static Item of(GroupEvent event, ReactionSummaryDto summary, List<EventCheerDto> cheers) {
             return Item.builder()
+                    .id(event.getId())
                     .seq(event.getSeq())
                     .groupId(event.getGroup().getId())
                     .type(event.getEventType())

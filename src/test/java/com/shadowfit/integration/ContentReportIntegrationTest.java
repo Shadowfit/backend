@@ -175,6 +175,26 @@ class ContentReportIntegrationTest {
     }
 
     @Test
+    @DisplayName("피드가 내려주는 글·응원 id 로 그대로 신고할 수 있다 — 앱이 아는 id 는 이것뿐이다")
+    void feedCarriesReportableIds() throws Exception {
+        // 다른 모임에 글을 먼저 하나 둔다 — 글 id 와 seq 가 우연히 같아 통과하는 일을 막는다.
+        groupEventService.publish(otherGroup.getId(), outsider.getId(), GroupEventTypes.SESSION_SHARED, "{}");
+        long seq = publish(author).getSeq();
+        cheer(viewer, seq, "좋아요").andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(eventCheerRepository.findAll().get(0).getId()));
+
+        String body = feed(r1).andReturn().getResponse().getContentAsString();
+        long postId = ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.items[0].id")).longValue();
+        long cheerId = ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.items[0].cheers[0].id")).longValue();
+        assertThat(postId).isEqualTo(postId(seq)).isNotEqualTo(seq);
+
+        report(r1, "CHEER", cheerId, "ABUSE").andExpect(status().isNoContent());
+        feed(r1).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+        report(r1, "FEED_POST", postId, "SPAM").andExpect(status().isNoContent());
+        feed(r1).andExpect(jsonPath("$.items", hasSize(0)));
+    }
+
+    @Test
     @DisplayName("④ 사용자 신고는 자동 숨김이 없다(검토만). 모임을 같이 안 하면 404, 자기 자신 400")
     void memberReports() throws Exception {
         report(r1, "MEMBER", author.getId(), "HATE").andExpect(status().isNoContent());
