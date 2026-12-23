@@ -56,10 +56,9 @@ public class VideoRequestDto {
     private Integer targetSets;
 
     /**
-     * 입력 방식(선택, 2026-12-17). {@code DEVICE} 면 AI 가 세션 시작 때 검출기 자리를 잡지 않는다 — 좌표 세션은 서버
-     * 검출기를 안 쓰는데, 자리부터 잡으면 시작이 몰릴 때 «동시 세션 상한» 으로 거절됐다. 생략하면 {@code SERVER} 와 같다.
+     * 입력 방식(선택, 2026-12-17). 사진 방식과 AI 의 검출기 자리가 2026-12-20 에 없어져, 지금은 AI 가 로그에만 남긴다.
      */
-    @Schema(description = "입력 방식 (DEVICE = 폰이 관절 좌표를 보냄, SERVER = 사진을 보냄). 생략하면 SERVER", example = "DEVICE")
+    @Schema(description = "입력 방식. 앱은 DEVICE(기기가 찾은 관절 좌표)를 보낸다. SERVER(사진)는 2026-12-20 에 삭제된 방식으로, 구버전 앱의 요청을 받기 위해서만 남아 있다", example = "DEVICE")
     private PoseInputSource inputSource;
 
 }
