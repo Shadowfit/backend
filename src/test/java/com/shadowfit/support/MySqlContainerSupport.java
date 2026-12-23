@@ -14,7 +14,7 @@ import java.time.Duration;
  * 파티션 표에 FK 가 없어서 생기는 고아 행, 벤더 고유 제약명 형식, 그리고 «Flyway 마이그레이션이
  * 엔티티와 맞는가» 자체. 예전에는 3307 에 컨테이너를 손으로 띄우고 {@code V*.sql} 을 순서대로
  * 부어 넣은 뒤 {@code -Drace.mysql=true} 로 열어야 했고, 그래서 CI 는 이 테스트들을 한 번도
- * 돌린 적이 없었다. 이제는 Testcontainers 가 {@code mysql:8.0} 을 띄우고 Flyway 가 스키마를
+ * 돌린 적이 없었다. 이제는 Testcontainers 가 {@code mysql:8.4} 를 띄우고 Flyway 가 스키마를
  * 만든다 — 마이그레이션이 곧 테스트 픽스처다.
  *
  * <p><b>컨테이너는 JVM 당 하나다.</b> {@code @Container} 로 두면 JUnit 이 테스트 클래스마다
@@ -42,7 +42,7 @@ public abstract class MySqlContainerSupport {
      * 일이 생긴다. 운영 버전을 올리면 여기도 같이 — scripts/ci/check_prod_compose.py 10번이 어긋나면 실패시킨다.
      * 다이제스트는 붙이지 않는다: Testcontainers 가 «mysql» 이미지인지 이름으로 확인하는데, 태그+다이제스트 형식은 그 확인과 맞는지 보장이 없다.
      */
-    static final String MYSQL_IMAGE = "mysql:8.0.46";
+    static final String MYSQL_IMAGE = "mysql:8.4.13";
 
     // protected: 앱 계정(test)은 자기 스키마 권한뿐이라, 스크래치 스키마가 필요한 테스트
     // (PoseDataPartitionMaintenanceRaceTest)가 root 로 붙을 때 URL·비밀번호를 여기서 얻는다.
@@ -50,8 +50,7 @@ public abstract class MySqlContainerSupport {
     protected static final MySQLContainer<?> MYSQL = new MySQLContainer<>(MYSQL_IMAGE)
             .withCommand(
                     "--character-set-server=utf8mb4",
-                    "--collation-server=utf8mb4_unicode_ci",
-                    "--skip-character-set-client-handshake")
+                    "--collation-server=utf8mb4_unicode_ci")
             .withUrlParam("serverTimezone", "Asia/Seoul")
             .withUrlParam("characterEncoding", "UTF-8")
             .withUrlParam("rewriteBatchedStatements", "true")
