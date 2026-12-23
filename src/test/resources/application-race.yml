@@ -1,4 +1,4 @@
-# 실 MySQL 프로파일 — Testcontainers 가 띄운 mysql:8.0 을 가리킨다.
+# 실 MySQL 프로파일 — Testcontainers 가 띄운 mysql:8.4 를 가리킨다.
 #
 # 왜 H2(기본 테스트 프로파일)로는 안 되는가:
 #   기본 테스트는 ddl-auto: create-drop 이라 Hibernate 가 엔티티에서 스키마를 만든다.
