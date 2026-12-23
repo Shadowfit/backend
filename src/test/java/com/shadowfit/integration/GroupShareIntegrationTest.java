@@ -64,8 +64,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("운동 공유 · 피드 사진 · 응원 한마디")
 class GroupShareIntegrationTest {
 
-    // JPEG 매직 넘버(FF D8 FF) 로 시작하는 최소 바이트 — 형식 판정은 앞 바이트만 본다.
-    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1};
+    // 구조가 온전한 최소 JPEG(SOI · 길이 16 의 APP0(JFIF) 전체 · EOI). 형식 판정은 앞 바이트만 보지만, 저장 전에
+    // 메타데이터를 걷어내며 세그먼트를 끝까지 읽으므로 잘린 바이트는 거절된다(ImageMetadataStripper).
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8,
+            (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+            (byte) 0xFF, (byte) 0xD9};
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtUtil jwtUtil;

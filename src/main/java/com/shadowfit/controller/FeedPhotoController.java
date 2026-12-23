@@ -18,6 +18,11 @@ import java.util.concurrent.TimeUnit;
 /**
  * 피드 공유 사진 내려주기 — 인증 없음(security.whitelist). 웹의 {@code <img>} 는 Authorization 헤더를 못 싣는다.
  * 이름이 UUID 라 추측으로 닿을 수 없고, 그 이름은 모임 피드 응답에만 실린다. 사진은 바뀌지 않으므로 길게 캐시한다.
+ *
+ * <p>🔴 캐시는 <b>{@code private}</b> — 받은 기기만 캐시하고, 중간의 공유 캐시(프록시·CDN)는 담지 않는다. 예전에는
+ * {@code max-age} 만 붙어 공유 캐시가 담을 수 있었고, 그러면 탈퇴·글 삭제로 파일을 지워도 그 사본이 최대 30일 남는다.
+ * ({@code X-Content-Type-Options: nosniff} 는 Spring Security 기본 헤더가 이미 붙인다.)
+ * 저장된 파일에는 촬영 위치 같은 메타데이터가 없다 — 저장할 때 걷어낸다({@code ImageMetadataStripper}).
  */
 @Tag(name = "그룹", description = "모임 피드·리액션")
 @RestController
@@ -32,7 +37,7 @@ public class FeedPhotoController {
         return feedPhotoStorage.resolve(name)
                 .<ResponseEntity<Resource>>map(p -> ResponseEntity.ok()
                         .contentType(MediaType.parseMediaType(FeedPhotoStorage.contentType(name)))
-                        .cacheControl(CacheControl.maxAge(30, TimeUnit.DAYS))
+                        .cacheControl(CacheControl.maxAge(30, TimeUnit.DAYS).cachePrivate())
                         .body(new FileSystemResource(p)))
                 .orElse(ResponseEntity.notFound().build());
     }

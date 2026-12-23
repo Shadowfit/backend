@@ -68,7 +68,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("관리자 콘솔 — 회원 상세 · 모임 · 공유 글 · 대시보드")
 class AdminConsoleIntegrationTest {
 
-    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1};
+    // 구조가 온전한 최소 JPEG(SOI · 길이 16 의 APP0 전체 · EOI) — 저장 전 메타데이터 제거가 세그먼트를 끝까지 읽는다.
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8,
+            (byte) 0xFF, (byte) 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0,
+            (byte) 0xFF, (byte) 0xD9};
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtUtil jwtUtil;
