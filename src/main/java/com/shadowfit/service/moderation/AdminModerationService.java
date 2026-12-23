@@ -148,7 +148,7 @@ public class AdminModerationService {
         actionRepository.save(ModerationAction.builder().adminEmail(adminEmail).action(action)
                 .targetType(type).targetId(targetId)
                 .reason(reason == null || reason.isBlank() ? null : reason.strip()).build());
-        log.info("관리자 검수 조치 — {} {} {} by {}", action, type, targetId, adminEmail);
+        log.info("관리자 검수 조치 — {} {} {}", action, type, targetId); // 누가: MDC actor(member_id)와 위 기록. 이메일은 로그에 안 남긴다
     }
 
     private AdminReportTargetDto describe(ReportTargetType t, long id, Member owner, long count,
