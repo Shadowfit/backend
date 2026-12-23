@@ -41,6 +41,32 @@ class TrainerConnectionRegistryTest {
     }
 
     @Test
+    @DisplayName("종료 때 모든 연결을 닫는다 — 하나가 실패해도 나머지는 닫는다")
+    void closeAll_completesEveryConnection() {
+        registry.register(USER_ID, emitterA);
+        registry.register(OTHER_USER_ID, emitterB);
+        doThrow(new IllegalStateException("이미 끊김")).when(emitterA).complete();
+
+        assertThatCode(() -> registry.closeAll()).doesNotThrowAnyException();
+
+        verify(emitterA).complete();
+        verify(emitterB).complete();
+        assertThat(registry.getConnections(USER_ID)).isEmpty();
+        assertThat(registry.getConnections(OTHER_USER_ID)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("종료가 시작된 뒤 들어온 연결은 바로 닫는다")
+    void register_afterCloseAll_completesImmediately() {
+        registry.closeAll();
+
+        registry.register(USER_ID, emitterA);
+
+        verify(emitterA).complete();
+        assertThat(registry.getConnections(USER_ID)).isEmpty();
+    }
+
+    @Test
     @DisplayName("담당 연결이 없는 userId 로 broadcast 하면 조용히 아무 일도 안 한다")
     void broadcast_noConnections_isNoop() {
         assertThatCode(() -> registry.broadcast(USER_ID, "rep", "payload"))

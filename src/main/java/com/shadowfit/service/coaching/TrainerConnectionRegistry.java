@@ -1,6 +1,8 @@
 package com.shadowfit.service.coaching;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -29,9 +31,36 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class TrainerConnectionRegistry {
 
     private final Map<Long, CopyOnWriteArrayList<SseEmitter>> connectionsByUserId = new ConcurrentHashMap<>();
+    private volatile boolean closing;
 
+    /** 서버가 내려가는 중이면 넣자마자 닫는다 — {@link #closeAll} 이 훑고 지나간 뒤에 들어온 연결이 종료를 붙잡지 않게. */
     public void register(Long userId, SseEmitter emitter) {
         connectionsByUserId.computeIfAbsent(userId, id -> new CopyOnWriteArrayList<>()).add(emitter);
+        if (closing) {
+            close(userId, emitter);
+        }
+    }
+
+    /**
+     * 서버가 내려갈 때 열린 스트림을 먼저 닫는다. 타임아웃이 무제한이라 그대로 두면 graceful shutdown 이 이 연결들을
+     * «진행 중인 요청» 으로 세어 대기 시간(기본 30초)을 다 쓴다.
+     *
+     * <p>{@code @PreDestroy} 가 아니라 이 이벤트인 이유: 이벤트는 웹 서버의 종료 대기 <b>전에</b> 오고,
+     * {@code @PreDestroy} 는 그 대기가 끝난 뒤에 불린다.
+     */
+    @EventListener(ContextClosedEvent.class)
+    public void closeAll() {
+        closing = true;
+        connectionsByUserId.forEach((userId, emitters) -> emitters.forEach(emitter -> close(userId, emitter)));
+    }
+
+    private void close(Long userId, SseEmitter emitter) {
+        remove(userId, emitter);
+        try {
+            emitter.complete();
+        } catch (RuntimeException e) {
+            log.warn("트레이너 SSE 종료 실패: userId={}", userId, e);
+        }
     }
 
     public void remove(Long userId, SseEmitter emitter) {
