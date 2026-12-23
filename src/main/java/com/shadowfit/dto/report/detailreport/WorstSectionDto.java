@@ -28,10 +28,14 @@ public class WorstSectionDto {
     /**
      * 대표 프레임의 {@code pose_data.id} (P5 Tier 0, 32-deferred-items.md). {@code jointCoordinates}
      * 를 여기 바로 담지 않고 PK만 남기는 이유 — 이 DTO는 {@code SessionAnalysisCalculator.calculate}
-     * 가 만들어 {@code reports.detailed_analysis} 에 그대로 직렬화된다({@code SessionService
-     * .precomputeReport}). 좌표(2.3KB)를 여기 채우면 그 무게가 세션마다 영구히 복제 저장된다 —
-     * PK 하나(8바이트)만 저장해두고, 실제 좌표는 <b>리포트를 읽을 때</b>(ReportService) 그 PK로
-     * 딱 한 번 더 조회한다. 유효한 대표 프레임이 없으면(§ pickRepresentative) null 일 수 있다.
+     * 가 만들어 {@code session_reports.detailed_analysis} 에 그대로 직렬화된다({@code SessionCompletionTx
+     * .precomputeReport}). 좌표(약 2.6KB)를 여기 채우면 그 무게가 <b>리포트 행</b>에 실려, 리포트를 읽는
+     * 모든 경로(주간 집계의 {@code JSON_TABLE} 포함)가 같이 진다 — 그래서 여기엔 PK 하나만 둔다.
+     *
+     * <p>좌표 자체는 완료 시점에 {@code session_report_poses} 로 복사된다(V45,
+     * decisions/representative-frame-copy-and-raw-retention.md). 이 값은 두 가지에 쓰인다 — 그 복사가
+     * 어느 행을 읽을지, 그리고 보존본이 없는 옛 리포트를 원본에서 읽는 폴백의 열쇠.
+     * 유효한 대표 프레임이 없으면(§ pickRepresentative) null 일 수 있다.
      */
     private Long poseDataId;
 
@@ -39,9 +43,10 @@ public class WorstSectionDto {
      * 대표 프레임의 관절 좌표(JSON 문자열, 33관절) — 앱이 그대로 그릴 수 있는 자세 스냅샷.
      *
      * <p>🔴 <b>precompute 시점엔 항상 null 이다.</b> {@code ReportService.buildReportResponse} 가
-     * {@code poseDataId} 로 조회해 <b>응답 직전에만</b> 채운다 — {@code detailed_analysis} 에는
-     * 절대 저장되지 않는다(위 {@code poseDataId} 주석 참고). 세션에 유효한 대표 프레임이 없거나
-     * 그 사이 행이 지워졌으면(파티션 DROP 등) null 로 남는다 — 이 경우 프론트는 화면을 그냥 생략한다.
+     * <b>응답 직전에만</b> 채운다 — {@code detailed_analysis} 에는 절대 저장되지 않는다(위
+     * {@code poseDataId} 주석 참고). 출처는 보존본({@code session_report_poses})이고, 보존본이 없는 옛
+     * 리포트만 원본을 읽는다. 유효한 대표 프레임이 없던 세션이거나, 옛 리포트인데 원본이 이미
+     * 지워졌으면(파티션 DROP) null 로 남는다 — 이 경우 프론트는 화면을 그냥 생략한다.
      */
     @Schema(nullable = true)
     private String jointCoordinates;

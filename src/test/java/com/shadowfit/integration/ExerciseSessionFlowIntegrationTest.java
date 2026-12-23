@@ -73,6 +73,7 @@ class ExerciseSessionFlowIntegrationTest {
     @Autowired private ExercisesRepository exercisesRepository;
     @Autowired private com.shadowfit.repository.exercise.CategoryRepository categoryRepository;
     @Autowired private ReportRepository reportRepository;
+    @Autowired private com.shadowfit.repository.report.ReportPoseRepository reportPoseRepository;
     @Autowired private SessionFeedbackLogRepository feedbackLogRepository;
 
     private Member testMember;
@@ -252,6 +253,22 @@ class ExerciseSessionFlowIntegrationTest {
             assertThat(analysis.getRepTrend())
                     .extracting(RepSyncRateDto::getSyncRate).containsExactly(80.0, 75.0);
             assertThat(analysis.getWorstSection().getRepNumber()).isEqualTo(2);
+
+            // then: 대표 프레임의 좌표가 리포트 옆에 복사된다 (V45) — pose_data 파티션이 드롭된 뒤에도
+            // 그림이 남게 하려는 것이다.
+            //
+            // ⚠️ 여기서는 «복사됐다» 와 «원본 없이도 응답에 실린다» 까지만 본다. 복사본이 원본과 <b>같은
+            // 문서</b>인지는 못 본다 — H2 는 JSON 열에 문자열을 넣으면 «JSON 문자열» 로 한 겹 감싸서,
+            // 읽어서 다시 넣은 복사본은 원본보다 한 겹 더 감겨 있다(MySQL 은 문서로 파싱한다). 그 동일성은
+            // 실 MySQL 에서 ReportPosePreservationRaceTest 가 본다.
+            assertThat(analysis.getWorstSection().getPoseDataId()).isNotNull();
+            assertThat(reportPoseRepository.findJointCoordinatesByReportId(report.getId()))
+                    .hasValueSatisfying(preserved -> assertThat(preserved).contains("visibility"));
+
+            // then: 원본이 사라져도(파티션 DROP 을 흉내) 리포트 응답에 좌표가 실린다
+            poseDataRepository.deleteAllInBatch();
+            assertThat(reportService.getSessionReport(sessionId, testMember.getId())
+                    .getWorstSection().getJointCoordinates()).contains("visibility");
         }
     }
 
@@ -433,6 +450,8 @@ class ExerciseSessionFlowIntegrationTest {
             assertThat(poseDataRepository.count()).isEqualTo(1);
             assertThat(reportRepository.findBySessionId(sessionId)).isPresent();
             assertThat(feedbackLogRepository.findBySessionIdOrderByOccurredAtAsc(sessionId)).hasSize(1);
+            // 대표 프레임 보존본(V45)도 생겼다 — 아래에서 리포트와 같이 지워져야 한다
+            assertThat(reportPoseRepository.count()).isEqualTo(1);
 
             // when
             sessionService.deleteSession(sessionId, testMember.getId());
@@ -441,6 +460,8 @@ class ExerciseSessionFlowIntegrationTest {
             assertThat(sessionRepository.findById(sessionId)).isEmpty();
             assertThat(poseDataRepository.count()).isZero();
             assertThat(reportRepository.findBySessionId(sessionId)).isEmpty();
+            // 좌표는 신체 정보라 리포트보다 오래 남으면 안 된다 — session → report → pose 로 CASCADE 가 이어진다
+            assertThat(reportPoseRepository.count()).isZero();
             assertThat(feedbackLogRepository.findBySessionIdOrderByOccurredAtAsc(sessionId)).isEmpty();
         }
 

@@ -58,6 +58,7 @@ class ReportServiceTest {
     @Mock private LungeStepLengthAnalysisCalculator lungeStepLengthAnalysisCalculator;
     @Mock private com.shadowfit.repository.exercise.SessionSetRepository sessionSetRepository;
     @Mock private com.shadowfit.repository.exercise.RejectedAttemptRepository rejectedAttemptRepository;
+    @Mock private com.shadowfit.repository.report.ReportPoseRepository reportPoseRepository;
 
     private ReportService reportService;
 
@@ -73,7 +74,8 @@ class ReportServiceTest {
         reportService = new ReportService(reportRepository, sessionRepository, poseDataRepository,
                 sessionAnalysisCalculator, squatDepthAnalysisCalculator, lungeDepthAnalysisCalculator,
                 squatTrunkLeanAnalysisCalculator, lungeTrunkLeanAnalysisCalculator,
-                lungeStepLengthAnalysisCalculator, new ObjectMapper(), sessionSetRepository, rejectedAttemptRepository);
+                lungeStepLengthAnalysisCalculator, new ObjectMapper(), sessionSetRepository, rejectedAttemptRepository,
+                reportPoseRepository);
 
         Member member = Member.builder().id(MEMBER_ID).email("t@t.com").username("u").password("p").build();
         Category category = Category.builder().id(1L).name("LOWER").build();
@@ -496,5 +498,63 @@ class ReportServiceTest {
         verify(squatTrunkLeanAnalysisCalculator).calculate(session, frames, rejected);
         assertThat(result.getRejectedReps()).isEqualTo(1);
         assertThat(result.getRejectedRepsByReason()).containsExactly(Map.entry("SPLIT_STANCE", 1));
+    }
+
+    // ── 대표 프레임 좌표 (V45, decisions/representative-frame-copy-and-raw-retention.md) ──
+
+    private static final Long REPORT_ID = 100L;
+    private static final Long POSE_DATA_ID = 55L;
+    private static final String PRESERVED = "{\"0\":{\"x\":0.5,\"y\":0.5}}";
+    private static final String RAW = "{\"0\":{\"x\":0.1,\"y\":0.1}}";
+
+    /** worst 에 대표 프레임 id 가 박힌 precompute 결과를 가진 리포트. */
+    private void givenReportWithRepresentativeFrame() throws Exception {
+        WorstSectionDto precomputed = new WorstSectionDto();
+        precomputed.setRepNumber(2);
+        precomputed.setPoseDataId(POSE_DATA_ID);
+        report.setId(REPORT_ID);
+        report.setDetailedAnalysis(new ObjectMapper().writeValueAsString(
+                new SessionDetailedAnalysis(precomputed, List.of(new RepSyncRateDto(2, 75.0, "01:15")),
+                        null, null, null, null, null)));
+        when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
+    }
+
+    @Test
+    @DisplayName("보존본이 있으면 그걸 쓰고 pose_data 는 읽지 않는다 — 원본 파티션이 드롭돼도 그림이 남는 이유")
+    void preservedPose_isUsedWithoutTouchingPoseData() throws Exception {
+        givenReportWithRepresentativeFrame();
+        when(reportPoseRepository.findJointCoordinatesByReportId(REPORT_ID)).thenReturn(Optional.of(PRESERVED));
+
+        SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
+
+        assertThat(result.getWorstSection().getJointCoordinates()).isEqualTo(PRESERVED);
+        verify(poseDataRepository, never()).findJointCoordinatesById(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("보존본이 없는 옛 리포트는 poseDataId 로 원본을 읽는다 (소급 복사 없이 폴백)")
+    void noPreservedPose_fallsBackToRawRow() throws Exception {
+        givenReportWithRepresentativeFrame();
+        when(reportPoseRepository.findJointCoordinatesByReportId(REPORT_ID)).thenReturn(Optional.empty());
+        when(poseDataRepository.findJointCoordinatesById(POSE_DATA_ID, session.getStartTime()))
+                .thenReturn(Optional.of(RAW));
+
+        SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
+
+        assertThat(result.getWorstSection().getJointCoordinates()).isEqualTo(RAW);
+    }
+
+    @Test
+    @DisplayName("보존본도 없고 원본도 지워졌으면 좌표는 null — 프론트가 화면을 생략한다")
+    void neitherPreservedNorRaw_leavesCoordinatesNull() throws Exception {
+        givenReportWithRepresentativeFrame();
+        when(reportPoseRepository.findJointCoordinatesByReportId(REPORT_ID)).thenReturn(Optional.empty());
+        when(poseDataRepository.findJointCoordinatesById(POSE_DATA_ID, session.getStartTime()))
+                .thenReturn(Optional.empty());
+
+        SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
+
+        assertThat(result.getWorstSection()).isNotNull();
+        assertThat(result.getWorstSection().getJointCoordinates()).isNull();
     }
 }

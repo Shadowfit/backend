@@ -86,8 +86,8 @@ public class SessionAnalysisCalculator {
         worst.setTimeStamp(formatTimestamp(representative.timestampSec()));
         worst.setReason(buildWorstReason(worstRep, worstAverage));
         // jointCoordinates 는 여기서 안 채운다 — 이 DTO가 detailed_analysis 에 그대로 저장되므로
-        // (SessionService.precomputeReport), PK만 남기고 실제 좌표는 읽기 시점에 조회한다
-        // (WorstSectionDto.poseDataId 주석 참고).
+        // (SessionCompletionTx.precomputeReport), PK만 남긴다. 좌표는 그 PK 로 한 행을 읽어
+        // session_report_poses 에 따로 보존한다(WorstSectionDto.poseDataId 주석 참고).
         worst.setPoseDataId(representative.id());
         return worst;
     }
