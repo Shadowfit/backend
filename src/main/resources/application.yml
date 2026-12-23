@@ -75,6 +75,15 @@ spring:
       # 아래 둘은 application.properties 에서 옮겨왔다(2026-09-11, 그 파일 삭제). 값은 그대로.
       initialization-fail-timeout: 30000
       connection-timeout: 30000
+      # DB 가 «응답 없이» 사라졌을 때(호스트·네트워크 상실) 기다림의 상한 (docs/decisions/db-socket-timeout.md, 2026-12-24).
+      #   지정하지 않으면 이미 나간 쿼리가 TCP 재전송 한도까지 매달린다 — 2026-11-08 EC2 실측 약 16분.
+      #   단위 ms. URL 이 아니라 여기 두는 이유: 이 값은 앱 풀에만 걸려야 한다(아래 flyway.url 참고).
+      data-source-properties:
+        # 60초(2026-12-24 사용자 확정) — innodb_lock_wait_timeout(기본 50초)보다 길어야 한다. 짧으면 락 대기가
+        # 1205(재시도 대상)가 아니라 연결 끊김으로 끝나고, 서버에는 그 문장이 남는다. 이보다 오래 걸리는 쿼리도 끊긴다.
+        socketTimeout: 60000
+        # 5초(2026-12-24 사용자 확정) — 같은 호스트의 컨테이너 연결이라 정상이면 수 ms 다. 없으면 Hikari 의 30초까지 기다린다.
+        connectTimeout: 5000
 
   # 스키마는 Flyway 가 소유한다 — Spring 의 SQL 초기화(schema.sql/data.sql 자동 실행)는 끈다.
   # (application.properties 에서 옮겨왔다. defer 는 init 을 JPA 뒤로 미루지 않는다는 뜻인데 init 자체가
@@ -115,6 +124,17 @@ spring:
     #   10초 안에 못 잡으면 마이그레이션이 실패하고(아무것도 안 바뀐다) 배포가 롤백된다 — 다시 배포하면 된다.
     #   10초(2026-12-17 사용자 확정) — 짧은 조회는 끝날 만큼 길고, 뒤에 줄 선 조회가 견딜 만큼 짧다. 앱 연결에는 걸지 않는다.
     init-sqls: SET SESSION lock_wait_timeout = 10
+
+    # 앱 풀과 다른 연결을 쓴다 — 풀의 socketTimeout(60초)이 마이그레이션에 걸리면 안 된다 (docs/decisions/db-socket-timeout.md §3).
+    #   60초 넘는 DDL 을 클라이언트가 끊으면 서버는 계속하고 이력만 안 남아 다음 배포가 막힌다(large-table-ddl-in-deploy.md §0).
+    #   url 을 따로 주면 Boot 가 Flyway 전용 연결을 만든다. 주소·계정은 앱과 같다.
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
+    # 예전엔 Hikari 의 initialization-fail-timeout(30초)이 «DB 가 늦게 뜨는» 경우를 기다려 줬다. 전용 연결은 풀을 안 거치므로
+    # 같은 만큼 여기서 기다린다: 1+2+3×8 = 27초(2026-12-24 사용자 확정).
+    connect-retries: 10
+    connect-retries-interval: 3s
 
   jpa:
      open-in-view: false # 2026-07-15: lazy 필드 접근이 뷰 렌더링 단계까지 조용히 숨겨지는 것 방지, 코드 작을 때 끔
