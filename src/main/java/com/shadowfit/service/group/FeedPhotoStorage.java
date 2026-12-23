@@ -13,7 +13,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,28 +38,43 @@ public class FeedPhotoStorage {
         this.root = Paths.get(dir).toAbsolutePath().normalize();
     }
 
-    /** 저장하고 파일 이름(UUID.확장자)을 돌려준다. */
+    /**
+     * 저장하고 파일 이름(UUID.확장자)을 돌려준다.
+     *
+     * <p>저장 전에 메타데이터(촬영 위치·기기·시각 등)를 걷어낸다({@link ImageMetadataStripper}) — 이 사진은 인증 없는 URL 로
+     * 내려가므로, 남겨 두면 URL 을 받은 누구나 촬영 위치를 꺼낼 수 있다. 구조가 깨져 못 걷어내면 저장하지 않고 거절한다.
+     */
     public String store(MultipartFile file) {
         if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) {
             throw new BusinessException(ErrorCode.INVALID_FEED_PHOTO);
         }
-        String ext;
+        byte[] original;
         try (InputStream in = file.getInputStream()) {
-            ext = sniff(in.readNBytes(12)).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_FEED_PHOTO));
+            original = in.readNBytes((int) MAX_BYTES + 1); // 크기는 위에서 걸렀다. 선언된 크기와 실제가 달라도 상한은 지킨다
         } catch (IOException e) {
             throw new UncheckedIOException("업로드 파일 읽기 실패", e);
+        }
+        if (original.length > MAX_BYTES) {
+            throw new BusinessException(ErrorCode.INVALID_FEED_PHOTO);
+        }
+        String ext = sniff(Arrays.copyOf(original, Math.min(12, original.length)))
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_FEED_PHOTO));
+        byte[] stripped;
+        try {
+            stripped = ImageMetadataStripper.strip(original, ext);
+        } catch (IllegalArgumentException e) {
+            log.warn("피드 사진 메타데이터를 걷어낼 수 없어 거절 — ext={}, bytes={}, 이유={}", ext, original.length, e.getMessage());
+            throw new BusinessException(ErrorCode.INVALID_FEED_PHOTO);
         }
         String name = UUID.randomUUID() + "." + ext;
         Path target = root.resolve(name);
         try {
             Files.createDirectories(root);
-            try (InputStream in = file.getInputStream()) {
-                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-            }
+            Files.write(target, stripped);
         } catch (IOException e) {
             throw new UncheckedIOException("피드 사진 저장 실패: " + target, e);
         }
-        log.info("피드 사진 저장 — name={}, bytes={}", name, file.getSize());
+        log.info("피드 사진 저장 — name={}, bytes={} (메타데이터 제거 전 {})", name, stripped.length, original.length);
         return name;
     }
 
