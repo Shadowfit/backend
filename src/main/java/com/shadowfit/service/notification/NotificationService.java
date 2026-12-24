@@ -48,6 +48,7 @@ public class NotificationService {
     private final NotificationRelay notificationRelay;
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.service.member.ConsentService consentService;
 
     /** 재촉하기 — 본문 없음. */
     public NotificationDto nudge(Long senderId, Long recipientId, LocalDate today) {
@@ -57,6 +58,7 @@ public class NotificationService {
 
     /** 응원 보내기 — 본문 필수(빈 문자열은 컨트롤러의 {@code @NotBlank} 가 막고, 여기선 앞뒤 공백만 지운다). */
     public NotificationDto cheer(Long senderId, Long recipientId, String message, LocalDate today) {
+        consentService.requireCommunity(senderId);
         // 응원 문구는 받는 사람의 알림·푸시에 그대로 실린다(문서 40 R5).
         profanityFilter.check(message);
         return send(senderId, recipientId, NotificationType.CHEER, message.strip(), today,

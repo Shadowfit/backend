@@ -48,7 +48,8 @@ class JwtAuthFilterTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        filter = new JwtAuthFilter(customUserDetailsService, jwtUtil, new ObjectMapper().findAndRegisterModules());
+        filter = new JwtAuthFilter(customUserDetailsService, jwtUtil, new ObjectMapper().findAndRegisterModules(),
+                java.time.Clock.systemDefaultZone());
     }
 
     @AfterEach

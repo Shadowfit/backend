@@ -55,8 +55,10 @@ public class GroupShareService {
     private final FeedPhotoUrlSigner photoUrls;
     private final ObjectMapper objectMapper;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.service.member.ConsentService consentService;
 
     public GroupFeedResponseDto.Item share(Long groupId, Long memberId, Long sessionId, String caption, MultipartFile photo) {
+        consentService.requireCommunity(memberId);
         if (!groupMemberRepository.existsByGroupIdAndMemberIdAndStatus(groupId, memberId, GroupMemberStatus.ACTIVE)) {
             throw new BusinessException(ErrorCode.NOT_GROUP_MEMBER);
         }

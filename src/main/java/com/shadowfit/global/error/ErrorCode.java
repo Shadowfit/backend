@@ -38,6 +38,10 @@ public enum ErrorCode {
     REFRESH_TOKEN_REUSED(401, "A006", "만료된 로그인 정보입니다. 보안을 위해 다시 로그인해 주세요."),
 
     // --- User & Persona ---
+    // 관리자가 정지한 계정(문서 40 R4) — 로그인·재발급·API 모두 이 코드다. 401 이 아닌 이유: 401 이면 앱이 재발급을 시도하고
+    // «만료» 로 안내한다. 신원은 맞고 이용이 막힌 것이다. 응답 문구에는 풀리는 날이 붙는다(AccountSuspendedException).
+    ACCOUNT_SUSPENDED(403, "A009", "이용이 정지된 계정입니다."),
+
     USER_NOT_FOUND(404, "U001", "존재하지 않는 사용자입니다."),
     USERID_DUPLICATION(400, "U003", "이미 가입된 사용자입니다."),
     // 이슈 #195 — username 도 UNIQUE(V1__baseline.sql:28)인데 사전검사가 email 에만 있어
@@ -65,6 +69,10 @@ public enum ErrorCode {
     ADMIN_DELETE_CONFIRM_MISMATCH(400, "U008", "확인용 이메일이 회원 이메일과 다릅니다."),
     // 관리자 계정은 관리자 화면에서 지우지 않는다 — 실수로 마지막 관리자를 지우면 복구할 화면이 없다.
     ADMIN_DELETE_ADMIN_FORBIDDEN(409, "U009", "관리자 계정은 이 화면에서 삭제할 수 없습니다."),
+    // 커뮤니티 이용 동의(문서 40 R6) 없이 모임을 만들거나 들어가거나 글·응원을 남기려 할 때. 앱은 모임 첫 화면에서 받는다.
+    CONSENT_COMMUNITY_REQUIRED(403, "U010", "모임을 이용하려면 커뮤니티 이용 규칙에 동의해야 합니다."),
+    // 본인을 포함한 관리자 계정의 정지 — 운영자를 잠그는 사고를 막는다(U009 와 같은 결).
+    ADMIN_SUSPEND_ADMIN_FORBIDDEN(409, "U011", "관리자 계정은 정지할 수 없습니다."),
 
     // --- Workout Session  ---
     EXERCISE_NOT_FOUND(404, "W001", "존재하지 않는 운동 종목입니다."),

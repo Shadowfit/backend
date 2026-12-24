@@ -1,5 +1,7 @@
 package com.shadowfit.service.member;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import com.shadowfit.dto.block.BlockedMemberDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
@@ -34,6 +36,7 @@ public class MemberBlockService {
 
     private final MemberBlockRepository blockRepository;
     private final MemberRepository memberRepository;
+    private final Clock clock;
 
     /** 차단 — 이미 막았으면 그대로 200(멱등). 자기 자신 400, 없는 회원 404. */
     @Transactional
@@ -70,12 +73,26 @@ public class MemberBlockService {
         return blockRepository.findAllByBlockerIdWithBlocked(blockerId).stream().map(BlockedMemberDto::from).toList();
     }
 
-    /** 나와 차단 관계인 사람 전부(양방향). 거르는 쪽이 쓰는 단일 진입점. */
+    /**
+     * 나에게 안 보여야 하는 사람 전부 — 차단 관계(양방향)와 <b>지금 정지 중인 회원</b>(문서 40 R4). 거르는 쪽이 쓰는 단일 진입점이라
+     * 정지도 여기 넣으면 피드·응원·백필·친구 현황·알림함이 함께 걸러진다. 글을 지우는 것이 아니라서 정지가 끝나면 그대로 돌아온다.
+     */
     @Transactional(readOnly = true)
     public Set<Long> hiddenMemberIds(Long memberId) {
         Set<Long> ids = new HashSet<>(blockRepository.findBlockedIds(memberId));
         ids.addAll(blockRepository.findBlockerIds(memberId));
+        ids.addAll(memberRepository.findSuspendedIds(LocalDateTime.now(clock)));
         return ids;
+    }
+
+    /**
+     * 한 사람에 대한 {@link #hiddenMemberIds} — 글 하나를 볼 때 목록을 다 읽지 않게. 회원 객체가 아니라 id 를 받는다:
+     * 부르는 쪽(리액션)이 트랜잭션 밖이라 글쓴이의 지연 로딩 프록시에서 정지 시각을 읽을 수 없다.
+     */
+    @Transactional(readOnly = true)
+    public boolean isHiddenFrom(Long viewerId, Long otherId) {
+        return isBlockedBetween(viewerId, otherId)
+                || memberRepository.existsByIdAndSuspendedUntilAfter(otherId, LocalDateTime.now(clock));
     }
 
     @Transactional(readOnly = true)

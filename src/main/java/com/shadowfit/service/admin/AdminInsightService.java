@@ -1,5 +1,6 @@
 package com.shadowfit.service.admin;
 
+import com.shadowfit.model.moderation.ReportStatus;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.admin.AdminCommunityStatsDto;
@@ -101,10 +102,17 @@ public class AdminInsightService {
                 .map(gm -> new AdminMemberDetailDto.GroupMembership(gm.getGroup().getId(), gm.getGroup().getName(), gm.getRole()))
                 .toList();
 
+        Object[] reports = em.createQuery(
+                        "select count(r), sum(case when r.status = :open then 1 else 0 end) "
+                                + "from ContentReport r where r.targetOwner.id = :id", Object[].class)
+                .setParameter("open", ReportStatus.OPEN)
+                .setParameter("id", memberId)
+                .getSingleResult();
+
         return new AdminMemberDetailDto(m.getId(), m.getUsername(), m.getEmail(), m.getRole(), m.getSex(),
                 m.getSelectedPersona(), m.getWorkoutLevel(), m.getHeight(), m.getWeight(), m.isOnboardingCompleted(),
                 m.getCreatedAt(), toLong(agg[0]), toLong(agg[1]), toDouble(agg[2]), (LocalDateTime) agg[3],
-                groups, recent);
+                m.getSuspendedUntil(), toLong(reports[0]), toLong(reports[1]), groups, recent);
     }
 
     /* ───────────── 모임 ───────────── */
