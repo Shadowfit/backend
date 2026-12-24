@@ -122,4 +122,47 @@ class MvcFrameworkErrorStatusTest {
                 .as("클라이언트 요청 오류는 서버 결함이 아니므로 ERROR 로 올리지 않는다")
                 .noneMatch(event -> event.getLevel() == Level.ERROR);
     }
+
+    // ── 2026-12-24: 계약 시험(Schemathesis)이 찾은 500 들 ─────────────────────────────
+
+    @Test
+    @DisplayName("경로 변수가 공백 → 400")
+    void blankPathVariable() throws Exception {
+        mockMvc.perform(get("/reports/session/{id}", " ").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("C001"));
+        assertNoErrorLog();
+    }
+
+    @Test
+    @DisplayName("JSON 을 안 받겠다는 Accept → 정상 응답은 406, 오류 응답은 제 상태코드와 JSON 본문")
+    void notAcceptable() throws Exception {
+        mockMvc.perform(get("/notifications").header("Authorization", "Bearer " + token).header("Accept", "application/xml"))
+                .andExpect(status().isNotAcceptable());
+        mockMvc.perform(get("/notifications").header("Authorization", "Bearer " + token).header("Accept", ";"))
+                .andExpect(status().isNotAcceptable());
+        mockMvc.perform(get("/reports/session/999999999").header("Authorization", "Bearer " + token).header("Accept", "application/xml"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("W003"));
+        assertNoErrorLog();
+    }
+
+    @Test
+    @DisplayName("동의 목록 안에 null → 400 (가입은 인증 없이 닿는다)")
+    void nullConsentItem() throws Exception {
+        mockMvc.perform(post("/member/consents").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"consents\":[null]}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/member/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"nullconsent\",\"email\":\"nullconsent@test.com\",\"password\":\"Test1234!\",\"sex\":\"NONE\",\"consents\":[null]}"))
+                .andExpect(status().isBadRequest());
+        assertNoErrorLog();
+    }
+
+    @Test
+    @DisplayName("쪽 번호가 아주 커도 빈 목록")
+    void hugePage() throws Exception {
+        mockMvc.perform(get("/notifications").param("page", "2147483647").param("size", "100")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty());
+        assertNoErrorLog();
+    }
 }

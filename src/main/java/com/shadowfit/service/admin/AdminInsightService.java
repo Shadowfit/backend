@@ -109,8 +109,8 @@ public class AdminInsightService {
 
     @Transactional(readOnly = true)
     public PageResponse<AdminGroupListItemDto> groups(String keyword, int page, int size) {
-        int safePage = Math.max(page, 0);
         int safeSize = safeSize(size);
+        int safePage = PageResponse.safePage(page, safeSize);
         String kw = keyword == null || keyword.isBlank() ? null : "%" + keyword.strip().toLowerCase() + "%";
 
         String where = kw == null ? "" : " where lower(g.name) like :kw";
@@ -196,8 +196,8 @@ public class AdminInsightService {
 
     @Transactional(readOnly = true)
     public PageResponse<AdminFeedPostDto> feedPosts(Long groupId, int page, int size) {
-        int safePage = Math.max(page, 0);
         int safeSize = safeSize(size);
+        int safePage = PageResponse.safePage(page, safeSize);
         String where = " where e.eventType = :t" + (groupId == null ? "" : " and e.group.id = :gid");
         var countQ = em.createQuery("select count(e) from GroupEvent e" + where, Long.class)
                 .setParameter("t", GroupEventTypes.SESSION_SHARED);

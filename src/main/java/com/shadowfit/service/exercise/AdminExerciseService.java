@@ -64,8 +64,8 @@ public class AdminExerciseService {
             int page,
             int size
     ) {
-        int safePage = Math.max(page, 0);
         int safeSize = normalizeSize(size);
+        int safePage = PageResponse.safePage(page, safeSize);
         return exerciseQueryRepository.searchForAdmin(condition, sortKey, ascending, safePage, safeSize);
     }
 

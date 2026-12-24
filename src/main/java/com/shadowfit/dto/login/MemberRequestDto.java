@@ -8,6 +8,7 @@ import com.shadowfit.global.validation.MaxUtf8Bytes;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -51,7 +52,7 @@ public class MemberRequestDto {
     // 있어야 가입된다. 꺼져 있는 동안은 비어 있어도 되고, 보내면 기록한다 — 앱이 동의 화면을 갖추기 전의 호환 구간이다.
     @Valid
     @Schema(description = "가입 시 동의한 문서들(이용약관·개인정보 필수 — 서버가 강제할 때)")
-    private List<ConsentItemDto> consents;
+    private List<@NotNull(message = "동의 항목이 비어 있습니다.") ConsentItemDto> consents;   // 목록 안의 null 은 400 (전에는 500)
 
     /** 동의 필드 이전의 4-인자 형태 — 호출부 호환용. */
     public MemberRequestDto(String username, String email, String password, Sex sex) {

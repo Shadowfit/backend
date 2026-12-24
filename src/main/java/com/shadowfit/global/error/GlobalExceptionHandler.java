@@ -3,17 +3,24 @@ package com.shadowfit.global.error;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Arrays;
@@ -43,6 +50,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(code.getStatus())
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()))
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ErrorResponseDto.of(code));
     }
 
@@ -210,6 +218,29 @@ public class GlobalExceptionHandler {
                 "%s: 필수 파라미터가 없습니다.".formatted(e.getParameterName()));
     }
 
+    /**
+     * ⚠️ 2026-12-24 추가: 매일 도는 계약 시험(Schemathesis, 자동화 후보 §2-11)이 처음 돌면서 찾은 것 — 위와 같은 형태로 500 이 나갔다.
+     * <ul>
+     *   <li>경로 변수가 공백({@code /goals/%20}) — 변환 결과가 null 이라 타입 불일치가 아니라 이 예외가 온다</li>
+     *   <li>multipart 에 파일 부분이 없거나, 경계(boundary)가 깨져 읽을 수 없다. 크기 초과는 더 좁은 핸들러(413)가 먼저 잡는다</li>
+     *   <li>파라미터 이름에 제어 문자 등 — Spring Security 방화벽이 파라미터를 읽는 순간 던진다</li>
+     * </ul>
+     * 예외 메시지에는 클라이언트가 보낸 값이 섞여 있어 타입만 남긴다(#180 과 같은 이유).
+     */
+    @ExceptionHandler({MissingPathVariableException.class, MissingServletRequestPartException.class,
+            MultipartException.class, RequestRejectedException.class})
+    public ResponseEntity<ErrorResponseDto> handleBadRequest(Exception e, HttpServletRequest request) {
+        log.warn("Bad request on {} ({})", request.getMethod(), e.getClass().getSimpleName());
+        return buildResponse(ErrorCode.INVALID_INPUT_VALUE);
+    }
+
+    /** Accept 로 JSON 이 아닌 것만 받겠다고 했거나 Accept 자체가 깨졌다(2026-12-24, 위와 같은 시험). 줄 수 있는 본문이 없어 상태만 준다. */
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<Void> handleNotAcceptable(HttpMediaTypeNotAcceptableException e, HttpServletRequest request) {
+        log.warn("Not acceptable on {} ({})", request.getMethod(), e.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponseDto> handleUnexpectedException(Exception e) {
         log.error("Unhandled exception", e);
@@ -218,6 +249,9 @@ public class GlobalExceptionHandler {
 
     // CodeRabbit 지적 반영(2026-07-24): 4개 핸들러가 거의 동일한 ErrorResponseDto 생성 로직을
     // 반복하고 있어 공통 헬퍼로 추출.
+    //
+    // Content-Type 을 못박는 이유(2026-12-24): 안 하면 오류 본문도 Accept 와 맞춰 보는데, `Accept: application/xml` 이면
+    // 404 를 쓰다가 다시 실패해 500 이 나갔다. 오류는 Accept 와 상관없이 늘 JSON 이다.
     private ResponseEntity<ErrorResponseDto> buildResponse(ErrorCode code) {
         return buildResponse(code, code.getMessage());
     }
@@ -225,6 +259,7 @@ public class GlobalExceptionHandler {
     private ResponseEntity<ErrorResponseDto> buildResponse(ErrorCode code, String message) {
         return ResponseEntity
                 .status(code.getStatus())
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ErrorResponseDto.of(code, message));
     }
 
@@ -232,6 +267,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(code.getStatus())
                 .headers(headers)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ErrorResponseDto.of(code));
     }
 }

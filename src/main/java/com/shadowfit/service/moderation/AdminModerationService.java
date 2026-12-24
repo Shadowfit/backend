@@ -53,8 +53,8 @@ public class AdminModerationService {
     /** 신고된 대상 목록 — 첫 신고가 오래된 것부터(오래 기다린 것을 먼저 본다). {@code type} 이 null 이면 전부. */
     @Transactional(readOnly = true)
     public PageResponse<AdminReportTargetDto> targets(ReportStatus status, ReportTargetType type, int page, int size) {
-        int safePage = Math.max(page, 0);
         int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
+        int safePage = PageResponse.safePage(page, safeSize);
         String where = " WHERE status = :status" + (type == null ? "" : " AND target_type = :type");
 
         var countQ = em.createNativeQuery("SELECT COUNT(*) FROM (SELECT 1 FROM content_reports" + where
@@ -123,8 +123,8 @@ public class AdminModerationService {
 
     @Transactional(readOnly = true)
     public PageResponse<ModerationActionDto> actions(ReportTargetType type, Long targetId, int page, int size) {
-        int safePage = Math.max(page, 0);
         int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
+        int safePage = PageResponse.safePage(page, safeSize);
         var found = actionRepository.search(type, targetId, PageRequest.of(safePage, safeSize));
         return PageResponse.of(found.map(ModerationActionDto::from).getContent(), safePage, safeSize, found.getTotalElements());
     }
