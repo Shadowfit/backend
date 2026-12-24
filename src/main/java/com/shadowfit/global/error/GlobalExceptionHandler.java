@@ -2,6 +2,7 @@ package com.shadowfit.global.error;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -106,6 +107,17 @@ public class GlobalExceptionHandler {
         ErrorCode code = ErrorCode.INVALID_INPUT_VALUE;
         log.warn("Type mismatch on parameter '{}': {}", e.getName(), e.getValue());
         return buildResponse(code, buildTypeMismatchMessage(e));
+    }
+
+    /**
+     * 이름이 빈 쿼리 값({@code ?=false})처럼 Tomcat 이 읽지 못하는 파라미터. Tomcat 10 은 그 값만 버리고 계속했지만
+     * Tomcat 11(Boot 4)은 처음 읽는 순간 예외를 던져, 핸들러가 없으면 400 대신 500 이 나갔다
+     * (2026-12-25, 전체 스택 계약 시험에서 발견). Tomcat 메시지에는 받은 값이 그대로 들어 있어 응답에도 로그에도 싣지 않는다.
+     */
+    @ExceptionHandler(InvalidParameterException.class)
+    public ResponseEntity<ErrorResponseDto> handleUnreadableParameter(InvalidParameterException e) {
+        log.warn("Unreadable request parameter");
+        return buildResponse(ErrorCode.INVALID_INPUT_VALUE);
     }
 
     /** enum 이면 허용값을 같이 알려준다 — 관리자 화면 개발 중 정렬 키를 맞추는 데 그게 실질적으로 필요하다. */

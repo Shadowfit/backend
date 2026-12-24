@@ -1,6 +1,7 @@
 package com.shadowfit.service.exercise;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.admin.AdminExerciseDetailDto;
 import com.shadowfit.dto.admin.AdminExerciseListItemDto;
@@ -533,11 +534,15 @@ public class AdminExerciseService {
             return;
         }
         try {
-            objectMapper.readTree(json);
+            // Jackson 은 빈 문자열을 오류 없이 «없음»(MissingNode)으로 읽고, 값 뒤에 더 붙은 글자도 무시한다. MySQL 은 둘 다 거부한다.
+            if (!objectMapper.reader(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(json).isMissingNode()) {
+                return;
+            }
+            log.warn("targetJoints 가 빈 문자열이라 JSON 이 아님");
         } catch (JsonProcessingException e) {
             log.warn("targetJoints 가 유효한 JSON 이 아님: {}", e.getOriginalMessage());
-            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
         }
+        throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
     }
 
     private int normalizeSize(int size) {

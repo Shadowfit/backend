@@ -19,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -255,11 +257,12 @@ class AdminExerciseServiceTest {
          * [왜] {@code target_joints} 는 MySQL {@code json} 컬럼이라 깨진 문자열을 DB 가 거부한다
          * (에러 3140). 걸러내지 않으면 400 이어야 할 것이 500 으로 나간다.
          */
-        @Test
+        @ParameterizedTest
+        @ValueSource(strings = {"{깨진", "", "  ", "[] []"})   // 빈 문자열과 뒤에 더 붙은 값도 MySQL 은 거부한다
         @DisplayName("targetJoints 가 JSON 이 아니면 INVALID_INPUT_VALUE — 저장 시도 자체를 안 함")
-        void create_invalidJson_throwsBeforeSave() {
+        void create_invalidJson_throwsBeforeSave(String targetJoints) {
             ExerciseCreateDto dto = new ExerciseCreateDto(
-                    "데드리프트", null, categoryBack.getId(), null, null, "{깨진", null);
+                    "데드리프트", null, categoryBack.getId(), null, null, targetJoints, null);
 
             assertThatThrownBy(() -> service.createExercise(dto))
                     .isInstanceOf(BusinessException.class)
