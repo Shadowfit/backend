@@ -115,7 +115,8 @@ public class SessionActivityQueryService {
 
     @Transactional(readOnly = true)
     public CalendarMainResponseDto getCalendarMain(Long memberId, int year, int month) {
-        if (month < 1 || month > 12) {
+        // 연도는 DB DATETIME 이 담는 9999 까지(2026-12-24, 계약 시험이 찾음 — 더 크면 조회가 500 이었다).
+        if (month < 1 || month > 12 || year < 1 || year > 9999) {
             // LocalDate.of 가 DateTimeException 으로 500 을 내기 전에 400 으로 막는다 (#733).
             // 모임 캘린더(GroupAttendanceCalendarService.monthlyCalendar)와 같은 모양.
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);

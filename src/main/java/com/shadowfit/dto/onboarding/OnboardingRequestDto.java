@@ -1,5 +1,8 @@
 package com.shadowfit.dto.onboarding;
 
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.PositiveOrZero;
 import com.shadowfit.model.member.SelectedPersona;
 import com.shadowfit.model.member.WorkoutLevel;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,11 +25,15 @@ public class OnboardingRequestDto {
     private WorkoutLevel workoutLevel;
 
     @Schema(description = "키 (cm 단위)", example = "180.0")
+    // 상한은 DB 열 DECIMAL(5,1) 이 담는 값 — 넘으면 500 이었다(계약 시험이 찾음, 2026-12-24). 몸무게도 같다.
+    @PositiveOrZero @DecimalMax("9999.9")
     private Double height;
 
     @Schema(description = "몸무게 (kg 단위)", example = "75.5")
+    @PositiveOrZero @DecimalMax("9999.9")
     private Double weight;
 
     @Schema(description = "선택한 스쿼트 기준 영상 URL", example = "https://www.youtube.com/watch?v=q6hBSSis_60")
+    @Size(max = 500) // DB 열 길이(V1)
     private String preferredUrl;
 }

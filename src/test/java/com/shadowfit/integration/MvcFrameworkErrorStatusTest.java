@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -163,6 +164,50 @@ class MvcFrameworkErrorStatusTest {
         mockMvc.perform(get("/notifications").param("page", "2147483647").param("size", "100")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content").isEmpty());
+        assertNoErrorLog();
+    }
+
+    @Test
+    @DisplayName("DB 열보다 길거나 큰 값 → 400")
+    void valueBeyondColumn() throws Exception {
+        String auth = "Bearer " + token;
+        mockMvc.perform(post("/groups").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + "a".repeat(101) + "\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/reports/daily-logs").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"logDate\":\"2026-01-01\",\"memo\":\"" + "a".repeat(16384) + "\"}"))
+                .andExpect(status().isBadRequest());
+        for (String body : new String[]{"{\"weight\":-1.7976931348623157e+308}", "{\"weight\":10000}", "{\"height\":10000}"}) {
+            mockMvc.perform(patch("/member/onboarding/{email}", "mvc-framework-error@test.com").header("Authorization", auth)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        assertNoErrorLog();
+    }
+
+    @Test
+    @DisplayName("달력 연도가 DB 가 담는 범위 밖 → 400")
+    void calendarYearOutOfRange() throws Exception {
+        for (String year : new String[]{"2147483647", "10000", "0"}) {
+            mockMvc.perform(get("/reports/calendar").param("year", year).param("month", "12")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isBadRequest());
+        }
+        assertNoErrorLog();
+    }
+
+    @Test
+    @DisplayName("기준 좌표 목록 안에 null → 400")
+    void nullReferenceFrame() throws Exception {
+        Member admin = memberRepository.saveAndFlush(Member.builder()
+                .email("mvc-framework-admin@test.com").username("a").password("dummy")
+                .role(UserRole.ADMIN).build());
+        String adminToken = jwtUtil.createAccessToken(CustomUserInfoDto.builder()
+                .email(admin.getEmail()).role(admin.getRole()).build());
+        mockMvc.perform(put("/admin/exercises/1/reference-poses").header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"source\":\"MANNEQUIN_3D\",\"frames\":[null,null,null,null]}"))
+                .andExpect(status().isBadRequest());
         assertNoErrorLog();
     }
 }
