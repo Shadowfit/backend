@@ -18,11 +18,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import com.shadowfit.global.security.auth.CustomUserDetails;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.shadowfit.dto.admin.AdminMemberDeleteRequestDto;
+import com.shadowfit.global.security.auth.CustomUserDetails;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -55,9 +55,8 @@ public class AdminMemberController {
                        + "운동 중이면 409(W010), 멤버가 남은 그룹장이면 409(G010).")
     @DeleteMapping("/{memberId}")
     public ResponseEntity<Void> deleteMember(@PathVariable Long memberId,
-                                             @Valid @RequestBody AdminMemberDeleteRequestDto body,
-                                             @AuthenticationPrincipal CustomUserDetails admin) {
-        adminMemberService.deleteMember(memberId, body.confirmEmail(), admin.getMember().getEmail());
+                                             @Valid @RequestBody AdminMemberDeleteRequestDto body) {
+        adminMemberService.deleteMember(memberId, body.confirmEmail());
         return ResponseEntity.noContent().build();
     }
 

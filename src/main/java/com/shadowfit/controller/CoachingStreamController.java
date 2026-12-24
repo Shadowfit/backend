@@ -58,6 +58,9 @@ public class CoachingStreamController {
         } catch (IOException e) {
             connectionRegistry.remove(userId, emitter);
             emitter.completeWithError(e);
+        } catch (IllegalStateException e) {
+            // 서버가 내려가는 중이라 레지스트리가 이미 닫은 연결이다 — 빈 스트림으로 끝낸다.
+            connectionRegistry.remove(userId, emitter);
         }
 
         return emitter;

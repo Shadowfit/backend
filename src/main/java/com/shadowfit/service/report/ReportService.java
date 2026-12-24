@@ -19,6 +19,7 @@ import com.shadowfit.model.exercise.Status;
 import com.shadowfit.model.report.Report;
 import com.shadowfit.repository.exercise.PoseDataRepository;
 import com.shadowfit.repository.exercise.RejectedAttemptRepository;
+import com.shadowfit.repository.report.ReportPoseRepository;
 import com.shadowfit.repository.report.ReportRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +46,7 @@ public class ReportService {
     private final ObjectMapper objectMapper;
     private final SessionSetRepository sessionSetRepository;
     private final RejectedAttemptRepository rejectedAttemptRepository;
+    private final ReportPoseRepository reportPoseRepository;
 
     @Transactional(readOnly = true)
     public SessionReportResponseDto getSessionReport(Long sessionId, Long currentMemberId) {
@@ -77,7 +79,7 @@ public class ReportService {
 
         SessionDetailedAnalysis analysis = resolveDetailedAnalysis(session, report);
         WorstSectionDto worstSection = analysis.getWorstSection();
-        attachJointCoordinates(worstSection, session);
+        attachJointCoordinates(worstSection, session, report);
         responseDto.setWorstSection(worstSection);
         responseDto.setRepTrend(analysis.getRepTrend() == null ? List.of() : analysis.getRepTrend());
         // 미인정 시도(V35) — 기록 이전에 저장된 리포트는 필드가 없어 0·빈 맵으로 읽힌다(그때는 기록하지 않았다).
@@ -144,17 +146,31 @@ public class ReportService {
 
     /**
      * worst rep 대표 프레임의 자세 좌표를 <b>응답 직전에만</b> 채운다 (P5 Tier 0,
-     * 32-deferred-items.md). {@code detailed_analysis} 에는 {@code poseDataId} 만 저장돼
-     * 있으므로({@code SessionAnalysisCalculator.calculate} 주석), 여기서 PK 로 한 행만
-     * 더 읽어 응답 DTO 를 <b>이 메서드 안에서만</b> 채운다 — {@link #getSessionReport} 가
+     * 32-deferred-items.md). 응답 DTO 를 <b>이 메서드 안에서만</b> 채운다 — {@link #getSessionReport} 가
      * {@code readOnly} 트랜잭션이라 이 mutation 은 DB 에 다시 저장되지 않는다.
      *
-     * <p>{@code poseDataId} 가 없으면(유효한 대표 프레임이 없던 세션) 아무것도 안 한다.
-     * 조회했는데 행이 없으면(파티션 DROP 등으로 원본이 지워진 경우) {@code jointCoordinates} 는
-     * null 로 남고, 프론트는 그 필드가 없으면 화면을 생략하는 쪽으로 계약돼 있다.
+     * <p><b>읽는 순서</b> (decisions/representative-frame-copy-and-raw-retention.md):
+     * <ol>
+     *   <li><b>보존본</b>({@code session_report_poses}, V45) — 세션 완료 시점에 복사해 둔 한 장.
+     *       {@code pose_data} 파티션이 드롭된 뒤에도 남는다.</li>
+     *   <li><b>원본 폴백</b> — 보존본이 없는 리포트(V45 이전에 완료된 세션)는 예전처럼 {@code poseDataId} 로
+     *       {@code pose_data} 한 행을 읽는다. 소급 복사를 하지 않기로 했으므로(같은 문서 ② A) 이 분기가
+     *       그 리포트들의 그림을 원본이 남아 있는 동안 지켜준다. 원본 보존 기간이 지나면 도달해도 빈손이다.</li>
+     * </ol>
+     *
+     * <p>둘 다 없으면 {@code jointCoordinates} 는 null 로 남고, 프론트는 그 필드가 없으면 화면을
+     * 생략하는 쪽으로 계약돼 있다.
      */
-    private void attachJointCoordinates(WorstSectionDto worstSection, Session session) {
-        if (worstSection == null || worstSection.getPoseDataId() == null) {
+    private void attachJointCoordinates(WorstSectionDto worstSection, Session session, Report report) {
+        if (worstSection == null) {
+            return;
+        }
+        Optional<String> preserved = reportPoseRepository.findJointCoordinatesByReportId(report.getId());
+        if (preserved.isPresent()) {
+            worstSection.setJointCoordinates(preserved.get());
+            return;
+        }
+        if (worstSection.getPoseDataId() == null) {
             return;
         }
         poseDataRepository.findJointCoordinatesById(worstSection.getPoseDataId(), session.getStartTime())

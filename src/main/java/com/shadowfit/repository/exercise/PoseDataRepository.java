@@ -61,6 +61,10 @@ public interface PoseDataRepository extends JpaRepository<PoseData, Long> {
      *
      * <p>단일 행만 읽으므로 {@code findFramesBySessionId} 가 피하던 JSON 전송·변환 비용은 딱 이
      * 한 번만 낸다 — 세션 전체 프레임(수백~수천)이 아니라 대표로 뽑힌 딱 하나이기 때문에 값이 있다.
+     *
+     * <p>부르는 곳은 둘이다(V45, decisions/representative-frame-copy-and-raw-retention.md) —
+     * 세션 완료 시 보존본으로 복사할 때({@code SessionCompletionTx}), 그리고 보존본이 없는 옛
+     * 리포트를 읽을 때의 폴백({@code ReportService}). 예전처럼 리포트 조회마다 부르지 않는다.
      */
     @Query("SELECT p.jointCoordinates FROM PoseData p " +
            "WHERE p.id = :id AND p.createdAt = :sessionAnchor")

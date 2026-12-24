@@ -38,7 +38,7 @@ public class AdminMemberService {
      * ② 관리자 계정은 지우지 않는다. 기록은 로그 한 줄이다 — 별도 감사 테이블은 없고, 관리자 모임 삭제도 같은 방식이다.
      * 회원 이메일은 로그에 남기지 않는다(삭제 요청의 취지와 어긋난다) — id 만.
      */
-    public void deleteMember(Long memberId, String confirmEmail, String adminEmail) {
+    public void deleteMember(Long memberId, String confirmEmail) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         if (confirmEmail == null || !member.getEmail().equalsIgnoreCase(confirmEmail.trim())) {
@@ -48,7 +48,7 @@ public class AdminMemberService {
             throw new BusinessException(ErrorCode.ADMIN_DELETE_ADMIN_FORBIDDEN);
         }
         memberService.deleteAccount(member.getEmail());
-        log.warn("관리자 회원 삭제 — memberId={}, admin={}", memberId, adminEmail);
+        log.warn("관리자 회원 삭제 — memberId={}", memberId); // 누가: MDC actor(관리자의 member_id). 이메일은 로그에 안 남긴다
     }
 
     @Transactional(readOnly = true)

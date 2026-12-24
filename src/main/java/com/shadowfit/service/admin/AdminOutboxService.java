@@ -60,6 +60,6 @@ public class AdminOutboxService {
             }
             throw new BusinessException(ErrorCode.OUTBOX_NOT_REQUEUEABLE);
         }
-        log.warn("관리자 아웃박스 재전송 — id: {}, by: {}", id, adminEmail);
+        log.warn("관리자 아웃박스 재전송 — id: {}", id); // 누가: MDC actor(member_id)와 outbox 행. 이메일은 로그에 안 남긴다
     }
 }
