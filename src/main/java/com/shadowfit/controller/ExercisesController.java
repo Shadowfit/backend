@@ -9,6 +9,7 @@ import com.shadowfit.model.exercise.Status;
 import com.shadowfit.dto.exercises.ExerciseCatalogItemDto;
 import com.shadowfit.service.exercise.ExerciseAnalysisService;
 import com.shadowfit.service.exercise.ExerciseCatalogService;
+import com.shadowfit.service.exercise.SessionStarter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,6 +31,7 @@ import java.util.List;
 public class ExercisesController {
 
     private final ExerciseAnalysisService analysisService;
+    private final SessionStarter sessionStarter;
     private final ExerciseCatalogService catalogService;
 
     /**
@@ -99,7 +101,7 @@ public class ExercisesController {
                 memberId, dto.getExerciseId());
 
         // 서비스 호출 (내부에서 gRPC 호출까지 이어짐)
-        var started = analysisService.startAnalysis(dto, memberId);
+        var started = sessionStarter.start(dto, memberId);
 
         // 응답 DTO 생성
         //
