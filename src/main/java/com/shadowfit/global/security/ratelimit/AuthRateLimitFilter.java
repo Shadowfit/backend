@@ -50,15 +50,16 @@ import java.util.Set;
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     /**
-     * 제한 대상. 셋 다 {@code security.whitelist} 의 {@code permitAll} 경로다 —
+     * 제한 대상. 모두 {@code security.whitelist-post} 의 {@code permitAll} 경로다 —
      * <b>인증 없이 부를 수 있다는 것이 곧 제한이 필요한 이유</b>다.
      *
-     * <p>{@code /member/reissue} 는 앞 둘보다 심각도가 낮다(회전 + 재사용 탐지가 이미 받는다,
+     * <p>{@code /member/reissue} 는 로그인·가입보다 심각도가 낮다(회전 + 재사용 탐지가 이미 받는다,
      * #135). 그래도 넣는 이유는 «무효 토큰을 계속 던져 서명 검증 비용을 태우는» 형태가
      * 남아 있어서고, 같은 버킷이 아니라 <b>경로별 버킷</b>이라 서로 예산을 안 뺏는다.
      */
     private static final Set<String> PROTECTED_PATHS =
-            Set.of("/member/login", "/member/signup", "/member/reissue");
+            Set.of("/member/login", "/member/signup", "/member/reissue",
+                    "/member/password/reset-request", "/member/password/reset"); // 문서 41
 
     private final AuthRateLimitProperties properties;
     private final FixedWindowCounter counter;

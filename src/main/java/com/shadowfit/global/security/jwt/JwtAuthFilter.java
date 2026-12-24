@@ -147,6 +147,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 return null;
             }
 
+            // 비밀번호를 바꾸기 전에 발급된 토큰 — 401 로 떨어뜨린다. refresh 도 지워져 있어 앱은 다시 로그인하게 된다.
+            if (userDetails instanceof CustomUserDetails details
+                    && jwtUtil.isIssuedBefore(token, details.getMember().getCredentialsChangedAt())) {
+                return null;
+            }
+
             if (userDetails instanceof CustomUserDetails details
                     && details.getMember().isSuspendedAt(LocalDateTime.now(clock))) {
                 throw new AccountSuspendedException(details.getMember().getSuspendedUntil());

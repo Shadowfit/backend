@@ -111,6 +111,9 @@ security:
     # access 가 만료된 상태로 불리는 것이 정상 경로라 permitAll 이 전제다 (이슈 #135).
     # 신원은 refresh token 의 서명에서 나온다 — decisions/token-lifecycle.md §4-2
     - "/member/reissue"
+    # 비밀번호 재설정(문서 41)
+    - "/member/password/reset-request"
+    - "/member/password/reset"
 
 exercise:
   session:

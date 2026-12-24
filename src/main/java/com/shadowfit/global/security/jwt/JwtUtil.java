@@ -122,6 +122,11 @@ public class JwtUtil {
         }
     }
 
+    /** 이 토큰이 {@code at} 전에 발급됐나 — 비밀번호를 바꾸기 전의 토큰을 거른다. iat 은 초 단위라 같은 초에 발급된 것은 통과한다. */
+    public boolean isIssuedBefore(String token, java.time.LocalDateTime at) {
+        return at != null && parseClaims(token).getIssuedAt().toInstant().isBefore(at.atZone(clock.getZone()).toInstant());
+    }
+
     // 문자열 userId를 반환하도록 추출 로직 변경
     public String getUserEmail(String token){
         return parseClaims(token).getSubject();

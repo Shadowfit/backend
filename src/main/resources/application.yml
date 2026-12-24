@@ -182,6 +182,24 @@ spring:
     caffeine:
       spec: expireAfterWrite=1h,maximumSize=500,recordStats
 
+  # 메일 발송(비밀번호 재설정, 문서 41) — 업체를 정하지 않고 SMTP 접속 정보만 받는다. MAIL_HOST 나 MAIL_FROM 이 비면 기능이 꺼지고
+  # 재설정 요청은 503(A011)이다. 587 + STARTTLS 가 기본이고, STARTTLS 가 안 되면 평문으로 보내지 않고 실패한다(required).
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      # JavaMail 의 기본은 무한 대기라, 없으면 메일 서버가 멈출 때 @Async 스레드를 계속 붙잡는다.
+      # Claude 선택(사용자 미확정): 5초·10초 — 정상 발송보다 넉넉하게 잡은 상한이고 잰 값은 아니다.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
   # @Async 풀(applicationTaskExecutor) 상한 — 문서 38 D6, 2026-12-02 결정.
   # 지금 이 풀을 쓰는 것은 «운동 시작 → AI 에 분석 시작 알리기»(sendAnalysisRequestToFastApi) 하나다.
   # Boot 기본값은 큐 상한이 없어(Integer.MAX_VALUE) AI 가 느려지면 작업이 메모리에 무한히 쌓였다.
@@ -252,6 +270,10 @@ springdoc:
     path: /swagger-ui.html
     enabled: false
 
+# 비밀번호 재설정 메일의 보내는 주소(문서 41). 발송 업체에 등록·인증한 주소여야 한다.
+password-reset:
+  mail-from: ${MAIL_FROM:}
+
 # 약관·개인정보·건강정보 동의 (ConsentService, V36).
 consent:
   # 🔴 기본은 꺼짐이다. 켜면 ① 가입에 이용약관·개인정보(현재 버전) 동의가 없으면 거절하고 ② 키·몸무게를 보내는 온보딩 요청은 건강정보
@@ -313,6 +335,9 @@ security:
     # 서버가 서명한 것이라 위조가 불가능하고, subject 가 곧 소유자다.
     # (decisions/token-lifecycle.md §4-2 — «요청자 기준으로 확인한다» 는 처음 안이 틀렸던 자리다)
     - "/member/reissue"
+    # 비밀번호 재설정(문서 41) — 로그인할 수 없는 사람이 부른다. 신원은 메일로 보낸 코드가 증명한다.
+    - "/member/password/reset-request"
+    - "/member/password/reset"
 
   # [보안-2] 인증 경로 시도 제한 (이슈 #394)
   #
@@ -424,6 +449,9 @@ management:
   health:
     circuitbreakers:
       enabled: true
+    # 메일 서버 상태를 헬스에 넣지 않는다 — 메일이 끊겼다고(또는 안 정했다고) 컨테이너가 unhealthy 가 되면 안 된다.
+    mail:
+      enabled: false
 
 # [7] Resilience4j — Spring→AI(FastAPI) gRPC 호출(StartAnalysis/ExtractReferenceData/StopAnalysis)
 # 서킷브레이커. AI 장애 시 백엔드가 계속 호출을 밀어넣는 대신 빠르게 실패해서 graceful하게

@@ -41,6 +41,10 @@ public enum ErrorCode {
     // 관리자가 정지한 계정(문서 40 R4) — 로그인·재발급·API 모두 이 코드다. 401 이 아닌 이유: 401 이면 앱이 재발급을 시도하고
     // «만료» 로 안내한다. 신원은 맞고 이용이 막힌 것이다. 응답 문구에는 풀리는 날이 붙는다(AccountSuspendedException).
     ACCOUNT_SUSPENDED(403, "A009", "이용이 정지된 계정입니다."),
+    // 비밀번호 재설정(문서 41). 없는 계정·틀린 코드·지난 코드·횟수 초과를 나누지 않는다 — 나누면 가입 여부가 드러난다.
+    PASSWORD_RESET_CODE_INVALID(400, "A010", "코드가 맞지 않거나 시간이 지났습니다. 코드를 다시 받아 주세요."),
+    // 메일 접속 정보(MAIL_HOST·MAIL_FROM)가 없는 서버.
+    PASSWORD_RESET_UNAVAILABLE(503, "A011", "지금은 메일로 비밀번호를 재설정할 수 없습니다."),
 
     USER_NOT_FOUND(404, "U001", "존재하지 않는 사용자입니다."),
     USERID_DUPLICATION(400, "U003", "이미 가입된 사용자입니다."),
