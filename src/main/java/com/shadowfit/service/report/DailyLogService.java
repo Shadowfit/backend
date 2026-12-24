@@ -22,6 +22,10 @@ public class DailyLogService {
     private final DailyLogRepository dailyLogRepository;
     private final MemberRepository memberRepository;
 
+    /** MySQL {@code DATE} 가 받는 범위. 벗어나면 저장하다 500 이 난다. */
+    private static final LocalDate MIN_LOG_DATE = LocalDate.of(1000, 1, 1);
+    private static final LocalDate MAX_LOG_DATE = LocalDate.of(9999, 12, 31);
+
     /**
      * 그날의 메모·기분을 저장한다 (있으면 덮어쓰기).
      *
@@ -40,6 +44,11 @@ public class DailyLogService {
     @Transactional
     public void saveOrUpdateLog(Long memberId, DailyLogRequestDto dto) {
         log.info("일지 저장 요청 - 사용자: {}, 날짜: {}", memberId, dto.getLogDate());
+
+        // 본문의 logDate 가 숫자면 Jackson 이 «1970-01-01 부터 며칠» 로 읽어 7만 년 같은 날짜가 된다(계약 시험이 찾음, 2026-12-25).
+        if (dto.getLogDate().isBefore(MIN_LOG_DATE) || dto.getLogDate().isAfter(MAX_LOG_DATE)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
 
         if (!memberRepository.existsById(memberId)) {
             throw new BusinessException(ErrorCode.USER_NOT_FOUND);
