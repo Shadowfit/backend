@@ -227,7 +227,10 @@ public enum ErrorCode {
 
     // 1:1 문의(문서 42)
     INQUIRY_LIMIT_EXCEEDED(409, "IQ001", "답변을 기다리는 문의가 많거나 오늘 보낼 수 있는 문의를 모두 보냈어요. 답변을 받은 뒤 다시 보내 주세요."),
-    INQUIRY_NOT_FOUND(404, "IQ002", "문의를 찾을 수 없습니다.");
+    INQUIRY_NOT_FOUND(404, "IQ002", "문의를 찾을 수 없습니다."),
+
+    // 공지사항(문서 43)
+    NOTICE_NOT_FOUND(404, "NT001", "공지를 찾을 수 없습니다.");
 
     private final int status;
     private final String code;
