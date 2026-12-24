@@ -24,7 +24,7 @@ public record AdminReferencePosesDto(
         @NotBlank String source,
 
         @Schema(description = "프레임(시간순). 한 반복 분량, 4~2000개")
-        @NotEmpty @Size(min = 4, max = 2000) @Valid List<Frame> frames
+        @NotEmpty @Size(min = 4, max = 2000) List<@NotNull @Valid Frame> frames
 ) {
     public record Frame(
             @Schema(description = "사이클 시작 기준 경과 초", example = "1.3")
