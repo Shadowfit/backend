@@ -120,6 +120,30 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
     int markSent(@Param("id") Long id, @Param("lockedBy") String lockedBy,
                  @Param("sentAt") LocalDateTime sentAt);
 
+    /**
+     * 묶음 기록({@link #markSentAll}) 직전에 «아직 내 것» 인 행만 잠그고 고른다. 갱신 건수만 보면 몇 건을 잃었는지는 알아도
+     * <b>어느 행</b>인지 몰라, 잃은 행까지 전달로 세게 된다. 소유권 조건은 {@link #markSent} 와 같다.
+     */
+    @Query(value = """
+            SELECT id FROM outbox_events
+             WHERE id IN (:ids) AND locked_by = :lockedBy AND status = 'PROCESSING'
+             ORDER BY id
+               FOR UPDATE
+            """, nativeQuery = true)
+    List<Long> lockOwnedProcessingIds(@Param("ids") Collection<Long> ids, @Param("lockedBy") String lockedBy);
+
+    /** {@link #markSent} 의 묶음판(#573). 반드시 같은 트랜잭션에서 {@link #lockOwnedProcessingIds} 가 고른 id 만 넘긴다. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE OutboxEvent e
+               SET e.status = com.shadowfit.model.outbox.OutboxStatus.SENT,
+                   e.sentAt = :sentAt,
+                   e.lockedBy = NULL,
+                   e.lockExpiresAt = NULL
+             WHERE e.id IN :ids
+            """)
+    int markSentAll(@Param("ids") Collection<Long> ids, @Param("sentAt") LocalDateTime sentAt);
+
     /** 재시도 예약 — {@code PENDING} 으로 되돌리고 백오프를 건다. 소유권 조건은 {@link #markSent} 와 동일. */
     default int markForRetry(Long id, String lockedBy, LocalDateTime nextRetryAt) {
         return markForRetry(id, lockedBy, nextRetryAt, null);
