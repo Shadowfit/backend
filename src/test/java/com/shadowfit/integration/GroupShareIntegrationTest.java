@@ -75,6 +75,8 @@ class GroupShareIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private MemberRepository memberRepository;
+    @Autowired
+    private com.shadowfit.repository.group.GroupEventRepository groupEventRepository;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private ExercisesRepository exercisesRepository;
     @Autowired private SessionRepository sessionRepository;
@@ -131,7 +133,11 @@ class GroupShareIntegrationTest {
         org.assertj.core.api.Assertions.assertThat(JsonPath.parse(payload).read("$.caption", String.class)).isEqualTo("오늘 스쿼트 12개 완료!");
         org.assertj.core.api.Assertions.assertThat(payload).doesNotContain("SyncRate");
 
-        // 사진은 Authorization 없이 내려온다(웹 <img>)
+        // 사진은 Authorization 없이 내려온다(웹 <img>). 대신 주소에 서명이 있어야 한다
+        org.assertj.core.api.Assertions.assertThat(photoUrl).contains("?exp=").contains("&sig=");
+        mockMvc.perform(get(photoUrl.substring(0, photoUrl.indexOf('?')))).andExpect(status().isForbidden());
+        org.assertj.core.api.Assertions.assertThat(groupEventRepository.findAll()).extracting(e -> e.getPayload())
+                .as("DB 에는 서명 없는 경로가 남는다").noneMatch(p -> p.contains("sig="));
         mockMvc.perform(get(photoUrl))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("image/jpeg"));

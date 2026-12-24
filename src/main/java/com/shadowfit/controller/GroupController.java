@@ -34,6 +34,7 @@ public class GroupController {
 
     private final GroupService groupService;
     private final GroupEventRepository groupEventRepository;
+    private final com.shadowfit.service.group.FeedPhotoUrlSigner photoUrls;
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
     private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
     private final MemberAttendanceStatusService memberAttendanceStatusService;
@@ -158,7 +159,7 @@ public class GroupController {
                         com.shadowfit.service.member.MemberBlockService.forNotIn(new java.util.HashSet<>(
                                 contentReportRepository.findTargetIdsByReporter(memberId,
                                         com.shadowfit.model.moderation.ReportTargetType.FEED_POST)))).stream()
-                .map(GroupEventResponseDto::from)
+                .map(e -> GroupEventResponseDto.from(e, photoUrls))
                 .toList();
         return ResponseEntity.ok(events);
     }

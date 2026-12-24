@@ -25,6 +25,7 @@ import com.shadowfit.model.notification.NotificationType;
 import com.shadowfit.repository.group.GroupRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.service.group.FeedPhotoStorage;
+import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import com.shadowfit.service.member.AdminMemberService;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +62,7 @@ public class AdminInsightService {
     private final MemberRepository memberRepository;
     private final GroupRepository groupRepository;
     private final FeedPhotoStorage feedPhotoStorage;
+    private final FeedPhotoUrlSigner photoUrls;
     private final ObjectMapper objectMapper;
 
     /* ───────────── 회원 상세 ───────────── */
@@ -229,7 +231,7 @@ public class AdminInsightService {
                     e.getSender() == null ? null : e.getSender().getId(),
                     e.getSender() == null ? text(p, "username") : e.getSender().getUsername(),
                     text(p, "exerciseName"), p.hasNonNull("totalReps") ? p.get("totalReps").asInt() : null,
-                    text(p, "caption"), text(p, "photoUrl"), cheers.getOrDefault(e.getId(), 0L), e.getCreatedAt());
+                    text(p, "caption"), photoUrls.sign(text(p, "photoUrl")), cheers.getOrDefault(e.getId(), 0L), e.getCreatedAt());
         }).toList();
         return PageResponse.of(items, safePage, safeSize, total);
     }

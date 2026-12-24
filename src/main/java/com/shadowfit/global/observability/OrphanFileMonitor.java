@@ -1,9 +1,12 @@
 package com.shadowfit.global.observability;
 
+import com.shadowfit.service.group.FeedPhotoBucket;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,7 +30,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * 디스크의 파일과 DB 의 참조를 매일 비교해 어긋난 수를 센다 (자동화 후보 §2-2).
+ * 파일(디스크, 피드 사진은 S3 도)과 DB 의 참조를 매일 비교해 어긋난 수를 센다 (자동화 후보 §2-2).
  *
  * <ul>
  *   <li>{@code shadowfit.files.orphan{store}} — 파일은 있는데 가리키는 행이 없다. 사진 삭제가 대부분 {@code deleteQuietly} 라
@@ -71,15 +74,24 @@ public class OrphanFileMonitor {
 
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final FeedPhotoBucket photoBucket; // null 이면 사진은 디스크에만 있다
     private final Map<Store, Path> roots;
     private final Map<Store, AtomicLong> orphans = new HashMap<>();
     private final Map<Store, AtomicLong> missing = new HashMap<>();
 
+    @Autowired
     public OrphanFileMonitor(JdbcTemplate jdbc, MeterRegistry registry, Clock clock,
                              @Value("${feed-photo.dir:./data/feed-photos}") String feedPhotoDir,
-                             @Value("${reference-video.dir:./data/reference-videos}") String referenceVideoDir) {
+                             @Value("${reference-video.dir:./data/reference-videos}") String referenceVideoDir,
+                             ObjectProvider<FeedPhotoBucket> photoBucket) {
+        this(jdbc, registry, clock, feedPhotoDir, referenceVideoDir, photoBucket.getIfAvailable());
+    }
+
+    OrphanFileMonitor(JdbcTemplate jdbc, MeterRegistry registry, Clock clock, String feedPhotoDir, String referenceVideoDir,
+                      FeedPhotoBucket photoBucket) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.photoBucket = photoBucket;
         this.roots = Map.of(Store.FEED_PHOTO, Paths.get(feedPhotoDir), Store.REFERENCE_VIDEO, Paths.get(referenceVideoDir));
         for (Store s : Store.values()) {
             orphans.put(s, new AtomicLong());
@@ -108,7 +120,7 @@ public class OrphanFileMonitor {
     }
 
     private void check(Store s) {
-        // 디스크를 먼저 읽는다. DB 를 먼저 읽으면 그 사이 올라온 글의 사진이 «행 없는 파일» 로 보일 수 있다(GRACE 가 한 번 더 막는다).
+        // 파일 목록을 먼저 읽는다. DB 를 먼저 읽으면 그 사이 올라온 글의 사진이 «행 없는 파일» 로 보일 수 있다(GRACE 가 한 번 더 막는다).
         Map<String, Instant> files = filesOf(s);
         Set<String> referenced = new HashSet<>();
         jdbc.query(s.sql, rs -> {
@@ -120,8 +132,8 @@ public class OrphanFileMonitor {
         Instant before = clock.instant().minus(GRACE);
         long orphan = files.entrySet().stream()
                 .filter(f -> !referenced.contains(f.getKey()) && f.getValue().isBefore(before)).count();
-        // 디스크를 읽은 뒤 생긴 파일도 있으니 «없음» 은 지금 다시 본다.
-        long gone = referenced.stream().filter(r -> !Files.isRegularFile(roots.get(s).resolve(r))).count();
+        // 목록을 읽은 뒤 생긴 파일도 있으니 «없음» 은 지금 다시 본다.
+        long gone = referenced.stream().filter(r -> !files.containsKey(r) && !exists(s, r)).count();
         orphans.get(s).set(orphan);
         missing.get(s).set(gone);
         if (orphan > 0 || gone > 0) {
@@ -129,9 +141,21 @@ public class OrphanFileMonitor {
         }
     }
 
+    private boolean exists(Store s, String name) {
+        return Files.isRegularFile(roots.get(s).resolve(name))
+                || (s == Store.FEED_PHOTO && photoBucket != null && photoBucket.exists(name));
+    }
+
     private Map<String, Instant> filesOf(Store s) {
         Path root = roots.get(s);
         Map<String, Instant> found = new HashMap<>();
+        if (s == Store.FEED_PHOTO && photoBucket != null) {
+            photoBucket.list().forEach((name, at) -> {
+                if (s.file.matcher(name).matches()) {
+                    found.put(name, at);
+                }
+            });
+        }
         if (!Files.isDirectory(root)) {
             return found; // 한 번도 올린 적이 없으면 폴더가 없다
         }

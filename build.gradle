@@ -114,6 +114,14 @@ dependencies {
 	// PrometheusMeterRegistry 를 직접 만들어 "내보내지는 이름"을 고정한다.
 	testImplementation 'io.micrometer:micrometer-registry-prometheus'
 	implementation 'io.github.resilience4j:resilience4j-spring-boot3:2.4.0'
+	// 피드 사진 S3(service/group/FeedPhotoBucket). JDK HTTP 만 쓰고 기본으로 딸려 오는 Netty·Apache 클라이언트는 뺀다.
+	implementation platform('software.amazon.awssdk:bom:2.61.6')
+	implementation('software.amazon.awssdk:s3') {
+		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+		exclude group: 'software.amazon.awssdk', module: 'apache-client'
+		exclude group: 'software.amazon.awssdk', module: 'apache5-client'
+	}
+	implementation 'software.amazon.awssdk:url-connection-client'
 
 	// --- Security ---
 	implementation 'io.jsonwebtoken:jjwt-api:0.13.0'

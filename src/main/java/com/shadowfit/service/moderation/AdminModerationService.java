@@ -27,6 +27,7 @@ import com.shadowfit.model.moderation.ReportStatus;
 import com.shadowfit.model.moderation.ReportTargetType;
 import com.shadowfit.repository.moderation.ContentReportRepository;
 import com.shadowfit.repository.moderation.ModerationActionRepository;
+import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import com.shadowfit.service.member.AdminMemberService;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +62,7 @@ public class AdminModerationService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final PushTokenRepository pushTokenRepository;
     private final GroupSocketRegistry groupSocketRegistry;
+    private final FeedPhotoUrlSigner photoUrls;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /** 신고된 대상 목록 — 첫 신고가 오래된 것부터(오래 기다린 것을 먼저 본다). {@code type} 이 null 이면 전부. */
@@ -221,7 +223,7 @@ public class AdminModerationService {
                 }
                 JsonNode p = parse(e.getPayload());
                 yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, suspended, e.getGroup().getId(), e.getGroup().getName(),
-                        text(p, "caption"), text(p, "photoUrl"), e.getModerationStatus(), count, reasons, first, last);
+                        text(p, "caption"), photoUrls.sign(text(p, "photoUrl")), e.getModerationStatus(), count, reasons, first, last);
             }
             case CHEER -> {
                 EventCheer c = em.find(EventCheer.class, id);

@@ -3,7 +3,11 @@ package com.shadowfit.service.group;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -19,8 +23,10 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * 피드 공유 사진 저장소 — 로컬 디렉터리(compose 는 bind mount). {@code ReferenceVideoStorage} 와 같은 방식이고,
- * 같은 전제(단일 호스트)를 진다 — 서버가 둘이 되면 오브젝트 스토리지로 바꿔야 한다.
+ * 피드 공유 사진 저장소 — {@link FeedPhotoBucket} 이 있으면 S3, 없으면(개발) 로컬 디렉터리(compose 는 bind mount).
+ *
+ * <p>S3 를 켜도 디렉터리를 계속 본다: 켜기 전에 올라온 사진은 거기 있다. 읽기는 디렉터리 → S3 순서, 삭제는 둘 다.
+ * 옮기는 작업이 따로 없는 대신, 옛 사진이 남아 있는 동안은 그 디렉터리가 붙은 호스트에서만 보인다.
  *
  * <p>확장자가 아니라 <b>파일 앞 바이트</b>로 형식을 판정한다 — 이름만 .jpg 인 아무 파일이 정적 경로로
  * 서빙되는 걸 막기 위해서다. 저장 이름은 UUID 라 경로 조작·추측이 안 된다.
@@ -33,16 +39,28 @@ public class FeedPhotoStorage {
     private static final Pattern NAME = Pattern.compile("^[0-9a-f\\-]{36}\\.(jpg|png|webp)$");
 
     private final Path root;
+    private final FeedPhotoBucket bucket; // null 이면 로컬 디렉터리만 쓴다
 
-    public FeedPhotoStorage(@Value("${feed-photo.dir:./data/feed-photos}") String dir) {
+    @Autowired
+    public FeedPhotoStorage(@Value("${feed-photo.dir:./data/feed-photos}") String dir,
+                            ObjectProvider<FeedPhotoBucket> bucket) {
+        this(dir, bucket.getIfAvailable());
+    }
+
+    public FeedPhotoStorage(String dir) {
+        this(dir, (FeedPhotoBucket) null);
+    }
+
+    FeedPhotoStorage(String dir, FeedPhotoBucket bucket) {
         this.root = Paths.get(dir).toAbsolutePath().normalize();
+        this.bucket = bucket;
     }
 
     /**
      * 저장하고 파일 이름(UUID.확장자)을 돌려준다.
      *
-     * <p>저장 전에 메타데이터(촬영 위치·기기·시각 등)를 걷어낸다({@link ImageMetadataStripper}) — 이 사진은 인증 없는 URL 로
-     * 내려가므로, 남겨 두면 URL 을 받은 누구나 촬영 위치를 꺼낼 수 있다. 구조가 깨져 못 걷어내면 저장하지 않고 거절한다.
+     * <p>저장 전에 메타데이터(촬영 위치·기기·시각 등)를 걷어낸다({@link ImageMetadataStripper}) — 이 사진은 로그인 없이 여는
+     * 서명 URL 로 내려가므로, 남겨 두면 URL 을 받은 누구나 촬영 위치를 꺼낼 수 있다. 구조가 깨져 못 걷어내면 저장하지 않고 거절한다.
      */
     public String store(MultipartFile file) {
         if (file == null || file.isEmpty() || file.getSize() > MAX_BYTES) {
@@ -67,20 +85,41 @@ public class FeedPhotoStorage {
             throw new BusinessException(ErrorCode.INVALID_FEED_PHOTO);
         }
         String name = UUID.randomUUID() + "." + ext;
-        Path target = root.resolve(name);
-        try {
-            Files.createDirectories(root);
-            Files.write(target, stripped);
-        } catch (IOException e) {
-            throw new UncheckedIOException("피드 사진 저장 실패: " + target, e);
+        if (bucket != null) {
+            bucket.put(name, stripped);
+        } else {
+            writeToDirectory(name, stripped);
         }
         log.info("피드 사진 저장 — name={}, bytes={} (메타데이터 제거 전 {})", name, stripped.length, original.length);
         return name;
     }
 
-    /** 이름이 우리가 만든 형식이고 파일이 있으면 그 경로. 아니면 empty — 경로 조작(../)은 형식 검사에서 걸린다. */
+    private void writeToDirectory(String name, byte[] bytes) {
+        Path target = root.resolve(name);
+        try {
+            Files.createDirectories(root);
+            Files.write(target, bytes);
+        } catch (IOException e) {
+            throw new UncheckedIOException("피드 사진 저장 실패: " + target, e);
+        }
+    }
+
+    /** 사진 내용. 이름이 우리 형식이 아니거나 어디에도 없으면 empty. */
+    public Optional<Resource> load(String name) {
+        Optional<Path> file = resolve(name);
+        if (file.isPresent()) {
+            return Optional.of(new FileSystemResource(file.get()));
+        }
+        return bucket != null && isOurName(name) ? bucket.get(name) : Optional.empty();
+    }
+
+    private static boolean isOurName(String name) {
+        return name != null && NAME.matcher(name).matches();
+    }
+
+    /** 이름이 우리가 만든 형식이고 (로컬 디렉터리에) 파일이 있으면 그 경로. 아니면 empty — 경로 조작(../)은 형식 검사에서 걸린다. */
     public Optional<Path> resolve(String name) {
-        if (name == null || !NAME.matcher(name).matches()) {
+        if (!isOurName(name)) {
             return Optional.empty();
         }
         Path p = root.resolve(name).normalize();
@@ -88,30 +127,30 @@ public class FeedPhotoStorage {
     }
 
     /**
-     * 파일을 지운다. <b>없는 파일은 성공</b>(이미 지워졌다 — 멱등)이고, 이름이 우리 형식이 아니면 건드리지 않고 넘어간다.
-     * {@link #deleteQuietly} 와 달리 지우다 I/O 가 실패하면 <b>예외로 올린다</b> — 탈퇴 후 삭제를 아웃박스가 재시도하려면
+     * 사진을 지운다(디렉터리와 S3 둘 다). <b>없는 파일은 성공</b>(이미 지워졌다 — 멱등)이고, 이름이 우리 형식이 아니면 건드리지 않고 넘어간다.
+     * {@link #deleteQuietly} 와 달리 지우다 실패하면 <b>예외로 올린다</b> — 탈퇴 후 삭제를 아웃박스가 재시도하려면
      * 실패가 보여야 한다.
      */
     public void deleteOrThrow(String name) {
         Optional<Path> p = resolve(name);
-        if (p.isEmpty()) {
-            return;
+        if (p.isPresent()) {
+            try {
+                Files.deleteIfExists(p.get());
+            } catch (IOException e) {
+                throw new UncheckedIOException("피드 사진 삭제 실패: " + name, e);
+            }
         }
-        try {
-            Files.deleteIfExists(p.get());
-        } catch (IOException e) {
-            throw new UncheckedIOException("피드 사진 삭제 실패: " + name, e);
+        if (bucket != null && isOurName(name)) {
+            bucket.delete(name);
         }
     }
 
     public void deleteQuietly(String name) {
-        resolve(name).ifPresent(p -> {
-            try {
-                Files.deleteIfExists(p);
-            } catch (IOException e) {
-                log.warn("피드 사진 삭제 실패 (남은 파일은 손으로 지울 것): {}", name, e);
-            }
-        });
+        try {
+            deleteOrThrow(name);
+        } catch (RuntimeException e) {
+            log.warn("피드 사진 삭제 실패 (남은 파일은 손으로 지울 것): {}", name, e);
+        }
     }
 
     public static String contentType(String name) {
