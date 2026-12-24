@@ -1,6 +1,7 @@
 package com.shadowfit.service.exercise;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.admin.AdminExerciseDetailDto;
 import com.shadowfit.dto.admin.AdminExerciseListItemDto;
@@ -527,13 +528,18 @@ public class AdminExerciseService {
      * 저장 전에 걸러 400 으로 답한다.
      *
      * <p>null 은 통과시킨다 — 컬럼이 nullable 이고, PATCH 에서 null 은 "안 바꿈"이다.
+     *
+     * <p>Jackson 은 빈 글자를 오류로 보지 않고, JSON 하나를 읽으면 뒤에 남은 글자도 넘어간다. 둘 다 MySQL 은 거부하므로 따로 거른다.
      */
     private void validateJsonOrThrow(String json) {
         if (json == null) {
             return;
         }
         try {
-            objectMapper.readTree(json);
+            if (json.isBlank()) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+            }
+            objectMapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(json);
         } catch (JsonProcessingException e) {
             log.warn("targetJoints 가 유효한 JSON 이 아님: {}", e.getOriginalMessage());
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);

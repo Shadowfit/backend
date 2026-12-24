@@ -2,6 +2,7 @@ package com.shadowfit.global.error;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -231,11 +232,12 @@ public class GlobalExceptionHandler {
      *   <li>경로 변수가 공백({@code /goals/%20}) — 변환 결과가 null 이라 타입 불일치가 아니라 이 예외가 온다</li>
      *   <li>multipart 에 파일 부분이 없거나, 경계(boundary)가 깨져 읽을 수 없다. 크기 초과는 더 좁은 핸들러(413)가 먼저 잡는다</li>
      *   <li>파라미터 이름에 제어 문자 등 — Spring Security 방화벽이 파라미터를 읽는 순간 던진다</li>
+     *   <li>이름 없는 파라미터({@code ?=1})나 깨진 UTF-8 — 톰캣 11(Boot 4)부터 조용히 버리지 않고 읽는 순간 던진다(2026-12-25 추가)</li>
      * </ul>
      * 예외 메시지에는 클라이언트가 보낸 값이 섞여 있어 타입만 남긴다(#180 과 같은 이유).
      */
     @ExceptionHandler({MissingPathVariableException.class, MissingServletRequestPartException.class,
-            MultipartException.class, RequestRejectedException.class})
+            MultipartException.class, RequestRejectedException.class, InvalidParameterException.class})
     public ResponseEntity<ErrorResponseDto> handleBadRequest(Exception e, HttpServletRequest request) {
         log.warn("Bad request on {} ({})", request.getMethod(), e.getClass().getSimpleName());
         return buildResponse(ErrorCode.INVALID_INPUT_VALUE);
