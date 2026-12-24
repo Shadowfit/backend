@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 @Schema(description = "그룹 생성 req dto")
 public class CreateGroupRequestDto {
     @NotBlank
+    @Size(max = 100) // DB 열 길이(V12). 전에는 더 길면 500 (계약 시험이 찾음, 2026-12-24)
     @Schema(description = "그룹 이름", requiredMode = Schema.RequiredMode.REQUIRED)
     private String name;
 

@@ -103,9 +103,9 @@ public class NotificationService {
     /** 알림함 — 내 것만, 최신순. 페이지 크기 기본·상한은 관리자 목록과 같은 값(그쪽 주석의 이유 그대로). */
     @Transactional(readOnly = true)
     public PageResponse<NotificationDto> list(Long recipientId, int page, int size) {
-        int safePage = Math.max(page, 0);
         int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE
                 : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
+        int safePage = PageResponse.safePage(page, safeSize);
         // 차단 관계인 사람이 보낸 알림은 빼고 준다(문서 40 R3) — 차단 전에 받은 것도. 해제하면 돌아온다.
         Page<Notification> found = notificationRepository.findVisibleByRecipientId(recipientId,
                 com.shadowfit.service.member.MemberBlockService.forNotIn(memberBlockService.hiddenMemberIds(recipientId)),

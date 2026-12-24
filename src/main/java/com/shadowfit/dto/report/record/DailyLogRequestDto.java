@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.record;
 
+import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -21,6 +22,9 @@ public class DailyLogRequestDto {
     private LocalDate logDate;
 
     // 사용자가 입력한 짧은 운동 소감 또는 메모
+    // 상한은 DB TEXT(65,535바이트)에 4바이트 글자로도 들어가는 최대 글자 수 — 넘으면 500 이었다(계약 시험이 찾음, 2026-12-24).
+    // 화면의 500자 제한은 앱이 따로 둔다(frontend/utils/dailyLog.ts).
+    @Size(max = 16383)
     private String memo;
 
     // 그날의 기분 상태 (GREAT, GOOD, NORMAL, BAD, TERRIBLE)
