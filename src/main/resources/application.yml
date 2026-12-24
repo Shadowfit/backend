@@ -237,6 +237,9 @@ reference-video:
 # 모임 피드 공유 사진. compose 는 /data/feed-photos 로 넘긴다(./backend/data/feed-photos bind mount).
 feed-photo:
   dir: ${FEED_PHOTO_DIR:./data/feed-photos}
+  # 값이 있으면 새 사진을 이 S3 버킷에 둔다(비공개, 백엔드가 서명 확인 후 전달). 비면 위 디렉터리.
+  s3-bucket: ${FEED_PHOTO_S3_BUCKET:}
+  s3-region: ${FEED_PHOTO_S3_REGION:ap-northeast-2}
 
 # [3] Swagger 및 기타 설정 (최상단 레벨)
 #
@@ -275,8 +278,8 @@ security:
     - "/webjars/**"
     # /member/login · /member/signup · /member/reissue 는 여기 없다 — 아래 whitelist-post 로 옮겼다(#810).
     - "/ws/**"
-    # 피드 사진 — <Image> 가 웹에서 Authorization 헤더를 못 싣는다. 파일명이 UUID 라 추측으로는 못 닿는다
-    # (링크를 아는 사람만 본다 — 모임 피드 응답에만 실리는 값).
+    # 피드 사진 — <Image> 가 웹에서 Authorization 헤더를 못 싣는다. 대신 주소의
+    # 만료 시각·서명을 FeedPhotoController 가 확인한다(FeedPhotoUrlSigner) — 서명 없는 주소는 403.
     - "/feed-photos/**"
     # 외부 가동 감시용 — PublicHealthController (포트 8080, DB 한 번만 본다)
     - "/health"

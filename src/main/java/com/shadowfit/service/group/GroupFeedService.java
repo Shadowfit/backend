@@ -48,6 +48,7 @@ public class GroupFeedService {
     private final EventReactionStore eventReactionStore;
     private final MemberRepository memberRepository;
     private final EventCheerRepository eventCheerRepository;
+    private final FeedPhotoUrlSigner photoUrls;
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
     private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
@@ -71,7 +72,7 @@ public class GroupFeedService {
         Map<Long, List<EventCheerDto>> cheers = cheersOf(events, memberId, hidden);
 
         List<GroupFeedResponseDto.Item> items = events.stream()
-                .map(e -> GroupFeedResponseDto.Item.of(e, summaries.get(e.getId()), cheers.get(e.getId())))
+                .map(e -> GroupFeedResponseDto.Item.of(e, summaries.get(e.getId()), cheers.get(e.getId()), photoUrls))
                 .toList();
         Long next = items.size() == safeSize ? items.get(items.size() - 1).getSeq() : null;
         return GroupFeedResponseDto.builder().items(items).nextBeforeSeq(next).build();

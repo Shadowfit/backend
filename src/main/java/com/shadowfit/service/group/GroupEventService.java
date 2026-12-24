@@ -39,6 +39,7 @@ public class GroupEventService {
     private final GroupMemberRepository groupMemberRepository;
     private final GroupSocketRegistry groupSocketRegistry;
     private final ObjectMapper objectMapper;
+    private final FeedPhotoUrlSigner photoUrls;
 
     @Transactional
     public GroupEvent publish(Long groupId, Long senderId, String eventType, String payload) {
@@ -99,7 +100,7 @@ public class GroupEventService {
 
     private void broadcast(GroupEvent event) {
         try {
-            String json = objectMapper.writeValueAsString(GroupEventResponseDto.from(event));
+            String json = objectMapper.writeValueAsString(GroupEventResponseDto.from(event, photoUrls));
             groupSocketRegistry.broadcast(event.getGroup().getId(), json);
         } catch (JsonProcessingException e) {
             log.warn("그룹 이벤트 직렬화 실패 (groupId={}, seq={})", event.getGroup().getId(), event.getSeq(), e);

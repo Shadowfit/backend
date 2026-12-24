@@ -1,6 +1,7 @@
 package com.shadowfit.dto.group;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import com.shadowfit.model.group.GroupEvent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -39,13 +40,13 @@ public class GroupEventResponseDto {
     @Schema(description = "발생 시각", requiredMode = Schema.RequiredMode.REQUIRED)
     private LocalDateTime occurredAt;
 
-    public static GroupEventResponseDto from(GroupEvent event) {
+    public static GroupEventResponseDto from(GroupEvent event, FeedPhotoUrlSigner photoUrls) {
         return GroupEventResponseDto.builder()
                 .seq(event.getSeq())
                 .groupId(event.getGroup().getId())
                 .type(event.getEventType())
                 .senderId(event.getSender() != null ? event.getSender().getId() : null)
-                .payload(event.getPayload())
+                .payload(photoUrls.signPayload(event.getPayload()))
                 .occurredAt(event.getCreatedAt())
                 .build();
     }

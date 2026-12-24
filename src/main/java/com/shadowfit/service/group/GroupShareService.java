@@ -52,6 +52,7 @@ public class GroupShareService {
     private final GroupEventService groupEventService;
     private final MemberRepository memberRepository;
     private final FeedPhotoStorage feedPhotoStorage;
+    private final FeedPhotoUrlSigner photoUrls;
     private final ObjectMapper objectMapper;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
 
@@ -90,7 +91,7 @@ public class GroupShareService {
             zero.put(k, 0L);
         }
         return GroupFeedResponseDto.Item.of(event,
-                ReactionSummaryDto.builder().reactions(zero).myReactions(List.of()).build(), List.of());
+                ReactionSummaryDto.builder().reactions(zero).myReactions(List.of()).build(), List.of(), photoUrls);
     }
 
     /** 이 세션을 이미 올린 내 모임들 — 공유 화면이 그 모임을 «공유됨» 으로 잠근다. */

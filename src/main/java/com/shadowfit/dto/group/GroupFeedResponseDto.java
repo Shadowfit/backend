@@ -1,6 +1,7 @@
 package com.shadowfit.dto.group;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import com.shadowfit.model.group.GroupEvent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -63,14 +64,15 @@ public class GroupFeedResponseDto {
         @Schema(description = "응원 한마디 — 오래된 순, 회원당 하나", requiredMode = Schema.RequiredMode.REQUIRED)
         private List<EventCheerDto> cheers;
 
-        public static Item of(GroupEvent event, ReactionSummaryDto summary, List<EventCheerDto> cheers) {
+        public static Item of(GroupEvent event, ReactionSummaryDto summary, List<EventCheerDto> cheers,
+                              FeedPhotoUrlSigner photoUrls) {
             return Item.builder()
                     .id(event.getId())
                     .seq(event.getSeq())
                     .groupId(event.getGroup().getId())
                     .type(event.getEventType())
                     .senderId(event.getSender() != null ? event.getSender().getId() : null)
-                    .payload(event.getPayload())
+                    .payload(photoUrls.signPayload(event.getPayload()))
                     .occurredAt(event.getCreatedAt())
                     .reactionSummary(summary)
                     .cheers(cheers == null ? List.of() : cheers)
