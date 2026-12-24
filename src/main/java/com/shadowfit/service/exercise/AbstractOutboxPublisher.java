@@ -9,7 +9,9 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -37,6 +39,11 @@ public abstract class AbstractOutboxPublisher {
 
     /** 어느 인스턴스가 선점했는지 — 회수된 행을 사후에 추적할 때 쓴다. 차선 이름을 앞에 붙여 로그에서 구분한다. */
     private final String publisherId;
+
+    /** 보냈지만 아직 «보냄» 으로 못 적은 행. 종료 훅이 다른 스레드에서 비우므로 {@code this} 락으로 지킨다. */
+    private final List<Delivered> unrecorded = new ArrayList<>();
+
+    private record Delivered(OutboxEvent event, LocalDateTime at) { }
 
     protected AbstractOutboxPublisher(OutboxEventStore store, SessionMetrics sessionMetrics,
                                       String lane, int maxRetry, long maxBackoffSeconds) {
@@ -69,6 +76,17 @@ public abstract class AbstractOutboxPublisher {
     protected void onGivenUp(OutboxEvent event) {
     }
 
+    /**
+     * 이 이벤트의 «보냄» 기록을 배치 끝까지 모아 커밋 한 번으로 적어도 되는가(#573). 행마다 커밋하면 발행기가 한 줄로
+     * 도는 탓에 디스크 동기화를 건수만큼 기다린다.
+     *
+     * <p>⚠️ 대가는 기록 전에 죽었을 때의 <b>중복 송신이 최대 1건에서 배치 크기로</b> 느는 것이다. 그래서 받는 쪽이 중복을
+     * 알아보는 타입만 true 로 둔다. 기본은 false(행마다 커밋).
+     */
+    protected boolean canDeferSentRecord(OutboxEvent event) {
+        return false;
+    }
+
     protected String publisherId() {
         return publisherId;
     }
@@ -87,6 +105,9 @@ public abstract class AbstractOutboxPublisher {
      */
     @PreDestroy
     void releaseLeaseOnShutdown() {
+        // 반납보다 먼저 적는다. 안 그러면 이미 보낸 행이 PENDING 으로 돌아가 «처음 보내는 것» 으로 다시 나간다 —
+        // 회수분 표시(possiblyRedelivered)도 안 붙어서 AI 의 중복 기억(66초)이 지난 뒤면 «세션 유실» 로 읽힌다.
+        recordDelivered();
         int released = store.releaseOwnedLeases(publisherId);
         if (released > 0) {
             log.info("종료 — 보유 lease {}건 반납(PENDING 복귀), publisherId={}", released, publisherId);
@@ -115,6 +136,13 @@ public abstract class AbstractOutboxPublisher {
     }
 
     private void dispatchBatch(List<OutboxEvent> claimed, boolean possiblyRedelivered) {
+        if (claimed.isEmpty()) {
+            return;
+        }
+        // 모아 둔 행은 기록 전까지 lease 가 계속 닳는다. 절반이 지나면 그때부터는 행마다 바로 적는다(예전 동작) —
+        // 송신이 느린 날 뒤쪽 행을 기다리다 앞쪽 행을 남이 회수해 다시 보내는 것을 막는다.
+        // «절반» 은 Claude 선택(사용자 미확정): 남은 30초가 송신 데드라인 5초보다 넉넉하다. 실측으로 정한 값은 아니다.
+        LocalDateTime flushFrom = store.now().plusNanos(Duration.ofSeconds(store.lockTimeoutSeconds()).toNanos() / 2);
         for (OutboxEvent event : claimed) {
             // 행에 적힌 cid 로 복원 — MDC 는 스레드에 매달려 죽지만 DB 에 적힌 cid 는 재시작을 견딘다.
             // sessionId MDC 는 애그리거트가 세션일 때만 — 알림 id 를 세션 자리에 찍으면 로그가 거짓말한다.
@@ -130,6 +158,38 @@ public abstract class AbstractOutboxPublisher {
                 // lock 만료 후 회수되므로 유실되지 않는다.
                 log.error("아웃박스 결과 기록 실패 — lease 만료 후 회수 대기 (id: {})", event.getId(), e);
             }
+            if (!store.now().isBefore(flushFrom)) {
+                recordDelivered();
+            }
+        }
+        recordDelivered();
+    }
+
+    /** 모아 둔 «보냄» 을 커밋 한 번으로 적는다. 실패하면 행별 기록과 같은 계약이다 — PROCESSING 으로 남아 회수된다. */
+    private synchronized void recordDelivered() {
+        if (unrecorded.isEmpty()) {
+            return;
+        }
+        List<Delivered> batch = List.copyOf(unrecorded);
+        unrecorded.clear();
+        try {
+            Set<Long> recorded = store.recordSentBatch(
+                    batch.stream().map(d -> d.event().getId()).toList(), publisherId, store.now());
+            for (Delivered d : batch) {
+                if (owned(recorded.contains(d.event().getId()) ? 1 : 0, d.event())) {
+                    countSent(d.event(), d.at());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.error("아웃박스 결과 묶음 기록 실패 — lease 만료 후 회수 대기 ({}건, id: {})", batch.size(),
+                    batch.stream().map(d -> d.event().getId()).toList(), e);
+        }
+    }
+
+    private void countSent(OutboxEvent event, LocalDateTime deliveredAt) {
+        sessionMetrics.outboxDispatch(lane, "sent");
+        if (event.getCreatedAt() != null) {
+            sessionMetrics.outboxLag(Duration.between(event.getCreatedAt(), deliveredAt));
         }
     }
 
@@ -159,12 +219,14 @@ public abstract class AbstractOutboxPublisher {
         switch (outcome) {
             case SENT -> {
                 LocalDateTime now = store.now();
-                if (!owned(store.recordSent(event.getId(), publisherId, now), event)) {
+                if (canDeferSentRecord(event)) {
+                    synchronized (this) {
+                        unrecorded.add(new Delivered(event, now));
+                    }
                     return;
                 }
-                sessionMetrics.outboxDispatch(lane, "sent");
-                if (event.getCreatedAt() != null) {
-                    sessionMetrics.outboxLag(Duration.between(event.getCreatedAt(), now));
+                if (owned(store.recordSent(event.getId(), publisherId, now), event)) {
+                    countSent(event, now);
                 }
             }
             case TERMINAL_FAILED -> {

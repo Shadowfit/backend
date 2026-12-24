@@ -357,7 +357,7 @@ class OutboxPublisherFailureInjectionTest {
         void recordSentThrows_leavesRowRecoverable() {
             when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
             doThrow(new RuntimeException("DB 쓰기 실패 흉내"))
-                    .when(outboxEventStore).recordSent(anyLong(), anyString(), any());
+                    .when(outboxEventStore).recordSentBatch(any(), anyString(), any());
             OutboxEvent seeded = pending();
 
             publisher.dispatchPending();
@@ -386,6 +386,104 @@ class OutboxPublisherFailureInjectionTest {
             OutboxEvent after = reload(seeded);
             assertThat(after.getStatus()).isEqualTo(OutboxStatus.PROCESSING);
             assertThat(after.getLockExpiresAt()).isNotNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("종료 알림의 «보냄» 을 모아 적을 때 (#573)")
+    class WhenRecordingInBatch {
+
+        private OutboxEvent stop(long sessionId) {
+            return outboxRepository.saveAndFlush(OutboxEvent.stopAnalysis(sessionId, "cid-test"));
+        }
+
+        @Test
+        @DisplayName("한 배치의 종료 알림은 커밋 한 번으로 적고, 재시도할 행은 섞이지 않는다")
+        void stops_areRecordedOnce_andRetryStaysOut() {
+            OutboxEvent a = stop(1L);
+            OutboxEvent failing = stop(2L);
+            OutboxEvent b = stop(3L);
+            when(analysisService.stopAnalysis(anyLong(), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisService.stopAnalysis(eq(2L), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+
+            publisher.dispatchPending();
+
+            verify(outboxEventStore, org.mockito.Mockito.times(1)).recordSentBatch(any(), anyString(), any());
+            verify(outboxEventStore, never()).recordSent(anyLong(), anyString(), any());
+            assertThat(reload(a).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(b).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(failing).getStatus()).isEqualTo(OutboxStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("종료 알림이 아니면 행마다 바로 적는다 — 푸시 중복을 늘리지 않으려는 구분")
+        void otherTypes_areRecordedPerRow() {
+            when(analysisService.reattachFromOutbox(SESSION_ID)).thenReturn(DispatchOutcome.SENT);
+            outboxRepository.saveAndFlush(OutboxEvent.reattachAnalysis(SESSION_ID, "cid-test"));
+
+            publisher.dispatchPending();
+
+            verify(outboxEventStore).recordSent(anyLong(), anyString(), any());
+            verify(outboxEventStore, never()).recordSentBatch(any(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("모으는 사이 남이 회수한 행은 덮지 않고, 나머지는 적는다")
+        void rowTakenByOther_isNotOverwritten() {
+            OutboxEvent taken = stop(1L);
+            OutboxEvent mine = stop(2L);
+            when(analysisService.stopAnalysis(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisService.stopAnalysis(eq(2L), anyBoolean())).thenAnswer(inv -> {
+                new TransactionTemplate(transactionManager).executeWithoutResult(tx -> outboxRepository.markProcessing(
+                        java.util.List.of(taken.getId()), OTHER_PUBLISHER, LocalDateTime.now().plusMinutes(1)));
+                return DispatchOutcome.SENT;
+            });
+
+            publisher.dispatchPending();
+
+            assertThat(reload(mine).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(taken).getStatus()).isEqualTo(OutboxStatus.PROCESSING);
+            assertThat(reload(taken).getLockedBy()).isEqualTo(OTHER_PUBLISHER);
+        }
+
+        @Test
+        @DisplayName("lease 의 절반을 넘기면 배치 끝을 안 기다리고 적는다 — 느린 날 앞쪽 행을 잃지 않는다")
+        void slowBatch_flushesEarly() {
+            OutboxEvent first = stop(1L);
+            stop(2L);
+            java.util.concurrent.atomic.AtomicLong slept = new java.util.concurrent.atomic.AtomicLong();
+            org.mockito.Mockito.doAnswer(inv -> LocalDateTime.now().plusSeconds(slept.get()))
+                    .when(outboxEventStore).now();
+            when(analysisService.stopAnalysis(eq(1L), anyBoolean())).thenAnswer(inv -> {
+                slept.set(31); // lease 60초의 절반을 막 넘김
+                return DispatchOutcome.SENT;
+            });
+            java.util.concurrent.atomic.AtomicReference<OutboxStatus> seen = new java.util.concurrent.atomic.AtomicReference<>();
+            when(analysisService.stopAnalysis(eq(2L), anyBoolean())).thenAnswer(inv -> {
+                seen.set(reload(first).getStatus());
+                return DispatchOutcome.SENT;
+            });
+
+            publisher.dispatchPending();
+
+            assertThat(seen.get()).isEqualTo(OutboxStatus.SENT);
+        }
+
+        @Test
+        @DisplayName("배치 도중 정상 종료되면 이미 보낸 행은 적고, 안 보낸 행만 반납한다")
+        void shutdownMidBatch_recordsDeliveredFirst() {
+            OutboxEvent delivered = stop(1L);
+            OutboxEvent notYet = stop(2L);
+            when(analysisService.stopAnalysis(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisService.stopAnalysis(eq(2L), anyBoolean())).thenAnswer(inv -> {
+                publisher.releaseLeaseOnShutdown();
+                return DispatchOutcome.RETRY;
+            });
+
+            publisher.dispatchPending();
+
+            assertThat(reload(delivered).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(notYet).getStatus()).isEqualTo(OutboxStatus.PENDING);
         }
     }
 

@@ -92,6 +92,15 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
         tick();
     }
 
+    /**
+     * 종료 알림만 묶는다(2026-12-24 사용자 결정, docs/decisions/outbox-batch-throughput-ceiling.md). AI 가 최근 종료한 세션을
+     * 66초 기억해 중복을 흡수한다(#191). 푸시는 같은 알림이 폰에 두 번 뜰 수 있어 묶지 않는다.
+     */
+    @Override
+    protected boolean canDeferSentRecord(OutboxEvent event) {
+        return event.getEventType() == OutboxEventType.STOP_ANALYSIS;
+    }
+
     @Override
     protected DispatchOutcome dispatch(OutboxEvent event, boolean possiblyRedelivered) {
         return switch (event.getEventType()) {

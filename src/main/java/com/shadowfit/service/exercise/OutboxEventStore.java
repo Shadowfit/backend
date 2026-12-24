@@ -89,6 +89,20 @@ public class OutboxEventStore {
         return outboxRepository.markSent(id, lockedBy, sentAt);
     }
 
+    /**
+     * 여러 건의 «보냄» 을 커밋 한 번으로 적는다(#573). {@code sent_at} 은 모두 같은 값(기록 시각)이다.
+     *
+     * @return 실제로 적힌 id. 넘긴 것보다 적으면 빠진 행은 소유권을 잃은 것이다.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Set<Long> recordSentBatch(List<Long> ids, String lockedBy, LocalDateTime sentAt) {
+        List<Long> owned = outboxRepository.lockOwnedProcessingIds(ids, lockedBy);
+        if (!owned.isEmpty()) {
+            outboxRepository.markSentAll(owned, sentAt);
+        }
+        return Set.copyOf(owned);
+    }
+
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public int recordRetry(Long id, String lockedBy, LocalDateTime nextRetryAt, String lastError) {
         return outboxRepository.markForRetry(id, lockedBy, nextRetryAt, lastError);
