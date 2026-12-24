@@ -184,7 +184,8 @@ class GroupEventServiceTest {
 
     private GroupEventService newService(ObjectMapper objectMapper) {
         return new GroupEventService(groupRepository, groupEventRepository, memberRepository,
-                groupMemberRepository, groupSocketRegistry, objectMapper);
+                groupMemberRepository, groupSocketRegistry, objectMapper,
+                new FeedPhotoUrlSigner("test-secret", java.time.Clock.systemUTC(), objectMapper));
     }
 
     /** 발신자가 있는(senderId != null) 판의 기본 전제 — ACTIVE 멤버십 재검증을 통과시킨다. */
