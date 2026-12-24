@@ -361,6 +361,7 @@ class AdminConsoleIntegrationTest {
         String posts = mockMvc.perform(auth(get("/admin/feed-posts"), admin))
                 .andExpect(jsonPath("$.content[0].caption").value("오늘도 완주"))
                 .andExpect(jsonPath("$.content[0].authorUsername").value("콘솔지우"))
+                .andExpect(jsonPath("$.content[0].photoUrl").value(org.hamcrest.Matchers.containsString("&sig=")))
                 .andReturn().getResponse().getContentAsString();
         long postId = JsonPath.parse(posts).read("$.content[0].postId", Long.class);
 

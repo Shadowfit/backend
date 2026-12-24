@@ -1,5 +1,6 @@
 package com.shadowfit.global.observability;
 
+import com.shadowfit.service.group.FeedPhotoBucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,9 +17,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DisplayName("디스크 파일과 DB 참조 비교 (§2-2)")
 class OrphanFileMonitorTest {
@@ -39,7 +43,7 @@ class OrphanFileMonitorTest {
         jdbc.execute("CREATE TABLE exercises (id BIGINT AUTO_INCREMENT PRIMARY KEY, reference_video_path VARCHAR(500))");
         registry = new SimpleMeterRegistry();
         monitor = new OrphanFileMonitor(jdbc, registry, Clock.fixed(NOW, ZoneOffset.UTC),
-                dir.resolve("photos").toString(), dir.resolve("videos").toString());
+                dir.resolve("photos").toString(), dir.resolve("videos").toString(), (FeedPhotoBucket) null);
     }
 
     private String file(String relative, Duration age) throws IOException {
@@ -70,6 +74,29 @@ class OrphanFileMonitorTest {
         assertThat(gauge("orphan", "feed_photo")).isEqualTo(1);
         assertThat(gauge("missing", "feed_photo")).isEqualTo(1);
         assertThat(dir.resolve("photos").resolve(orphan)).exists();
+    }
+
+    @Test
+    @DisplayName("S3 에 있는 사진은 «파일 없음» 이 아니고, 행 없는 S3 사진은 고아로 센다")
+    void feedPhotosInBucket() {
+        String used = UUID.randomUUID() + ".jpg";
+        String late = UUID.randomUUID() + ".jpg";
+        FeedPhotoBucket bucket = mock(FeedPhotoBucket.class);
+        when(bucket.list()).thenReturn(Map.of(used, NOW.minus(Duration.ofDays(3)),
+                UUID.randomUUID() + ".png", NOW.minus(Duration.ofDays(3)),
+                UUID.randomUUID() + ".webp", NOW.minus(Duration.ofHours(1))));
+        when(bucket.exists(late)).thenReturn(true); // 목록을 읽은 뒤 올라온 사진
+        for (String name : new String[]{used, late, UUID.randomUUID() + ".jpg"}) {
+            jdbc.update("INSERT INTO group_events (payload) VALUES (?)", "{\"photoUrl\":\"/feed-photos/" + name + "\"}");
+        }
+        registry = new SimpleMeterRegistry();
+        monitor = new OrphanFileMonitor(jdbc, registry, Clock.fixed(NOW, ZoneOffset.UTC),
+                dir.resolve("photos").toString(), dir.resolve("videos").toString(), bucket);
+
+        monitor.refresh();
+
+        assertThat(gauge("orphan", "feed_photo")).isEqualTo(1);
+        assertThat(gauge("missing", "feed_photo")).isEqualTo(1);
     }
 
     @Test
