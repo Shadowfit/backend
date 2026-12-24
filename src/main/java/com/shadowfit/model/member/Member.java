@@ -27,7 +27,8 @@ public class Member {
     @Column(nullable = false, unique = true, length = 100)
     private String email;
 
-    @Column(nullable = false, length = 255)
+    /** 가입할 때만 이 필드로 저장한다. 바꾸는 길은 {@code MemberRepository.updatePassword} 하나 — 이유는 {@link #suspendedUntil} 과 같다. */
+    @Column(nullable = false, length = 255, updatable = false)
     private String password;
 
     @Column(name = "profile_image_url", length = 500)
@@ -95,6 +96,10 @@ public class Member {
      */
     @Column(name = "suspended_until", updatable = false)
     private LocalDateTime suspendedUntil;
+
+    /** 비밀번호를 마지막으로 바꾼 시각(V47). 이보다 먼저 발급된 토큰은 받지 않는다({@code JwtUtil.isIssuedBefore}). null = 바꾼 적 없음. */
+    @Column(name = "credentials_changed_at", updatable = false)
+    private LocalDateTime credentialsChangedAt;
 
     /** 지금 정지 중인가 — 만료는 시각 비교로 판정하므로 푸는 스케줄러가 없다. */
     public boolean isSuspendedAt(LocalDateTime now) {

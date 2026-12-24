@@ -35,6 +35,11 @@ public interface MemberRepository extends JpaRepository<Member,Long> {
     @Query("UPDATE Member m SET m.suspendedUntil = :until WHERE m.id = :id")
     int updateSuspendedUntil(@Param("id") Long id, @Param("until") LocalDateTime until);
 
+    /** 비밀번호 재설정(문서 41) — 비밀번호를 바꾸는 유일한 길. 바꾼 시각을 같이 남겨 이전 토큰을 끊는다. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Member m SET m.password = :hash, m.credentialsChangedAt = :at WHERE m.id = :id")
+    int updatePassword(@Param("id") Long id, @Param("hash") String hash, @Param("at") LocalDateTime at);
+
     /** 지금 정지 중인 회원들 — 피드·친구 현황에서 뺀다. {@code ix_users_suspended_until}(V46)을 탄다. */
     @Query("SELECT m.id FROM Member m WHERE m.suspendedUntil > :now")
     java.util.List<Long> findSuspendedIds(@Param("now") LocalDateTime now);

@@ -64,7 +64,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
         }
 
         Optional<Member> member = memberRepository.findByEmail(jwtUtil.getUserEmail(token));
-        if (member.isEmpty()) {
+        if (member.isEmpty() || jwtUtil.isIssuedBefore(token, member.get().getCredentialsChangedAt())) {
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;
         }

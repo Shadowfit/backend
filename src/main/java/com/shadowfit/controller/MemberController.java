@@ -4,6 +4,8 @@ import com.shadowfit.dto.login.LoginRequestDto;
 import com.shadowfit.dto.login.LoginResponseDto;
 import com.shadowfit.dto.login.MemberRequestDto;
 import com.shadowfit.dto.login.SignupResponseDto;
+import com.shadowfit.dto.login.PasswordResetConfirmDto;
+import com.shadowfit.dto.login.PasswordResetRequestDto;
 import com.shadowfit.dto.login.ReissueRequestDto;
 import com.shadowfit.dto.onboarding.OnboardingDto;
 import com.shadowfit.dto.onboarding.OnboardingRequestDto;
@@ -12,6 +14,7 @@ import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.service.member.MemberService;
 import com.shadowfit.service.member.OnboardingService;
+import com.shadowfit.service.member.PasswordResetService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,6 +33,7 @@ import org.springframework.web.bind.annotation.*;
 public class MemberController {
     private final MemberService memberService;
     private final OnboardingService onboardingService;
+    private final PasswordResetService passwordResetService;
     @Operation(summary="로그인",description = "로그인을 할 수 있음")
     @PostMapping("/login")
     public ResponseEntity<LoginResponseDto> getMemberProfile(
@@ -66,6 +70,24 @@ public class MemberController {
         // 입력값(username)을 문자열 그대로 되돌리지 않는다 — JSON 으로 감싼다 (SignupResponseDto 주석, CodeQL java/xss).
         String username = memberService.signup(dto);
         return ResponseEntity.status(HttpStatus.OK).body(new SignupResponseDto(username));
+    }
+
+    @Operation(summary = "비밀번호 재설정 코드 요청",
+            description = "가입한 이메일로 숫자 6자리 코드를 보낸다(문서 41). 가입하지 않은 이메일이어도 응답은 같다. "
+                    + "같은 이메일은 60초에 한 번·하루 10번(429 A008), 서버에 메일 설정이 없으면 503 A011.")
+    @PostMapping("/password/reset-request")
+    public ResponseEntity<Void> requestPasswordReset(@Valid @RequestBody PasswordResetRequestDto dto) {
+        passwordResetService.request(dto.email());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "비밀번호 재설정",
+            description = "메일로 받은 코드로 비밀번호를 바꾼다. 코드는 10분·5번까지. 바꾸면 모든 기기에서 로그아웃된다. "
+                    + "코드가 틀렸거나 지났으면 400 A010.")
+    @PostMapping("/password/reset")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody PasswordResetConfirmDto dto) {
+        passwordResetService.confirm(dto);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary="회원탈퇴", description = "회원탈퇴를 할 수 있음 (본인만)")
