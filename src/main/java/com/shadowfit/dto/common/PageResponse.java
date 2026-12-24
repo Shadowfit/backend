@@ -33,6 +33,14 @@ public record PageResponse<T>(
         @Schema(description = "조건에 맞는 전체 건수", example = "1234") long totalElements,
         @Schema(description = "전체 페이지 수", example = "62") int totalPages
 ) {
+    /**
+     * 음수는 0 으로, 너무 큰 번호는 «건너뛸 행 수» 가 int 를 넘지 않는 데까지 줄인다. 그대로 두면 곱셈이 넘쳐 500 이 났다
+     * (계약 시험이 찾음, 2026-12-24). 줄어든 쪽수에도 데이터는 없으므로 결과는 똑같이 빈 목록이다.
+     */
+    public static int safePage(int page, int size) {
+        return Math.min(Math.max(page, 0), (Integer.MAX_VALUE - size) / size);
+    }
+
     public static <T> PageResponse<T> of(List<T> content, int page, int size, long totalElements) {
         // size 가 0 이면 나눗셈이 터진다. 컨트롤러에서 검증하지만 여기서도 막는다.
         int totalPages = size <= 0 ? 0 : (int) Math.ceil((double) totalElements / size);

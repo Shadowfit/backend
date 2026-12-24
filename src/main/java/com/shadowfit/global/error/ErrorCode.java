@@ -223,7 +223,11 @@ public enum ErrorCode {
 
     // --- 금칙어 (문서 40 R5) ---
     // 어느 낱말이 걸렸는지는 싣지 않는다 — 실으면 목록을 하나씩 캐낼 수 있다.
-    BANNED_WORD(400, "M001", "사용할 수 없는 표현이 있어요.");
+    BANNED_WORD(400, "M001", "사용할 수 없는 표현이 있어요."),
+
+    // 1:1 문의(문서 42)
+    INQUIRY_LIMIT_EXCEEDED(409, "IQ001", "답변을 기다리는 문의가 많거나 오늘 보낼 수 있는 문의를 모두 보냈어요. 답변을 받은 뒤 다시 보내 주세요."),
+    INQUIRY_NOT_FOUND(404, "IQ002", "문의를 찾을 수 없습니다.");
 
     private final int status;
     private final String code;
