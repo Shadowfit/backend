@@ -21,7 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -58,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:group_share;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "scheduling.enabled=false",
-        "grpc.server.port=-1",
+        "spring.grpc.server.enabled=false",
         "feed-photo.dir=build/test-feed-photos"
 })
 @DisplayName("운동 공유 · 피드 사진 · 응원 한마디")
@@ -222,7 +222,7 @@ class GroupShareIntegrationTest {
                 .status(Status.COMPLETED).totalReps(reps).difficultyLevel(1).build());
     }
 
-    private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder req, Member who) {
+    private <B extends org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder<B>> B auth(B req, Member who) {
         CustomUserInfoDto info = CustomUserInfoDto.builder().email(who.getEmail()).role(who.getRole()).build();
         return req.header("Authorization", "Bearer " + jwtUtil.createAccessToken(info));
     }

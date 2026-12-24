@@ -21,7 +21,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.shadowfit.grpc.*;
-import net.devh.boot.grpc.server.service.GrpcService;
+import org.springframework.grpc.server.service.GrpcService;
 import java.time.Clock;
 
 

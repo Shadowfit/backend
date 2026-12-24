@@ -19,7 +19,7 @@ import io.grpc.Metadata;
 import io.grpc.Status.Code;
 import io.grpc.StatusRuntimeException;
 import io.grpc.ManagedChannelBuilder;
-import net.devh.boot.grpc.server.event.GrpcServerStartedEvent;
+import org.springframework.grpc.server.lifecycle.GrpcServerStartedEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -71,10 +71,10 @@ import static org.mockito.Mockito.doAnswer;
  * 만들 수 있다. 타이밍 경주에 맡기지 않는다 — {@code PoseDataOrphanRaceTest} 와 같은 방식이다.
  *
  * <p>진짜 서버를 띄운다 — in-process 는 클래스패스 버전 문제로 못 쓴다(아래 주석 참고). 포트는
- * <b>OS 가 고르게 둔다</b>({@code grpc.server.port=0}) — 고정 포트는 같은 박스에서 테스트 JVM 이
+ * <b>OS 가 고르게 둔다</b>({@code spring.grpc.server.port=0}) — 고정 포트는 같은 박스에서 테스트 JVM 이
  * 둘 이상 뜰 때 뒤에 온 쪽을 통째로 무너뜨렸다(#306).
  */
-@SpringBootTest(properties = "grpc.server.port=0")
+@SpringBootTest(properties = "spring.grpc.server.port=0")
 @DisplayName("#206-B gRPC 서버가 클라이언트의 포기를 보는가")
 class GrpcServerDeadlineProbeTest {
 
@@ -90,7 +90,7 @@ class GrpcServerDeadlineProbeTest {
     //    45건이 무너졌고 그중 44건은 「DB 가 비었다」로 나와 원인을 안 가리켰다. 이 저장소는
     //    동시 세션과 워크트리가 상시라 CI(단일 러너)에서는 안 보이고 «로컬에서만» 터진다.
     //
-    // grpc.server.port=0 은 OS 가 빈 포트를 고르게 한다(net.devh 규약). 「빈 포트를 찾아서
+    // spring.grpc.server.port=0 은 OS 가 빈 포트를 고르게 한다. 「빈 포트를 찾아서
     // 닫고 그 번호를 쓴다」 는 방식과 달리 찾은 뒤 물기까지의 틈이 없다 — 서버가 직접 문다.
     // 그래서 실제 번호는 기동 후에야 알 수 있고, 아래가 그것을 받는다.
 

@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -198,7 +197,7 @@ public class AttendanceService {
         for (Object[] row : sessionRepository.findCompletedStartTimesBeforeBatch(
                 memberIds, Status.COMPLETED.name(), before, FETCH_BATCH)) {
             pages.computeIfAbsent(((Number) row[0]).longValue(), k -> new ArrayList<>())
-                    .add(((Timestamp) row[1]).toLocalDateTime());
+                    .add((LocalDateTime) row[1]);
         }
         for (Long memberId : memberIds) {
             List<LocalDateTime> page = pages.getOrDefault(memberId, List.of());

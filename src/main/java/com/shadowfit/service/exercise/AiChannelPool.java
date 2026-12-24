@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
  * 시험은 {@link #ofStubs} 로 가짜 스텁을 담은 풀을 만든다.
  *
  * <h2>왜 채널이 여러 개인가</h2>
- * 실측(2026-08-26, EC2 격리 테스트): net.devh 의 단일 채널(@GrpcClient) 은 커넥션 하나를 계속 재사용해, AI 서버를
+ * 실측(2026-08-26, EC2 격리 테스트): 당시 쓰던 net.devh 의 단일 채널(@GrpcClient) 은 커넥션 하나를 계속 재사용해, AI 서버를
  * 프로세스 여러 개로 띄워도 트래픽이 그중 하나로만 몰렸다. 채널을 라우팅 키(세션 id·종목 id)로 N개 중에서 골라 쓰면
  * 같은 세션의 호출은 계속 같은 워커로 가고, 세션마다는 서로 다른 워커로 흩어진다.
  *
@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
  * 나눈(8585/8586/8587) 뒤 세션 6개가 전부 워커 0 으로 몰렸다(실측 pid=7 6/6).
  *
  * <h2>스텁에 붙는 것</h2>
- * 이 채널은 net.devh 의 @GrpcClient 관리 밖이라 {@code @GrpcGlobalClientInterceptor} 가 안 걸린다(#555). 그래서
+ * 이 채널은 Spring gRPC 가 만든 것이 아니라 {@code @GlobalClientInterceptor} 가 안 걸린다(#555). 그래서
  * 내부 토큰 헤더와 correlation id 인터셉터를 여기서 직접 붙인다. 데드라인도 여기서 건다 — AI 가 죽지 않고 응답만
  * 안 주면(hang) 데드라인 없이는 콜백이 영영 안 불려 서킷브레이커가 그 호출을 실패로 못 센다. 셋 다 «빠른 ack»
  * 성격의 제어 호출이라 5초로 통일(실측 튜닝 값이 아닌 보수적 기본값).

@@ -61,7 +61,7 @@ class GrpcServerExecutorConfigTest {
 
         // 운영과 같은 전송(netty-shaded)으로 띄운다 — in-process 전송은 이 클래스패스에서 grpc-core 와 판이 안 맞는다.
         NettyServerBuilder sb = NettyServerBuilder.forPort(0).addService(svc);
-        configurer.accept(sb);
+        configurer.customize(sb);
         Server server = sb.build().start();
         ManagedChannel ch = NettyChannelBuilder.forAddress("localhost", server.getPort()).usePlaintext().build();
         ExecutorService clients = Executors.newFixedThreadPool(calls);

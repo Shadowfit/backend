@@ -34,9 +34,11 @@ server:
 # 켜져 있으면 grpcurl 한 줄로 서비스·메서드·메시지 구조 전체가 노출된다. 호스트 포트를 닫아 두는 것이
 # 1차 방어지만(docker-compose.prod.yml 은 6565 를 호스트에 열지 않는다) 방어가 한 겹뿐인 상태를 피한다.
 # 측정 rig 에서 grpcurl 을 reflection 으로 쓰려면 GRPC_REFLECTION_ENABLED=true 를 준다.
-grpc:
-  server:
-    reflection-enabled: ${GRPC_REFLECTION_ENABLED:false}
+spring:
+  grpc:
+    server:
+      reflection:
+        enabled: ${GRPC_REFLECTION_ENABLED:false}
 
 # CORS 허용 출처 — 기본값이 없다(의도). CORS_ALLOWED_ORIGINS 를 안 주면 플레이스홀더가 안 풀려 기동이
 # 실패하고, 비우거나 * 를 넣어도 WebConfig 가 기동을 막는다. 관리자 웹 주소를 쉼표로 구분해 넣는다.

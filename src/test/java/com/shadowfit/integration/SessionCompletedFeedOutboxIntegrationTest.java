@@ -58,7 +58,7 @@ import static org.mockito.Mockito.verify;
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:session_completed_feed;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "scheduling.enabled=false",
-        "grpc.server.port=-1"
+        "spring.grpc.server.enabled=false"
 })
 @DisplayName("세션 완료 → 아웃박스 → 모임 자동 글 통합테스트")
 class SessionCompletedFeedOutboxIntegrationTest {

@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>②는 이 저장소가 한 번 데인 자리다 — 첫 페이지 술어 모양 하나가 계획을 ref + filesort 로 바꿔 읽는 행이 streak 길이가 아니라
  * 회원의 세션 수가 됐다(#761). 비-인덱스 컬럼 조건을 더하는 이 변경이 같은 일을 만들지 않는지 계획으로 본다.
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "grpc.server.port=-1"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @ActiveProfiles("race")
 @DisplayName("출석에서 측정 안 된 세션 제외 (실 MySQL)")
 class AttendanceMeasuredMySqlTest extends MySqlContainerSupport {

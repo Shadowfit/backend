@@ -57,7 +57,7 @@ class ErasureReplayIntegrationTest {
         em.clear();
 
         MemberErasure rec = erasureRepository.findById(m.getId()).orElseThrow();
-        assertThat(Timestamp.valueOf(rec.getMemberCreatedAt())).isEqualTo(createdAt);
+        assertThat((Object) rec.getMemberCreatedAt()).isEqualTo(createdAt);
         assertThat(rec.getErasedAt()).isNotNull();
         assertThat(memberRepository.findById(m.getId())).isEmpty();
     }

@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@link #FUTURE} 뒤로 두고, 선점 쿼리의 {@code :now} 에 그 미래 시각을 넘긴다 — 실제 발행기는
  * {@code LocalDateTime.now()} 로 물으므로 이 행들을 절대 못 집는다.
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "grpc.server.port=-1"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @ActiveProfiles("race")
 @DisplayName("outbox SKIP LOCKED — 발행기끼리 행을 나눠 갖는다 (실 MySQL)")
 class OutboxSkipLockedRaceTest extends MySqlContainerSupport {

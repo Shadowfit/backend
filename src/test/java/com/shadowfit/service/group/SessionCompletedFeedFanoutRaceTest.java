@@ -55,7 +55,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   ./gradlew :backend:test --tests '*SessionCompletedFeedFanoutRaceTest'
  * </pre>
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "grpc.server.port=-1"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @ActiveProfiles("race")
 @DisplayName("§4-4 ⑧ 자동 글 팬아웃 동시 발행 — 잠금 순서 규약 (실 MySQL)")
 class SessionCompletedFeedFanoutRaceTest extends MySqlContainerSupport {

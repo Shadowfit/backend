@@ -53,7 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Docker 가 없으면 «건너뜀» ({@link MySqlContainerSupport}).
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "grpc.server.port=-1"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @ActiveProfiles("race")
 @DisplayName("대표 프레임 보존 — 원본 TTL 밖에 남고, 리포트와 같이 지워진다 (실 MySQL)")
 class ReportPosePreservationRaceTest extends MySqlContainerSupport {

@@ -51,7 +51,7 @@ import static org.mockito.Mockito.doReturn;
  * ({@code findById})를 스파이로 잡아 <b>없는 세션 id 에도 세션을 돌려주게</b> 만든다 — 검사를 통과한
  * 직후 세션이 지워진 상태와 DB 가 보는 것이 정확히 같다.
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "grpc.server.port=-1"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @ActiveProfiles("race")
 @Transactional
 @DisplayName("피드백 배치 — MySQL 1452 번역·중복 흡수 건수 (실 MySQL)")

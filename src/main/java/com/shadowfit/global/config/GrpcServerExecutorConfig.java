@@ -1,9 +1,9 @@
 package com.shadowfit.global.config;
 
-import io.grpc.ServerBuilder;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.jvm.ExecutorServiceMetrics;
-import net.devh.boot.grpc.server.serverfactory.GrpcServerConfigurer;
+import org.springframework.grpc.server.ServerBuilderCustomizer;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -52,7 +52,7 @@ public class GrpcServerExecutorConfig {
         return new CallbackExecutorConfigurer(threads, registry);
     }
 
-    public static final class CallbackExecutorConfigurer implements GrpcServerConfigurer, DisposableBean {
+    public static final class CallbackExecutorConfigurer implements ServerBuilderCustomizer<NettyServerBuilder>, DisposableBean {
         private final ExecutorService pool;
 
         CallbackExecutorConfigurer(int threads, MeterRegistry registry) {
@@ -64,7 +64,7 @@ public class GrpcServerExecutorConfig {
         }
 
         @Override
-        public void accept(ServerBuilder<?> builder) {
+        public void customize(NettyServerBuilder builder) {
             builder.executor(pool);
         }
 

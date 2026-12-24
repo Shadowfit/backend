@@ -1,4 +1,10 @@
 spring:
+  grpc:
+    server:
+      port: 0
+  http:
+    converters:
+      preferred-json-mapper: jackson2
   application:
     name: shadowfit-test
 
@@ -50,13 +56,9 @@ spring:
 # gRPC 클라이언트는 컨텍스트 로드 시 실제 연결을 시도하지 않으므로 그대로 두되,
 # 테스트에서 호출되지 않도록 더미 주소만 지정
 grpc:
-  port: 0
-  server:
-    port: 0
   client:
     fastapi-client:
       address: 'static://localhost:0'
-      negotiation-type: plaintext
 
 # 프로덕션 설정에서 ${JWT_SECRET}, ${INTERNAL_API_TOKEN}이 필수이므로 테스트용 더미값 주입
 jwt:

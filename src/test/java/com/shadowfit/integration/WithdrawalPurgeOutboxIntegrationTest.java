@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:withdrawal_purge;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "scheduling.enabled=false",
-        "grpc.server.port=-1"
+        "spring.grpc.server.enabled=false"
 })
 @DisplayName("탈퇴 → 삭제 이벤트(PURGE_MEMBER_DATA) 아웃박스")
 class WithdrawalPurgeOutboxIntegrationTest {

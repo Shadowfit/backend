@@ -13,7 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mail.MailSendException;
@@ -58,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "management.health.mail.enabled=false", // main 의 application.yml 과 같게 — 시험용 yml 이 그 파일을 가린다
         "password-reset.mail-from=no-reply@example.test",
         "scheduling.enabled=false",
-        "grpc.server.port=-1"
+        "spring.grpc.server.enabled=false"
 })
 @DisplayName("비밀번호 재설정 통합테스트 (문서 41)")
 class PasswordResetIntegrationTest {

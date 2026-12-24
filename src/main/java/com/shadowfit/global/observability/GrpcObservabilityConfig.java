@@ -3,8 +3,8 @@ package com.shadowfit.global.observability;
 import io.grpc.ClientInterceptor;
 import io.grpc.ServerInterceptor;
 import io.micrometer.core.instrument.MeterRegistry;
-import net.devh.boot.grpc.client.interceptor.GrpcGlobalClientInterceptor;
-import net.devh.boot.grpc.server.interceptor.GrpcGlobalServerInterceptor;
+import org.springframework.grpc.client.GlobalClientInterceptor;
+import org.springframework.grpc.server.GlobalServerInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -21,14 +21,14 @@ import org.springframework.core.annotation.Order;
 public class GrpcObservabilityConfig {
 
     @Bean
-    @GrpcGlobalServerInterceptor
+    @GlobalServerInterceptor
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public ServerInterceptor grpcCorrelationServerInterceptor() {
         return new GrpcCorrelationServerInterceptor();
     }
 
     @Bean
-    @GrpcGlobalClientInterceptor
+    @GlobalClientInterceptor
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public ClientInterceptor grpcCorrelationClientInterceptor() {
         return new GrpcCorrelationClientInterceptor();
@@ -39,7 +39,7 @@ public class GrpcObservabilityConfig {
      * {@link #grpcCorrelationServerInterceptor()}와 같은 이유라 같은 우선순위에 둔다.
      */
     @Bean
-    @GrpcGlobalServerInterceptor
+    @GlobalServerInterceptor
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public ServerInterceptor grpcInflightCallInterceptor(MeterRegistry registry) {
         return new GrpcInflightCallInterceptor(registry);

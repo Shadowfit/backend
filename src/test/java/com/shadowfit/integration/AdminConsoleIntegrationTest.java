@@ -26,7 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -62,7 +62,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:admin_console;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "scheduling.enabled=false",
-        "grpc.server.port=-1",
+        "spring.grpc.server.enabled=false",
         "feed-photo.dir=build/test-admin-feed-photos"
 })
 @DisplayName("관리자 콘솔 — 회원 상세 · 모임 · 공유 글 · 대시보드")
@@ -421,7 +421,7 @@ class AdminConsoleIntegrationTest {
         assertThat(memberRepository.findById(minho.getId())).isPresent();
     }
 
-    private MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder req, Member who) {
+    private <B extends org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder<B>> B auth(B req, Member who) {
         CustomUserInfoDto info = CustomUserInfoDto.builder().email(who.getEmail()).role(who.getRole()).build();
         return req.header("Authorization", "Bearer " + jwtUtil.createAccessToken(info));
     }
