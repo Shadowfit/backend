@@ -1,5 +1,6 @@
 package com.shadowfit.service.member;
 
+import com.shadowfit.global.error.AccountSuspendedException;
 import com.shadowfit.dto.login.*;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.security.ratelimit.LoginAttemptLimiter;
@@ -123,6 +124,12 @@ public class MemberService{
         return code == ErrorCode.USER_NOT_FOUND || code == ErrorCode.LOGIN_INPUT_INVALID;
     }
 
+    private void rejectIfSuspended(Member member) {
+        if (member.isSuspendedAt(LocalDateTime.now(clock))) {
+            throw new AccountSuspendedException(member.getSuspendedUntil());
+        }
+    }
+
     private LoginResponseDto doLogin(LoginRequestDto dto) {
         Member member = memberRepository.findByEmail(dto.getEmail()).orElse(null);
 
@@ -137,6 +144,9 @@ public class MemberService{
         if(!passwordEncoder.matches(dto.getPassword(), member.getPassword())){
             throw new BusinessException(ErrorCode.LOGIN_INPUT_INVALID);
         }
+
+        // 비밀번호가 맞은 뒤에만 알려 준다 — 앞에서 알려 주면 계정 존재 여부가 샌다.
+        rejectIfSuspended(member);
 
         // 성사됐다 = 이 계정을 두드리던 것이 아니었다. 창을 비워, 기기를 여러 대 쓰는
         // 정상 사용자가 자기 실패 이력에 발목 잡히지 않게 한다.
@@ -214,6 +224,9 @@ public class MemberService{
 
         Member member = memberRepository.findByEmail(jwtUtil.getUserEmail(presented))
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        // 정지 때 refresh 행을 지우므로 아래로 가면 «잘못된 토큰» 이 된다 — 이유를 먼저 말한다.
+        rejectIfSuspended(member);
 
         RefreshToken entity = refreshTokenRepository.findById(member.getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));

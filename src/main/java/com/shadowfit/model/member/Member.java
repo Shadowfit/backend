@@ -84,6 +84,23 @@ public class Member {
     @Builder.Default
     private BigDecimal ttsSpeed = new BigDecimal("1.0");
 
+    /** 영구 정지를 나타내는 해제 시각(V46). */
+    public static final LocalDateTime SUSPENDED_FOREVER = LocalDateTime.of(9999, 12, 31, 0, 0);
+
+    /**
+     * 정지가 풀리는 시각(V46, 문서 40 R4). null = 정지된 적 없음, 과거 = 만료, {@link #SUSPENDED_FOREVER} = 영구.
+     *
+     * <p>{@code updatable = false} 인 이유: 이 엔티티는 저장할 때 모든 열을 쓴다. 정지 직전에 읽어 둔 회원을 온보딩 요청이 뒤늦게
+     * 저장하면 옛 값(null)이 정지를 지운다. 그래서 바꾸는 길을 {@code MemberRepository.updateSuspendedUntil} 하나로 둔다.
+     */
+    @Column(name = "suspended_until", updatable = false)
+    private LocalDateTime suspendedUntil;
+
+    /** 지금 정지 중인가 — 만료는 시각 비교로 판정하므로 푸는 스케줄러가 없다. */
+    public boolean isSuspendedAt(LocalDateTime now) {
+        return suspendedUntil != null && suspendedUntil.isAfter(now);
+    }
+
     public void completeOnboarding(){
         this.onboardingCompleted = true;
     }

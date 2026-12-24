@@ -33,6 +33,7 @@ public class SecurityConfig {
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final SecurityPathConfig securityPathConfig;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private final java.time.Clock clock;
 
     // 🔴 SecurityContextHolder 의 저장 전략을 건드리지 않는다 (이슈 #177, 2026-08-12).
     //
@@ -83,7 +84,7 @@ public class SecurityConfig {
 
 
         // JWT 필터 추가
-        http.addFilterBefore(new JwtAuthFilter(customUserDetailsService, jwtUtil, objectMapper),
+        http.addFilterBefore(new JwtAuthFilter(customUserDetailsService, jwtUtil, objectMapper, clock),
                 UsernamePasswordAuthenticationFilter.class);
 
         // CSP (보안 점검 2026-12-02). 이 서버는 JSON·이미지만 돌려주므로 문서가 아무것도 불러오지 못하고

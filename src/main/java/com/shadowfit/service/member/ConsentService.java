@@ -48,6 +48,7 @@ public class ConsentService {
                           @Value("${consent.version.terms:v1}") String termsVersion,
                           @Value("${consent.version.privacy:v1}") String privacyVersion,
                           @Value("${consent.version.health-info:v1}") String healthInfoVersion,
+                          @Value("${consent.version.community:v1}") String communityVersion,
                           Clock clock) {
         this.clock = clock;
         this.consentRepository = consentRepository;
@@ -56,6 +57,7 @@ public class ConsentService {
         currentVersions.put(ConsentType.TERMS, termsVersion);
         currentVersions.put(ConsentType.PRIVACY, privacyVersion);
         currentVersions.put(ConsentType.HEALTH_INFO, healthInfoVersion);
+        currentVersions.put(ConsentType.COMMUNITY, communityVersion);
     }
 
     public boolean isEnforced() {
@@ -76,6 +78,20 @@ public class ConsentService {
             if (type.isRequiredAtSignup() && !contains(items, type)) {
                 throw new BusinessException(ErrorCode.CONSENT_REQUIRED);
             }
+        }
+    }
+
+    /**
+     * 커뮤니티 이용 규칙 동의(문서 40 R6) 없이는 모임을 만들거나 들어가거나 글·응원을 남길 수 없다. 읽기와 나가기는 막지 않는다 —
+     * 동의가 생기기 전에 가입한 모임에서 나갈 수 있어야 한다. 강제가 꺼져 있으면 통과.
+     */
+    public void requireCommunity(Long memberId) {
+        if (!enforce) {
+            return;
+        }
+        if (!consentRepository.existsByMemberIdAndConsentTypeAndVersion(
+                memberId, ConsentType.COMMUNITY, currentVersions.get(ConsentType.COMMUNITY))) {
+            throw new BusinessException(ErrorCode.CONSENT_COMMUNITY_REQUIRED);
         }
     }
 

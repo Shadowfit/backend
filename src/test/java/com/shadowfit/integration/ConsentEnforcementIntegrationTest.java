@@ -31,6 +31,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -145,5 +148,50 @@ class ConsentEnforcementIntegrationTest {
                         .content("{\"height\":175.0,\"weight\":70.0}"))
                 .andExpect(status().isOk());
         assertThat(memberRepository.findByEmail(member.getEmail()).orElseThrow().getHeight()).isEqualTo(175.0);
+    }
+
+    @Test
+    @DisplayName("커뮤니티 동의(문서 40 R6) 없이는 모임을 못 만들고 못 들어간다 403(U010), 동의하면 된다. 목록 조회는 막지 않고 가입 필수에도 안 잡힌다")
+    void community_requiresItsOwnConsent() throws Exception {
+        signup("commuser", "comm-user@test.com",
+                List.of(item(ConsentType.TERMS, "v1"), item(ConsentType.PRIVACY, "v1"))).andExpect(status().isOk());
+        String token = "Bearer " + jwtUtil.createAccessToken(
+                CustomUserInfoDto.builder().email("comm-user@test.com").role(UserRole.USER).build());
+
+        createGroup(token).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("U010"));
+        mockMvc.perform(get("/groups/mine").header("Authorization", token)).andExpect(status().isOk());
+        mockMvc.perform(get("/member/consents").header("Authorization", token))
+                .andExpect(jsonPath("$.missing").isEmpty())
+                .andExpect(jsonPath("$.current.COMMUNITY").value("v1"));
+
+        mockMvc.perform(post("/member/consents").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"consents\":[{\"type\":\"COMMUNITY\",\"version\":\"v1\"}]}")).andExpect(status().isOk());
+        String created = createGroup(token).andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
+        String code = objectMapper.readTree(created).get("inviteCode").asText();
+        String groupId = objectMapper.readTree(created).get("id").asText();
+
+        // 다른 회원 — 코드를 알아도 동의 없이는 못 들어온다
+        signup("commother", "comm-other@test.com",
+                List.of(item(ConsentType.TERMS, "v1"), item(ConsentType.PRIVACY, "v1"))).andExpect(status().isOk());
+        String other = "Bearer " + jwtUtil.createAccessToken(
+                CustomUserInfoDto.builder().email("comm-other@test.com").role(UserRole.USER).build());
+        mockMvc.perform(post("/groups/join").header("Authorization", other).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"inviteCode\":\"" + code + "\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("U010"));
+        // 글 응원·1:1 응원·공유도 같은 문이다(대상이 있는지보다 먼저 본다)
+        mockMvc.perform(put("/groups/" + groupId + "/events/1/cheers").header("Authorization", other)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"화이팅\"}"))
+                .andExpect(jsonPath("$.code").value("U010"));
+        mockMvc.perform(post("/friends/1/cheer").header("Authorization", other)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"화이팅\"}"))
+                .andExpect(jsonPath("$.code").value("U010"));
+        mockMvc.perform(multipart("/groups/" + groupId + "/shares").param("sessionId", "1").header("Authorization", other))
+                .andExpect(jsonPath("$.code").value("U010"));
+    }
+
+    private ResultActions createGroup(String token) throws Exception {
+        return mockMvc.perform(post("/groups").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"동의 모임\"}"));
     }
 }

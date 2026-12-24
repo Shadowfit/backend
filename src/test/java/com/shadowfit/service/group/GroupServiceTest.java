@@ -54,6 +54,7 @@ class GroupServiceTest {
     @Mock private InviteCodeGenerator inviteCodeGenerator;
     @Mock private GroupInvitationRepository groupInvitationRepository;
     @Mock private GroupEventService groupEventService;
+    @Mock private com.shadowfit.service.member.ConsentService consentService;
 
     private GroupService groupService;
     private Member creator;
@@ -63,7 +64,7 @@ class GroupServiceTest {
         MockitoAnnotations.openMocks(this);
         groupService = new GroupService(groupRepository, groupMemberRepository, memberRepository, inviteCodeGenerator,
                 groupInvitationRepository, groupEventService, new ObjectMapper(),
-                new com.shadowfit.service.moderation.ProfanityFilter());
+                new com.shadowfit.service.moderation.ProfanityFilter(), consentService);
         creator = newMember(MEMBER_ID, "creator");
         // 기본: 첫 번째로 뽑은 코드가 곧 통과한다. 충돌 시나리오는 개별 테스트에서 덮어쓴다.
         when(inviteCodeGenerator.generate()).thenReturn("FRESHCD1");

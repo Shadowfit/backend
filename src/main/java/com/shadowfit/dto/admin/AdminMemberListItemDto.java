@@ -1,5 +1,6 @@
 package com.shadowfit.dto.admin;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.shadowfit.model.member.SelectedPersona;
 import com.shadowfit.model.member.WorkoutLevel;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -9,7 +10,7 @@ import java.time.LocalDateTime;
 /**
  * 관리자 회원 목록 한 줄.
  *
- * <p><b>엔티티가 아니라 이 DTO 로 직접 조회한다(프로젝션).</b> 목록에 필요한 건 7개 컬럼인데
+ * <p><b>엔티티가 아니라 이 DTO 로 직접 조회한다(프로젝션).</b> 목록에 필요한 건 8개 컬럼인데
  * {@code Member} 를 통째로 읽으면 {@code password}, {@code ttsSpeed}, {@code height} 등
  * 화면에 쓰지 않는 값까지 따라온다. 특히 {@code password} 는 목록 조회 경로에 애초에
  * 실리지 않는 편이 안전하다 — 응답에서 빼는 것과 읽지 않는 것은 다르다.
@@ -36,6 +37,9 @@ public record AdminMemberListItemDto(
         boolean onboardingCompleted,
 
         @Schema(description = "가입일시")
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+
+        @Schema(nullable = true, description = "정지가 풀리는 시각 — null 이거나 지났으면 정지 아님, 9999-12-31 이면 영구") 
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime suspendedUntil
 ) {
 }

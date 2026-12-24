@@ -46,6 +46,13 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponseDto.of(code));
     }
 
+    /** 정지 계정 — 문구에 풀리는 날이 붙어서 따로 받는다. 필터(MVC 밖)의 응답은 JwtAuthFilter 가 같은 모양으로 쓴다. */
+    @ExceptionHandler(AccountSuspendedException.class)
+    public ResponseEntity<ErrorResponseDto> handleAccountSuspended(AccountSuspendedException e) {
+        log.warn("AccountSuspended: {}", e.getErrorCode().getCode());
+        return buildResponse(e.getErrorCode(), e.getUserMessage());
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponseDto> handleBusinessException(BusinessException e) {
         ErrorCode code = e.getErrorCode();

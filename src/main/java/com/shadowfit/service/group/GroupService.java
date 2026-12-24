@@ -39,8 +39,10 @@ public class GroupService {
     private final GroupEventService groupEventService;
     private final ObjectMapper objectMapper;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.service.member.ConsentService consentService;
 
     public GroupResponseDto createGroup(Long creatorId, CreateGroupRequestDto request) {
+        consentService.requireCommunity(creatorId);
         // 모임 이름·설명은 초대받은 사람에게 보인다(문서 40 R5).
         profanityFilter.check(request.getName(), request.getDescription());
         Member creator = memberRepository.findById(creatorId)
@@ -127,6 +129,7 @@ public class GroupService {
      * OWNER 는 양도한 뒤에만 나갈 수 있어(#721) LEFT 행의 role 이 OWNER 인 경우는 생기지 않는다.
      */
     public GroupMember admit(Group group, Member member) {
+        consentService.requireCommunity(member.getId());
         GroupMember membership = groupMemberRepository.findByGroupIdAndMemberId(group.getId(), member.getId())
                 .map(existing -> {
                     if (existing.getStatus() == GroupMemberStatus.ACTIVE) {
