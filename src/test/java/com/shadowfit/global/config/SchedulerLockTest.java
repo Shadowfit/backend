@@ -7,6 +7,7 @@ import com.shadowfit.service.exercise.PoseDataOrphanMonitor;
 import com.shadowfit.service.exercise.PoseDataPartitionScheduler;
 import com.shadowfit.service.exercise.SessionTimeoutScheduler;
 import com.shadowfit.service.coaching.TrainerConnectionRegistry;
+import com.shadowfit.service.report.ReportPoseRecovery;
 import com.shadowfit.service.report.llm.WeeklyReportOutboxPublisher;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,10 +87,10 @@ class SchedulerLockTest {
     }
 
     @Test
-    @DisplayName("잠금 대상 넷에는 서로 다른 이름의 잠금이, 발행기·하트비트에는 잠금이 없다")
+    @DisplayName("잠금 대상 다섯에는 서로 다른 이름의 잠금이, 발행기·하트비트에는 잠금이 없다")
     void lockCoverage() {
         List<Class<?>> locked = List.of(SessionTimeoutScheduler.class, PoseDataPartitionScheduler.class,
-                PoseDataOrphanMonitor.class, OutboxRetentionCleaner.class);
+                PoseDataOrphanMonitor.class, OutboxRetentionCleaner.class, ReportPoseRecovery.class);
         Set<String> names = new HashSet<>();
         for (Class<?> c : locked) {
             List<Method> scheduled = scheduledMethods(c);

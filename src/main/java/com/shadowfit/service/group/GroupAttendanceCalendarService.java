@@ -42,7 +42,8 @@ public class GroupAttendanceCalendarService {
     private final AttendanceService attendanceService;
 
     public GroupAttendanceCalendarDto monthlyCalendar(Long groupId, Long requesterId, int year, int month) {
-        if (month < 1 || month > 12) {
+        // 연도는 DB DATETIME 이 담는 9999 까지(2026-12-24, 계약 시험이 찾음 — 더 크면 조회가 500 이었다).
+        if (month < 1 || month > 12 || year < 1 || year > 9999) {
             // LocalDate.of 가 DateTimeException 으로 500 을 내기 전에 400 으로 막는다.
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
         }

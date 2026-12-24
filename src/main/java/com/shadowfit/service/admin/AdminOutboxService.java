@@ -39,7 +39,7 @@ public class AdminOutboxService {
     @Transactional(readOnly = true)
     public PageResponse<AdminOutboxFailedDto> listFailed(OutboxEventType type, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
-        Page<OutboxEvent> result = outboxRepository.findFailed(type, PageRequest.of(Math.max(page, 0), safeSize));
+        Page<OutboxEvent> result = outboxRepository.findFailed(type, PageRequest.of(PageResponse.safePage(page, safeSize), safeSize));
         return PageResponse.of(
                 result.getContent().stream().map(e -> AdminOutboxFailedDto.of(e, REQUEUEABLE.contains(e.getEventType()))).toList(),
                 result.getNumber(), safeSize, result.getTotalElements());
