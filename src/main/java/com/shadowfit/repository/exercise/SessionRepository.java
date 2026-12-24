@@ -165,6 +165,9 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
      * <p>⚠️ Claude 선택(사용자 미확정, 2026-12-17): 공유 잠금(PESSIMISTIC_READ)으로 고른 이유 — 줄 세우기는 이미 회원 행
      * 잠금이 하므로 여기서는 «최신을 보기» 만 필요하다. 대안이던 «startAnalysis 의 앞선 findById 를 잠그는 읽기로 바꾸기» 는
      * 호출하는 쪽이 늘 그 순서를 지켜야 해서 다음 호출자가 또 같은 함정에 빠질 수 있어 고르지 않았다.
+     *
+     * <p>찾는 행이 없으면 REPEATABLE READ 에서는 빈 구간이 잠겨 서로 다른 회원의 동시 시작이 교착된다(#1238). 그래서 진입점
+     * {@code startAnalysis} 가 READ COMMITTED 로 돈다. 이 메서드를 새로 부르는 곳도 격리 수준을 함께 본다.
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("SELECT s.id FROM Session s WHERE s.member.id = :memberId AND s.status = :status")

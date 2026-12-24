@@ -33,6 +33,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -327,8 +328,18 @@ public class ExerciseAnalysisService {
     /**
      * [STEP 2: 운동 분석 시작 - Entry Point]
      * 앱의 요청을 받아 DB에 세션을 생성하고 즉시 세션 ID와 소유권 비밀값을 반환합니다. (응답 속도 최적화)
+     *
+     * <p><b>격리수준 READ COMMITTED (#1238).</b> {@code createSession} 의 활성 세션 확인은 잠그는 읽기다. 기본 REPEATABLE READ 에서는
+     * 찾는 행이 없을 때 인덱스의 «빈 구간» 을 잠그는데, 여러 회원이 같은 구간을 함께 쥔 채 서로 INSERT 를 기다려 교착이 됐다
+     * (2026-12-24, 신규 회원 15명 동시 시작 중 14건이 500). READ COMMITTED 는 빈 구간을 잠그지 않는다.
+     * 같은 회원의 중복 시작은 회원 행 {@code FOR UPDATE} 와 그 뒤의 최신 읽기가 막으므로 달라지지 않는다.
+     * 격리 수준은 가장 바깥 트랜잭션이 정한다 — 이 메서드를 다른 트랜잭션 안에서 부르면 적용되지 않는다.
+     * 재현: {@code SessionStartDeadlockRaceTest}.
+     *
+     * <p>⚠️ Claude 선택(사용자 미확정, 2026-12-25): 1213 재시도 대신 이 방식을 고른 이유 — 동시에 시작하는 사람이 많을수록 재시도끼리
+     * 또 부딪힌다. 좌표 저장(#276)도 같은 이유로 재시도보다 격리 수준을 먼저 고쳤다.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public StartedSession startAnalysis(VideoRequestDto appDto, Long currentMemberId) {
         Member member = memberRepository.findById(currentMemberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));

@@ -109,17 +109,6 @@ public class GlobalExceptionHandler {
         return buildResponse(code, buildTypeMismatchMessage(e));
     }
 
-    /**
-     * 이름이 빈 쿼리 값({@code ?=false})처럼 Tomcat 이 읽지 못하는 파라미터. Tomcat 10 은 그 값만 버리고 계속했지만
-     * Tomcat 11(Boot 4)은 처음 읽는 순간 예외를 던져, 핸들러가 없으면 400 대신 500 이 나갔다
-     * (2026-12-25, 전체 스택 계약 시험에서 발견). Tomcat 메시지에는 받은 값이 그대로 들어 있어 응답에도 로그에도 싣지 않는다.
-     */
-    @ExceptionHandler(InvalidParameterException.class)
-    public ResponseEntity<ErrorResponseDto> handleUnreadableParameter(InvalidParameterException e) {
-        log.warn("Unreadable request parameter");
-        return buildResponse(ErrorCode.INVALID_INPUT_VALUE);
-    }
-
     /** enum 이면 허용값을 같이 알려준다 — 관리자 화면 개발 중 정렬 키를 맞추는 데 그게 실질적으로 필요하다. */
     private String buildTypeMismatchMessage(MethodArgumentTypeMismatchException e) {
         String base = "%s: '%s' 는 허용되지 않는 값입니다.".formatted(e.getName(), e.getValue());
@@ -243,11 +232,12 @@ public class GlobalExceptionHandler {
      *   <li>경로 변수가 공백({@code /goals/%20}) — 변환 결과가 null 이라 타입 불일치가 아니라 이 예외가 온다</li>
      *   <li>multipart 에 파일 부분이 없거나, 경계(boundary)가 깨져 읽을 수 없다. 크기 초과는 더 좁은 핸들러(413)가 먼저 잡는다</li>
      *   <li>파라미터 이름에 제어 문자 등 — Spring Security 방화벽이 파라미터를 읽는 순간 던진다</li>
+     *   <li>이름 없는 파라미터({@code ?=1})나 깨진 UTF-8 — 톰캣 11(Boot 4)부터 조용히 버리지 않고 읽는 순간 던진다(2026-12-25 추가)</li>
      * </ul>
      * 예외 메시지에는 클라이언트가 보낸 값이 섞여 있어 타입만 남긴다(#180 과 같은 이유).
      */
     @ExceptionHandler({MissingPathVariableException.class, MissingServletRequestPartException.class,
-            MultipartException.class, RequestRejectedException.class})
+            MultipartException.class, RequestRejectedException.class, InvalidParameterException.class})
     public ResponseEntity<ErrorResponseDto> handleBadRequest(Exception e, HttpServletRequest request) {
         log.warn("Bad request on {} ({})", request.getMethod(), e.getClass().getSimpleName());
         return buildResponse(ErrorCode.INVALID_INPUT_VALUE);
