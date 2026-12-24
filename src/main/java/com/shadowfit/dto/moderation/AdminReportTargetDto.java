@@ -16,6 +16,7 @@ public record AdminReportTargetDto(
         @Schema(description = "대상이 이미 지워졌으면 false(모임 삭제·탈퇴 등) — 미리보기가 비어 있다") boolean targetExists,
         Long ownerId,
         String ownerUsername,
+        @Schema(nullable = true, description = "정지가 풀리는 시각 — null 이거나 지났으면 정지 아님, 9999-12-31 이면 영구") @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime ownerSuspendedUntil,
         @Schema(description = "글·응원이 속한 모임(MEMBER 면 null)") Long groupId,
         String groupName,
         @Schema(description = "FEED_POST: 캡션, CHEER: 응원 문구, MEMBER: 닉네임") String text,

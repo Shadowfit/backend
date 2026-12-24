@@ -51,6 +51,7 @@ public class GroupFeedService {
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
     private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.service.member.ConsentService consentService;
 
     @Transactional(readOnly = true)
     public GroupFeedResponseDto feed(Long groupId, Long memberId, Long beforeSeq, int size) {
@@ -111,6 +112,7 @@ public class GroupFeedService {
      */
     @Transactional
     public List<EventCheerDto> cheer(Long groupId, Long seq, Long memberId, String message) {
+        consentService.requireCommunity(memberId);
         GroupEvent event = target(groupId, seq, memberId);
         profanityFilter.check(message);
         String text = message.strip();
@@ -156,9 +158,9 @@ public class GroupFeedService {
         groupService.assertActiveMember(groupId, memberId);
         GroupEvent event = groupEventRepository.findByGroupIdAndSeq(groupId, seq)
                 .orElseThrow(() -> new BusinessException(ErrorCode.GROUP_EVENT_NOT_FOUND));
-        // 차단 관계인 사람의 글, 숨김·삭제된 글, 내가 신고한 글에는 반응·응원을 못 단다 —
+        // 차단 관계이거나 정지 중인 사람의 글, 숨김·삭제된 글, 내가 신고한 글에는 반응·응원을 못 단다 —
         // 피드에서 안 보이는 글이므로 «없는 글» 과 같은 404.
-        if (event.getSender() != null && memberBlockService.isBlockedBetween(memberId, event.getSender().getId())) {
+        if (event.getSender() != null && memberBlockService.isHiddenFrom(memberId, event.getSender().getId())) {
             throw new BusinessException(ErrorCode.GROUP_EVENT_NOT_FOUND);
         }
         if (event.getModerationStatus() != null || contentReportRepository.existsByReporterIdAndTargetTypeAndTargetId(

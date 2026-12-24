@@ -43,6 +43,7 @@ public class CustomUserDetails implements UserDetails {
         return true;
     }
 
+    // 기간 정지는 여기서 판정하지 않는다 — «지금» 이 필요한데 이 객체에는 Clock 이 없다. JwtAuthFilter 와 MemberService 가 본다.
     @Override
     public boolean isAccountNonLocked() {
         return true;

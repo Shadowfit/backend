@@ -1,5 +1,9 @@
 package com.shadowfit.controller;
 
+import org.springframework.web.bind.annotation.PostMapping;
+import com.shadowfit.dto.admin.AdminMemberSuspendRequestDto;
+import com.shadowfit.dto.moderation.ModerationRequestDto;
+import com.shadowfit.service.moderation.AdminModerationService;
 import com.shadowfit.dto.admin.AdminMemberDetailDto;
 import com.shadowfit.dto.admin.AdminMemberListItemDto;
 import com.shadowfit.service.admin.AdminInsightService;
@@ -14,7 +18,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.shadowfit.dto.admin.AdminMemberDeleteRequestDto;
+import com.shadowfit.global.security.auth.CustomUserDetails;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -33,6 +39,7 @@ public class AdminMemberController {
 
     private final AdminMemberService adminMemberService;
     private final AdminInsightService adminInsightService;
+    private final AdminModerationService adminModerationService;
 
     @Operation(summary = "회원 상세",
                description = "프로필 · 권한 · 세션 집계(전체·완료·평균 싱크로율·마지막 운동) · 참여 모임 · 최근 세션 10개. "
@@ -50,6 +57,27 @@ public class AdminMemberController {
     public ResponseEntity<Void> deleteMember(@PathVariable Long memberId,
                                              @Valid @RequestBody AdminMemberDeleteRequestDto body) {
         adminMemberService.deleteMember(memberId, body.confirmEmail());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "회원 정지",
+               description = "7일·30일·영구. 다음 요청부터 로그인·토큰 갱신·API 가 403(A009)이고 그 사람의 글·응원이 안 보인다. "
+                       + "이미 정지 중이면 지금부터 새 기간으로 바꾼다. 관리자 계정은 409(U011). 조치 기록에 남는다.")
+    @PostMapping("/{memberId}/suspend")
+    public ResponseEntity<Void> suspend(@PathVariable Long memberId,
+                                        @Valid @RequestBody AdminMemberSuspendRequestDto body,
+                                        @AuthenticationPrincipal CustomUserDetails admin) {
+        adminModerationService.suspend(memberId, body.period(), body.reason(), admin.getMember().getEmail());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "회원 정지 해제",
+               description = "바로 로그인할 수 있고 글·응원이 다시 보인다. 정지 중이 아니면 아무것도 하지 않는다(204).")
+    @PostMapping("/{memberId}/unsuspend")
+    public ResponseEntity<Void> unsuspend(@PathVariable Long memberId,
+                                          @Valid @RequestBody(required = false) ModerationRequestDto body,
+                                          @AuthenticationPrincipal CustomUserDetails admin) {
+        adminModerationService.unsuspend(memberId, body == null ? null : body.reason(), admin.getMember().getEmail());
         return ResponseEntity.noContent().build();
     }
 

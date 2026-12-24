@@ -34,6 +34,9 @@ public record AdminMemberDetailDto(
         @Schema(description = "완료 세션 수") long completedSessionCount,
         @Schema(nullable = true, description = "완료 세션 평균 싱크로율 (없으면 null)") Double averageSyncRate,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime lastSessionAt,
+        @Schema(nullable = true, description = "정지가 풀리는 시각 — null 이거나 지났으면 정지 아님, 9999-12-31 이면 영구") @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime suspendedUntil,
+        @Schema(description = "받은 신고 전체 — 회원 신고와 그 사람의 글·응원 신고를 합친 건수") long receivedReportCount,
+        @Schema(description = "그중 검토 전") long openReportCount,
         @Schema(description = "참여 중인 모임") List<GroupMembership> groups,
         @Schema(description = "최근 세션 10개 (최신순)") List<RecentSession> recentSessions
 ) {

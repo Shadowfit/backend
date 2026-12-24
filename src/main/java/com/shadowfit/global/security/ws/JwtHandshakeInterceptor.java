@@ -1,5 +1,7 @@
 package com.shadowfit.global.security.ws;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import com.shadowfit.global.security.jwt.JwtUtil;
 import com.shadowfit.model.group.GroupMemberStatus;
 import com.shadowfit.model.member.Member;
@@ -42,6 +44,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
     private final JwtUtil jwtUtil;
     private final MemberRepository memberRepository;
     private final GroupMemberRepository groupMemberRepository;
+    private final Clock clock;
 
     @Override
     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
@@ -63,6 +66,12 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
         Optional<Member> member = memberRepository.findByEmail(jwtUtil.getUserEmail(token));
         if (member.isEmpty()) {
             response.setStatusCode(HttpStatus.UNAUTHORIZED);
+            return false;
+        }
+
+        // /ws 는 JwtAuthFilter 를 지나치므로 정지도 여기서 본다(문서 40 R4).
+        if (member.get().isSuspendedAt(LocalDateTime.now(clock))) {
+            response.setStatusCode(HttpStatus.FORBIDDEN);
             return false;
         }
 

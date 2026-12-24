@@ -228,6 +228,9 @@ sourceSets {
 		// create-drop 이 같은 H2(jdbc:h2:mem:testdb, DB_CLOSE_DELAY=-1)를 쓰는 다른 컨텍스트의 테이블까지 지운다 —
 		// 16 으로 줄여 돌렸더니 193건이 «Table USERS not found» 로 실패했다(2026-12-04 로컬).
 		maxHeapSize = '2g'
+		// 같은 이유로 상한을 올린다(2026-12-24). 기본 32개를 넘자(회원 정지 시험이 새 조합을 더했다) CI 에서 DailyLogServiceConcurrencyTest 가
+		// 테이블을 잃고 3건 실패했다. Claude 선택(사용자 미확정): 64 — 지금 개수의 약 두 배. 힙이 모자라면 줄이지 말고 maxHeapSize 를 올린다.
+		systemProperty 'spring.test.context.cache.maxSize', '64'
 
 		// 아래 넷은 같은 문제의 서로 다른 사례다 — gradlew 에 준 -D 는 Gradle 자신의 JVM 에만
 		// 붙고 포크된 테스트 JVM 으로 자동 전달되지 않아, 그대로 두면 @EnabledIfSystemProperty 가

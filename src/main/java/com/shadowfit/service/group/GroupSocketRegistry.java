@@ -140,6 +140,18 @@ public class GroupSocketRegistry {
         dispatch(sessionsByMember.get(memberId), json);
     }
 
+    /** 이 회원의 연결을 전부 끊는다 — 정지(문서 40 R4). 다시 붙으려 하면 핸드셰이크가 막는다. */
+    public void disconnectMember(Long memberId) {
+        Map<String, Entry> sessions = sessionsByMember.get(memberId);
+        if (sessions == null) {
+            return;
+        }
+        for (Map.Entry<String, Entry> e : Map.copyOf(sessions).entrySet()) {
+            removeEntry(e.getKey(), e.getValue());
+            closeQuietly(e.getValue().session());
+        }
+    }
+
     private void dispatch(Map<String, Entry> sessions, String json) {
         if (sessions == null || sessions.isEmpty()) {
             return;

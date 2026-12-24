@@ -1,5 +1,14 @@
 package com.shadowfit.service.moderation;
 
+import com.shadowfit.repository.member.RefreshTokenRepository;
+import com.shadowfit.dto.admin.AdminMemberSuspendRequestDto;
+import com.shadowfit.model.member.UserRole;
+import com.shadowfit.repository.member.MemberRepository;
+import com.shadowfit.repository.notification.PushTokenRepository;
+import com.shadowfit.service.group.GroupSocketRegistry;
+import java.time.temporal.ChronoUnit;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.common.PageResponse;
@@ -48,6 +57,10 @@ public class AdminModerationService {
     private final ContentReportRepository reportRepository;
     private final ModerationActionRepository actionRepository;
     private final ObjectMapper objectMapper;
+    private final MemberRepository memberRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final PushTokenRepository pushTokenRepository;
+    private final GroupSocketRegistry groupSocketRegistry;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /** 신고된 대상 목록 — 첫 신고가 오래된 것부터(오래 기다린 것을 먼저 본다). {@code type} 이 null 이면 전부. */
@@ -94,7 +107,7 @@ public class AdminModerationService {
         return PageResponse.of(items, safePage, safeSize, total);
     }
 
-    /** 삭제 — 글·응원을 REMOVED 로, 검토 전 신고를 ACTIONED 로. 사용자 신고에는 없다(기각하거나 ③ 정지). */
+    /** 삭제 — 글·응원을 REMOVED 로, 검토 전 신고를 ACTIONED 로. 사용자 신고에는 없다(기각하거나 정지한다). */
     @Transactional
     public void remove(ReportTargetType type, Long targetId, String adminEmail, String reason) {
         if (type == ReportTargetType.MEMBER) {
@@ -119,6 +132,50 @@ public class AdminModerationService {
         moderatable(type, targetId).accept(null);
         reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
         record(adminEmail, ModerationActionType.RESTORE_CONTENT, type, targetId, reason);
+    }
+
+    /**
+     * 회원 정지(문서 40 R4) — 로그인·토큰 갱신·API 가 막히고 그 사람의 글·응원이 안 보인다(지우지 않는다). 이미 정지 중이면 지금부터
+     * 새 기간으로 바꾼다. 그 회원에 대한 검토 전 신고(MEMBER)는 ACTIONED 로 닫는다 — 글·응원 신고는 따로 판단할 일이라 남긴다.
+     *
+     * <p>기록의 사유 앞에 기간을 붙인다 — 조치 기록만 보고 «얼마나» 를 알 수 있어야 한다.
+     */
+    @Transactional
+    public void suspend(Long memberId, AdminMemberSuspendRequestDto.Period period, String reason, String adminEmail) {
+        Member member = memberRepository.findByIdForUpdate(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (member.getRole() == UserRole.ADMIN) {
+            throw new BusinessException(ErrorCode.ADMIN_SUSPEND_ADMIN_FORBIDDEN);
+        }
+        // DB 의 DATETIME 은 초 단위다 — 여기서 잘라 응답과 저장값이 같게 한다.
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
+        memberRepository.updateSuspendedUntil(memberId,
+                period.getDays() == null ? Member.SUSPENDED_FOREVER : now.plusDays(period.getDays()));
+        // 로그아웃과 같은 범위로 끊는다 — 갱신 경로와 푸시.
+        refreshTokenRepository.deleteByMemberId(memberId);
+        pushTokenRepository.deleteByMemberId(memberId);
+        reportRepository.resolveOpen(ReportTargetType.MEMBER, memberId, ReportStatus.ACTIONED, now, adminEmail);
+        record(adminEmail, ModerationActionType.SUSPEND, ReportTargetType.MEMBER, memberId,
+                period.getLabel() + (reason == null || reason.isBlank() ? "" : " · " + reason.strip()));
+        // 커밋된 뒤에 끊는다 — 먼저 끊으면 앱이 바로 다시 붙을 때 핸드셰이크가 아직 «정상» 을 본다.
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                groupSocketRegistry.disconnectMember(memberId);
+            }
+        });
+    }
+
+    /** 정지 해제 — 글·응원이 다시 보이고 바로 로그인할 수 있다. 정지 중이 아니면 아무것도 하지 않는다(기록도 없음, 멱등). */
+    @Transactional
+    public void unsuspend(Long memberId, String reason, String adminEmail) {
+        Member member = memberRepository.findByIdForUpdate(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (!member.isSuspendedAt(LocalDateTime.now(clock))) {
+            return;
+        }
+        memberRepository.updateSuspendedUntil(memberId, null);
+        record(adminEmail, ModerationActionType.UNSUSPEND, ReportTargetType.MEMBER, memberId, reason);
     }
 
     @Transactional(readOnly = true)
@@ -155,25 +212,26 @@ public class AdminModerationService {
                                           Map<ReportReason, Long> reasons, LocalDateTime first, LocalDateTime last) {
         Long ownerId = owner == null ? null : owner.getId();
         String ownerName = owner == null ? null : owner.getUsername();
+        LocalDateTime suspended = owner == null ? null : owner.getSuspendedUntil();
         return switch (t) {
             case FEED_POST -> {
                 GroupEvent e = em.find(GroupEvent.class, id);
                 if (e == null) {
-                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, null, null, null, null, null, count, reasons, first, last);
+                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, null, null, count, reasons, first, last);
                 }
                 JsonNode p = parse(e.getPayload());
-                yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, e.getGroup().getId(), e.getGroup().getName(),
+                yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, suspended, e.getGroup().getId(), e.getGroup().getName(),
                         text(p, "caption"), text(p, "photoUrl"), e.getModerationStatus(), count, reasons, first, last);
             }
             case CHEER -> {
                 EventCheer c = em.find(EventCheer.class, id);
                 if (c == null) {
-                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, null, null, null, null, null, count, reasons, first, last);
+                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, null, null, count, reasons, first, last);
                 }
-                yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, c.getEvent().getGroup().getId(),
+                yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, suspended, c.getEvent().getGroup().getId(),
                         c.getEvent().getGroup().getName(), c.getMessage(), null, c.getModerationStatus(), count, reasons, first, last);
             }
-            case MEMBER -> new AdminReportTargetDto(t, id, owner != null, ownerId, ownerName, null, null,
+            case MEMBER -> new AdminReportTargetDto(t, id, owner != null, ownerId, ownerName, suspended, null, null,
                     ownerName, owner == null ? null : owner.getProfileImageUrl(), null, count, reasons, first, last);
         };
     }

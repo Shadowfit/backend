@@ -47,7 +47,8 @@ class JwtHandshakeInterceptorTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        interceptor = new JwtHandshakeInterceptor(jwtUtil, memberRepository, groupMemberRepository);
+        interceptor = new JwtHandshakeInterceptor(jwtUtil, memberRepository, groupMemberRepository,
+                java.time.Clock.systemDefaultZone());
     }
 
     @Test

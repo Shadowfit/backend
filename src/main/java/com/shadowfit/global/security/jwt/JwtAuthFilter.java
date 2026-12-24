@@ -1,5 +1,8 @@
 package com.shadowfit.global.security.jwt;
 
+import com.shadowfit.global.error.AccountSuspendedException;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.error.ErrorResponseDto;
@@ -45,6 +48,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final CustomUserDetailsService customUserDetailsService;
     private final JwtUtil jwtUtil;
     private final ObjectMapper objectMapper;
+    private final Clock clock; // 정지 만료 판정의 «지금» — ClockConfig 빈(#640)
 
     /** DB 가 응답하지 않을 때 클라가 다시 시도하기까지 기다릴 초. 정확한 복구 시간을 아는 것이 아니라 «바로 재시도 폭주» 를 막는 값이다. */
     private static final String RETRY_AFTER_SECONDS = "5";
@@ -70,6 +74,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             //    5xx 가 아닌 4xx 로 집계돼 에러율 알림에 안 잡혔다. 체인을 이어가지 않고 여기서 503 으로 끊는다.
             respondUnavailable(response);
             return;
+        } catch (AccountSuspendedException e) {
+            // 정지는 다음 요청부터 바로 먹는다 — access 가 남아 있어도 매 요청 회원을 읽기 때문이다(문서 40 R4).
+            respond(response, e.getErrorCode(), e.getUserMessage());
+            return;
         }
 
         // try-with-resources 로 감싸는 이유: MDC 는 ThreadLocal 이고 톰캣 워커는 재사용된다.
@@ -82,12 +90,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private void respondUnavailable(HttpServletResponse response) throws IOException {
-        ErrorCode code = ErrorCode.SERVICE_UNAVAILABLE;
+        response.setHeader(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
+        respond(response, ErrorCode.SERVICE_UNAVAILABLE, ErrorCode.SERVICE_UNAVAILABLE.getMessage());
+    }
+
+    private void respond(HttpServletResponse response, ErrorCode code, String message) throws IOException {
         response.setStatus(code.getStatus());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setHeader(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS);
-        response.getWriter().write(objectMapper.writeValueAsString(ErrorResponseDto.of(code)));
+        response.getWriter().write(objectMapper.writeValueAsString(ErrorResponseDto.of(code, message)));
     }
 
     /** 인증 자체는 판단하지 못했는데 그 이유가 «토큰» 이 아니라 «의존 시스템(DB)» 인 경우. */
@@ -136,14 +147,19 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 return null;
             }
 
+            if (userDetails instanceof CustomUserDetails details
+                    && details.getMember().isSuspendedAt(LocalDateTime.now(clock))) {
+                throw new AccountSuspendedException(details.getMember().getSuspendedUntil());
+            }
+
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(
                             userDetails, null, userDetails.getAuthorities()));
 
             // 🔴 여기서 이메일을 로그에 찍지 않는다 (#411). 「누구였나」는 아래 반환값이
             //    MDC 로 들어가 모든 줄에 붙으므로, 이 자리에 한 줄 더 찍을 이유가 없다.
-            return userDetails instanceof CustomUserDetails details
-                    ? details.getMember().getId()
+            return userDetails instanceof CustomUserDetails principal
+                    ? principal.getMember().getId()
                     : null;
 
         } catch (DataAccessException | TransactionException e) {
@@ -151,6 +167,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             // 클래스명만 남긴다 — 메시지에 SQL·접속 정보가 섞일 수 있다.
             log.error("JWT 인증 중 DB 장애: {}", e.getClass().getSimpleName());
             throw new AuthDependencyUnavailableException();
+        } catch (AccountSuspendedException e) {
+            throw e; // 아래 catch 가 «토큰 문제» 로 삼키지 않게
         } catch (Exception e) {
             // 예외 메시지에 토큰이 섞여 나오지 않게 클래스명만 남긴다. JJWT 의 일부 예외는
             // 메시지에 토큰 조각을 담는다 — 그러면 위에서 지운 것이 여기로 되돌아온다.

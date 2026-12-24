@@ -47,7 +47,8 @@ public class MemberQueryRepositoryImpl implements MemberQueryRepository {
                         member.selectedPersona,
                         member.workoutLevel,
                         member.onboardingCompleted,
-                        member.createdAt))
+                        member.createdAt,
+                        member.suspendedUntil))
                 .from(member)
                 .where(whereOf(condition))
                 .orderBy(orderOf(sortKey, ascending))
