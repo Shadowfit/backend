@@ -18,7 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 신고(문서 40 R1·R2, 2026-12-03 결정).
@@ -41,6 +41,7 @@ public class ContentReportService {
     private final GroupMemberRepository groupMemberRepository;
     private final MemberRepository memberRepository;
     private final ModerationMetrics moderationMetrics;
+    private final TransactionTemplate tx;
     private final int autoHideThreshold;
 
     public ContentReportService(ContentReportRepository reportRepository,
@@ -49,6 +50,7 @@ public class ContentReportService {
                                 GroupMemberRepository groupMemberRepository,
                                 MemberRepository memberRepository,
                                 ModerationMetrics moderationMetrics,
+                                TransactionTemplate tx,
                                 @Value("${moderation.auto-hide-threshold:3}") int autoHideThreshold) {
         this.reportRepository = reportRepository;
         this.groupEventRepository = groupEventRepository;
@@ -56,12 +58,29 @@ public class ContentReportService {
         this.groupMemberRepository = groupMemberRepository;
         this.memberRepository = memberRepository;
         this.moderationMetrics = moderationMetrics;
+        this.tx = tx;
         this.autoHideThreshold = autoHideThreshold;
     }
 
-    /** 신고 — 같은 대상을 다시 신고하면 그대로 성공(멱등). */
-    @Transactional
+    /**
+     * 신고 — 같은 대상을 다시 신고하면 그대로 성공(멱등).
+     *
+     * <p>{@code @Transactional} 을 붙이지 않는다 — UNIQUE 위반을 트랜잭션 안에서 잡으면 커밋이 실패한다({@code MemberBlockService.block}
+     * 과 같은 이유). 저장·누적 판정은 한 트랜잭션으로 묶고 더블탭 판정만 밖에서 한다.
+     */
     public void report(Long reporterId, ReportRequestDto request) {
+        try {
+            tx.executeWithoutResult(s -> save(reporterId, request));
+        } catch (DataIntegrityViolationException e) {
+            // 더블탭 — exists 와 INSERT 사이로 같은 요청이 먼저 넣었다(UNIQUE). 원하는 상태는 이미 됐다.
+            if (!reportRepository.existsByReporterIdAndTargetTypeAndTargetId(
+                    reporterId, request.targetType(), request.targetId())) {
+                throw e;
+            }
+        }
+    }
+
+    private void save(Long reporterId, ReportRequestDto request) {
         ReportTargetType type = request.targetType();
         Long targetId = request.targetId();
         Member owner = ownerOf(reporterId, type, targetId);
@@ -72,19 +91,11 @@ public class ContentReportService {
             return;
         }
         String detail = request.detail() == null || request.detail().isBlank() ? null : request.detail().strip();
-        try {
-            reportRepository.saveAndFlush(ContentReport.builder()
-                    .reporter(memberRepository.getReferenceById(reporterId))
-                    .targetType(type).targetId(targetId).targetOwner(owner)
-                    .reason(request.reason()).detail(detail)
-                    .build());
-        } catch (DataIntegrityViolationException e) {
-            // 더블탭 — 위 exists 와 INSERT 사이로 같은 요청이 먼저 넣었다(UNIQUE). 원하는 상태는 이미 됐다.
-            if (!reportRepository.existsByReporterIdAndTargetTypeAndTargetId(reporterId, type, targetId)) {
-                throw e;
-            }
-            return;
-        }
+        reportRepository.saveAndFlush(ContentReport.builder()
+                .reporter(memberRepository.getReferenceById(reporterId))
+                .targetType(type).targetId(targetId).targetOwner(owner)
+                .reason(request.reason()).detail(detail)
+                .build());
         moderationMetrics.reported(type);
         hideIfThresholdReached(type, targetId);
     }

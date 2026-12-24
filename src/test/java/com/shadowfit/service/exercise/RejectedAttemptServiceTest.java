@@ -164,7 +164,7 @@ class RejectedAttemptServiceTest {
                 attempt(1).setSyncRate(-1.0).build(),
                 attempt(1).setSyncRate(Double.NaN).build(),
                 attempt(1).setTimestampSec(-0.1).build(),
-                attempt(1).setTimestampSec(3600.5).build(),
+                attempt(1).setTimestampSec(PoseDataValidationGate.MAX_TIMESTAMP_SEC + 0.5).build(),
                 attempt(1).setMinKneeAngle(-5.0).build(),
                 attempt(1).setMinKneeAngle(181.0).build(),
                 attempt(1).setTorsoTiltDeg(-1.0).build(),

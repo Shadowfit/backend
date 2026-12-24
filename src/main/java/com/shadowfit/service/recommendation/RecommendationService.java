@@ -74,7 +74,7 @@ public class RecommendationService {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        List<Session> recentCompleted = sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        List<Session> recentCompleted = sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 memberId, exerciseId, Status.COMPLETED, Limit.of(RECENT_SESSION_WINDOW));
 
         int coldStartLevel = coldStartLevel(member.getWorkoutLevel());
@@ -83,7 +83,7 @@ public class RecommendationService {
 
         if (recentCompleted.isEmpty()) {
             level = coldStartLevel;
-            reason = "아직 완료한 세션이 없어 프로필 기준 시작 난이도로 추천합니다.";
+            reason = "아직 측정된 운동 기록이 없어 프로필 기준 시작 난이도로 추천합니다.";
         } else {
             BigDecimal avgSyncRate = averageSyncRate(recentCompleted);
             double avg = avgSyncRate.doubleValue();
@@ -126,7 +126,6 @@ public class RecommendationService {
     private static BigDecimal averageSyncRate(List<Session> sessions) {
         BigDecimal sum = sessions.stream()
                 .map(Session::getAvgSyncRate)
-                .filter(java.util.Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         return sum.divide(BigDecimal.valueOf(sessions.size()), 2, RoundingMode.HALF_UP);
     }

@@ -207,8 +207,11 @@ public class MemberService{
      * 둘 다 «옛 토큰이 도착했다» 로 똑같이 보인다. 보수적인 쪽(끊는다)을 택했다 — 사용자는 이미
      * «다른 기기에서 로그인하면 로그아웃된다» 를 전제로 하므로 재로그인이 정책 안에 있고, 반대로
      * 관대하게 두면 탐지를 넣은 의미가 사라진다. 뒤집으려면 이 분기 하나만 바꾸면 된다.
+     *
+     * <p>{@code noRollbackFor} — 3번은 refresh 행을 지운 뒤 예외로 답한다. 기본 규칙대로면 그 예외가 삭제까지 롤백해
+     * 세션이 안 끊긴다. 다른 예외 분기는 쓰기 전에 던지므로 커밋돼도 바뀌는 것이 없다.
      */
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public LoginResponseDto reissue(ReissueRequestDto dto) {
         String presented = dto.getRefreshToken();
 

@@ -194,9 +194,9 @@ class ReattachTimeoutRaceTest {
     @Test
     @DisplayName("notifyAi=false 인 호출처는 통보를 적재하지 않는다")
     void 통보_비대상_호출처는_행을_만들지_않는다() {
-        // 서킷 OPEN(StartAnalysis 를 아예 안 보냄) · failSessionFast(방금 보낸 게 실패해서 걷어내는
+        // 서킷 OPEN(StartAnalysis 를 아예 안 보냄) · finishWithoutAi(방금 보낸 게 실패해서 걷어내는
         // 중) 두 경로가 쓰는 오버로드다. 여기서 통보하면 각각 도달 불가한 행이 쌓이거나(서킷)
-        // 자기호출로 왕복이 한 번 더 늘어난다(failSessionFast).
+        // 자기호출로 왕복이 한 번 더 늘어난다(finishWithoutAi).
         Session s = sessionAtTimeoutEdge();
         long before = outboxRepository.count();
 
@@ -236,7 +236,7 @@ class ReattachTimeoutRaceTest {
         Session s = raceIntoFailed();
         long after = outboxRepository.count();
 
-        // failSessionFast 가 도는 경우를 흉내낸다 — StopAnalysis 가 실패해 다시 걷어내려는 시도.
+        // finishWithoutAi 가 도는 경우를 흉내낸다 — StopAnalysis 가 실패해 다시 걷어내려는 시도.
         // 상태 가드에 걸려 false 로 빠지므로 통보도 늘지 않는다. 이것이 "자기호출이 한 라운드에서
         // 멈춘다"의 근거다.
         assertThat(sessionService.markAsFailedIfStillInProgress(s.getId(), LocalDateTime.now(), true))

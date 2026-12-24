@@ -98,8 +98,8 @@ class ReportServiceTest {
 
         when(sessionRepository.findSessionWithExerciseByIdAndMemberId(SESSION_ID, MEMBER_ID))
                 .thenReturn(Optional.of(session));
-        when(sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndIdNotOrderByStartTimeDesc(
-                anyLong(), anyLong(), any(Status.class), anyLong())).thenReturn(Optional.empty());
+        when(sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndStartTimeBeforeOrderByStartTimeDesc(
+                anyLong(), anyLong(), any(Status.class), any())).thenReturn(Optional.empty());
     }
 
     @Test
@@ -260,8 +260,8 @@ class ReportServiceTest {
                 .avgSyncRate(new BigDecimal("70.0"))
                 .caloriesBurned(new BigDecimal("40.0"))
                 .build();
-        when(sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndIdNotOrderByStartTimeDesc(
-                MEMBER_ID, session.getExercise().getId(), Status.COMPLETED, SESSION_ID))
+        when(sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndStartTimeBeforeOrderByStartTimeDesc(
+                MEMBER_ID, session.getExercise().getId(), Status.COMPLETED, session.getStartTime()))
                 .thenReturn(Optional.of(lastSession));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
@@ -289,8 +289,8 @@ class ReportServiceTest {
         report.setDetailedAnalysis(null);
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
         when(poseDataRepository.findFramesBySessionId(eq(SESSION_ID), any())).thenReturn(List.of());
-        when(sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndIdNotOrderByStartTimeDesc(
-                MEMBER_ID, session.getExercise().getId(), Status.COMPLETED, SESSION_ID))
+        when(sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndStartTimeBeforeOrderByStartTimeDesc(
+                eq(MEMBER_ID), eq(session.getExercise().getId()), eq(Status.COMPLETED), any()))
                 .thenReturn(Optional.of(last));
     }
 

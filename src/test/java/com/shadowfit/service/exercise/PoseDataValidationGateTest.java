@@ -99,9 +99,9 @@ class PoseDataValidationGateTest {
     }
 
     @Test
-    @DisplayName("timestamp_sec이 60분(3600초)을 넘으면 거부한다")
+    @DisplayName("timestamp_sec이 상한(6시간)을 넘으면 거부한다")
     void timestampOverMax_rejects() {
-        List<PoseDataRequest> batch = List.of(frame(3600.1, 70.0));
+        List<PoseDataRequest> batch = List.of(frame(PoseDataValidationGate.MAX_TIMESTAMP_SEC + 0.1, 70.0));
 
         assertThatThrownBy(() -> gate.validate(SESSION_ID, batch))
                 .isInstanceOf(BusinessException.class)
@@ -111,9 +111,9 @@ class PoseDataValidationGateTest {
     }
 
     @Test
-    @DisplayName("timestamp_sec 경계값(0, 3600)은 통과한다")
+    @DisplayName("timestamp_sec 경계값(0, 상한)은 통과한다")
     void timestampBoundaries_pass() {
-        List<PoseDataRequest> batch = List.of(frame(0.0, 70.0), frame(3600.0, 70.0));
+        List<PoseDataRequest> batch = List.of(frame(0.0, 70.0), frame(3600.1, 70.0), frame(PoseDataValidationGate.MAX_TIMESTAMP_SEC, 70.0));
 
         assertThatCode(() -> gate.validate(SESSION_ID, batch)).doesNotThrowAnyException();
     }

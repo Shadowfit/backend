@@ -428,7 +428,7 @@ public class SessionService {
      *       아니라 "모름"이다. AI 가 요청을 받아 상태를 만들고 응답만 못 돌아왔을 수 있어, 안 보내면
      *       같은 누수가 남는다</li>
      *   <li>❌ 서킷 OPEN — StartAnalysis 를 아예 안 보냈다. 게다가 같은 서킷에 막혀 통보도 도달 못 한다</li>
-     *   <li>❌ {@code failSessionFast} — 방금 보낸 StopAnalysis 가 실패해서 걷어내는 중이다. 여기서
+     *   <li>❌ {@code finishWithoutAi} — 방금 보낸 StopAnalysis 가 실패해서 걷어내는 중이다. 여기서
      *       통보하면 자기가 자기를 부른다. 무한루프는 아니지만(두 번째엔 이미 FAILED 라 false)
      *       쓸모없는 gRPC 왕복이 한 번 더 생긴다</li>
      * </ul>

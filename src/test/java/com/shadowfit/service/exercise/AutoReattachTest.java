@@ -87,7 +87,7 @@ class AutoReattachTest {
                 new ReattachRequestBuilder(sessionService, poseDataRepository, referenceRepository,
                         mock(com.shadowfit.repository.exercise.RejectedAttemptRepository.class));
         service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
-                memberRepository, sessionService, referenceRepository,
+                memberRepository, sessionService, mock(SessionCompletionTx.class), referenceRepository,
                 circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
                 mock(ReferenceExtractionStatusService.class),
                 AiChannelPool.ofStubs(AI_ADDRESS, 1, "test-token", List.of(), List.of(blockingStub)), java.time.Clock.systemDefaultZone());

@@ -2,7 +2,9 @@ package com.shadowfit.service.group;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.shadowfit.global.security.ws.JwtHandshakeInterceptor;
+import com.shadowfit.model.group.GroupEventTypes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -54,7 +56,17 @@ public class GroupSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+        if (!GroupEventTypes.isClientPublishable(type)) {
+            log.warn("그룹 소켓으로 보낼 수 없는 type 이라 버린다 (groupId={}, memberId={})", groupId, senderId);
+            return;
+        }
+
         JsonNode payloadNode = frame.path("payload");
+        // photoUrl 은 서버(GroupShareService)만 적는다 — 타입과 무관하게 조회 때 서명되고, 글쓴이가 탈퇴하면
+        // 그 파일이 지워진다. 받아 주면 남의 사진을 열람하거나 지우게 할 수 있다.
+        if (payloadNode instanceof ObjectNode object) {
+            object.remove("photoUrl");
+        }
         String payload = payloadNode.isMissingNode() ? "{}" : payloadNode.toString();
 
         groupEventService.publish(groupId, senderId, type, payload);

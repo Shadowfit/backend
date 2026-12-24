@@ -20,6 +20,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -53,6 +54,7 @@ public class GroupFeedService {
     private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
     private final com.shadowfit.service.member.ConsentService consentService;
+    private final TransactionTemplate tx;
 
     @Transactional(readOnly = true)
     public GroupFeedResponseDto feed(Long groupId, Long memberId, Long beforeSeq, int size) {
@@ -110,9 +112,19 @@ public class GroupFeedService {
     /**
      * 응원 한마디 — 한 글에 회원당 한 줄(V27 UNIQUE). 있으면 문구를 바꾸고 없으면 만든다. 응답은 그 글의 응원 전부.
      * 리액션처럼 알림 · WS 발행은 없다 — 화면을 다시 열면 보인다.
+     *
+     * <p>첫 응원을 동시에 두 번 보내면 늦은 쪽이 UNIQUE 에 걸린다. 그 트랜잭션은 못 살리므로 새 트랜잭션으로 한 번 더 한다 —
+     * 이번에는 먼저 저장된 줄이 보여 문구 바꾸기가 된다. 그래서 {@code @Transactional} 을 붙이지 않는다.
      */
-    @Transactional
     public List<EventCheerDto> cheer(Long groupId, Long seq, Long memberId, String message) {
+        try {
+            return tx.execute(s -> writeCheer(groupId, seq, memberId, message));
+        } catch (DataIntegrityViolationException e) {
+            return tx.execute(s -> writeCheer(groupId, seq, memberId, message));
+        }
+    }
+
+    private List<EventCheerDto> writeCheer(Long groupId, Long seq, Long memberId, String message) {
         consentService.requireCommunity(memberId);
         GroupEvent event = target(groupId, seq, memberId);
         profanityFilter.check(message);

@@ -96,7 +96,7 @@ class SessionTimeoutSchedulerTest {
     void reconciledSessionIsNotFailed() {
         SessionRepository.TimeoutCandidate c = candidate(5L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c));
-        when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(eq(5L), any(LocalDateTime.class))).thenReturn(true);
+        when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(eq(5L), any(LocalDateTime.class), eq("timeout-pose-data"))).thenReturn(true);
 
         scheduler.checkAndTimeoutSessions();
 
@@ -108,7 +108,7 @@ class SessionTimeoutSchedulerTest {
     void reconcileConflictYields() {
         SessionRepository.TimeoutCandidate c = candidate(6L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
         when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c));
-        when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(eq(6L), any(LocalDateTime.class)))
+        when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(eq(6L), any(LocalDateTime.class), eq("timeout-pose-data")))
                 .thenThrow(new ObjectOptimisticLockingFailureException(Session.class, 6L));
 
         scheduler.checkAndTimeoutSessions();

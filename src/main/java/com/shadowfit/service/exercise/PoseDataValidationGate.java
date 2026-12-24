@@ -28,7 +28,7 @@ import java.util.List;
  * <p><b>timestamp_sec 상한의 의미 정정</b> — "세션 시작 시간 + 60분"이 아니다. 이 값은
  * {@code session.startTime} 기준이 아니라 <b>"첫 프레임 도착(또는 재부착) 기준 경과 시간"</b>이다
  * (재부착 시 리셋됨, {@code SessionRepository} 주석 참고). 그래서 여기서는 세션 시작 시각과
- * 무관하게 <b>절대 상한(60분)</b>으로만 사니티 체크한다 — 절대 다수 운동이 그보다 짧다는
+ * 무관하게 <b>절대 상한({@link #MAX_TIMESTAMP_SEC})</b>으로만 사니티 체크한다 — 절대 다수 운동이 그보다 짧다는
  * 상식적 가드레일이지, 실측으로 도출한 값은 아니다.
  */
 @Slf4j
@@ -40,7 +40,12 @@ public class PoseDataValidationGate {
     private static final int MAX_BATCH_SIZE = 1000;
     private static final double SYNC_RATE_MIN = 0.0;
     private static final double SYNC_RATE_MAX = 100.0;
-    private static final double MAX_TIMESTAMP_SEC = 3600.0; // 60분 — 절대 상한, session.startTime 무관
+    /**
+     * 첫 프레임 기준 경과 시간의 절대 상한 — 6시간. Claude 선택(사용자 미확정): 이 값은 «망가진 값» 을 거르는 용도라
+     * 실제 운동보다 넉넉해야 한다. 60분이던 때는 앱에 운동 길이 제한이 없어 1시간 넘은 회차가 조용히 버려졌다.
+     * 방치된 세션은 이 값이 아니라 유휴 타임아웃(10분)이 닫는다.
+     */
+    static final double MAX_TIMESTAMP_SEC = 6 * 3600.0;
 
     private final SessionMetrics sessionMetrics;
 

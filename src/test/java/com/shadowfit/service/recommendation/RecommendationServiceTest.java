@@ -58,7 +58,7 @@ class RecommendationServiceTest {
     void coldStart_usesWorkoutLevelBaseline() {
         Member member = memberWith(WorkoutLevel.INTERMEDIATE, SelectedPersona.BEGINNER);
         when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
-        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 eq(MEMBER_ID), anyLong(), eq(Status.COMPLETED), any())).thenReturn(List.of());
 
         NextSessionRecommendationResponseDto result = service.getNextSessionRecommendation(MEMBER_ID);
@@ -68,7 +68,7 @@ class RecommendationServiceTest {
         assertThat(result.targetReps()).isEqualTo(10 + (5 - 1) * 2); // 18
         assertThat(result.targetSyncRate()).isEqualByComparingTo("68.0"); // 60 + (5-1)*2
         assertThat(result.restTimeSec()).isEqualTo(90 - (5 - 1) * 5); // 70
-        assertThat(result.reason()).contains("아직 완료한 세션이 없어");
+        assertThat(result.reason()).contains("아직 측정된 운동 기록이 없어");
     }
 
     @Test
@@ -76,7 +76,7 @@ class RecommendationServiceTest {
     void coldStart_nullWorkoutLevel_usesMinLevel() {
         Member member = memberWith(null, SelectedPersona.BEGINNER);
         when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
-        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 eq(MEMBER_ID), anyLong(), eq(Status.COMPLETED), any())).thenReturn(List.of());
 
         NextSessionRecommendationResponseDto result = service.getNextSessionRecommendation(MEMBER_ID);
@@ -90,7 +90,7 @@ class RecommendationServiceTest {
         Member member = memberWith(WorkoutLevel.STARTER, SelectedPersona.BEGINNER); // 시작 level 1
         when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
         List<Session> recent = List.of(sessionWith("90.00"), sessionWith("88.00"), sessionWith("92.00"));
-        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 eq(MEMBER_ID), anyLong(), eq(Status.COMPLETED), any())).thenReturn(recent);
 
         NextSessionRecommendationResponseDto result = service.getNextSessionRecommendation(MEMBER_ID);
@@ -105,7 +105,7 @@ class RecommendationServiceTest {
         Member member = memberWith(WorkoutLevel.STARTER, SelectedPersona.BEGINNER); // 시작 level 1
         when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
         List<Session> recent = List.of(sessionWith("40.00"), sessionWith("35.00"), sessionWith("30.00"));
-        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 eq(MEMBER_ID), anyLong(), eq(Status.COMPLETED), any())).thenReturn(recent);
 
         NextSessionRecommendationResponseDto result = service.getNextSessionRecommendation(MEMBER_ID);
@@ -120,7 +120,7 @@ class RecommendationServiceTest {
         Member member = memberWith(WorkoutLevel.INTERMEDIATE, SelectedPersona.BEGINNER); // 시작 level 5
         when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
         List<Session> recent = List.of(sessionWith("70.00"), sessionWith("72.00"), sessionWith("75.00"));
-        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 eq(MEMBER_ID), anyLong(), eq(Status.COMPLETED), any())).thenReturn(recent);
 
         NextSessionRecommendationResponseDto result = service.getNextSessionRecommendation(MEMBER_ID);
@@ -135,7 +135,7 @@ class RecommendationServiceTest {
         Member member = memberWith(WorkoutLevel.EXPERT, SelectedPersona.BEGINNER); // 시작 level 9
         when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
         List<Session> recent = List.of(sessionWith("95.00"), sessionWith("96.00"), sessionWith("97.00"));
-        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 eq(MEMBER_ID), anyLong(), eq(Status.COMPLETED), any())).thenReturn(recent);
 
         NextSessionRecommendationResponseDto result = service.getNextSessionRecommendation(MEMBER_ID);
@@ -148,7 +148,7 @@ class RecommendationServiceTest {
     void rehabPersona_usesLowerBaseline() {
         Member member = memberWith(WorkoutLevel.STARTER, SelectedPersona.REHAB); // 시작 level 1
         when(memberRepository.findById(MEMBER_ID)).thenReturn(Optional.of(member));
-        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        when(sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 eq(MEMBER_ID), anyLong(), eq(Status.COMPLETED), any())).thenReturn(List.of());
 
         NextSessionRecommendationResponseDto result = service.getNextSessionRecommendation(MEMBER_ID);

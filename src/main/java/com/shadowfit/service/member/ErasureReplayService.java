@@ -9,7 +9,6 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -82,7 +81,6 @@ public class ErasureReplayService {
         return done;
     }
 
-    @Transactional
     public int purgeOldRecords() {
         int n = erasureRepository.deleteOlderThan(LocalDateTime.now(clock).minusDays(RETENTION_DAYS));
         if (n > 0) {

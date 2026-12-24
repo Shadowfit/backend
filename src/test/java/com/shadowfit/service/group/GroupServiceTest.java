@@ -54,6 +54,7 @@ class GroupServiceTest {
     @Mock private InviteCodeGenerator inviteCodeGenerator;
     @Mock private GroupInvitationRepository groupInvitationRepository;
     @Mock private GroupEventService groupEventService;
+    @Mock private GroupSocketRegistry groupSocketRegistry;
     @Mock private com.shadowfit.service.member.ConsentService consentService;
 
     private GroupService groupService;
@@ -63,7 +64,7 @@ class GroupServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         groupService = new GroupService(groupRepository, groupMemberRepository, memberRepository, inviteCodeGenerator,
-                groupInvitationRepository, groupEventService, new ObjectMapper(),
+                groupInvitationRepository, groupEventService, groupSocketRegistry, new ObjectMapper(),
                 new com.shadowfit.service.moderation.ProfanityFilter(), consentService);
         creator = newMember(MEMBER_ID, "creator");
         // 기본: 첫 번째로 뽑은 코드가 곧 통과한다. 충돌 시나리오는 개별 테스트에서 덮어쓴다.
@@ -365,7 +366,7 @@ class GroupServiceTest {
     @DisplayName("regenerateInviteCode — OWNER 면 새 코드로 바뀌고 이전 코드는 사라진다")
     void regenerateInviteCode_ownerGetsNewCode() {
         Group group = newGroup(creator);
-        when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+        when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         when(groupMemberRepository.findByGroupIdAndMemberId(GROUP_ID, MEMBER_ID))
                 .thenReturn(Optional.of(newMembership(group, creator, GroupRole.OWNER, GroupMemberStatus.ACTIVE)));
         when(inviteCodeGenerator.generate()).thenReturn("NEWCODE1");
@@ -381,7 +382,7 @@ class GroupServiceTest {
     void regenerateInviteCode_memberButNotOwner_throws() {
         Group group = newGroup(creator);
         Member plain = newMember(20L, "plain");
-        when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+        when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         when(groupMemberRepository.findByGroupIdAndMemberId(GROUP_ID, 20L))
                 .thenReturn(Optional.of(newMembership(group, plain, GroupRole.MEMBER, GroupMemberStatus.ACTIVE)));
 
@@ -396,7 +397,7 @@ class GroupServiceTest {
     @DisplayName("regenerateInviteCode — 멤버가 아니면(또는 LEFT) NOT_GROUP_MEMBER")
     void regenerateInviteCode_notMember_throws() {
         Group group = newGroup(creator);
-        when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+        when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         when(groupMemberRepository.findByGroupIdAndMemberId(GROUP_ID, 20L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> groupService.regenerateInviteCode(GROUP_ID, 20L))

@@ -41,7 +41,9 @@ class GoalServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new GoalService(goalRepository, sessionRepository, memberRepository, java.time.Clock.systemDefaultZone());
+        service = new GoalService(goalRepository, sessionRepository, memberRepository,
+                new org.springframework.transaction.support.TransactionTemplate(org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)),
+                java.time.Clock.systemDefaultZone());
     }
 
     @Test

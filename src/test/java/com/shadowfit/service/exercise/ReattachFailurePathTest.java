@@ -81,7 +81,7 @@ class ReattachFailurePathTest {
                 new ReattachRequestBuilder(sessionService, poseDataRepository, referenceRepository,
                         rejectedAttemptRepository);
         service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
-                memberRepository, sessionService, referenceRepository,
+                memberRepository, sessionService, mock(SessionCompletionTx.class), referenceRepository,
                 circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
                 mock(ReferenceExtractionStatusService.class),
                 AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(), List.of(blockingStub)), java.time.Clock.systemDefaultZone());

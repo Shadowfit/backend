@@ -360,7 +360,7 @@ class ExerciseSessionFlowIntegrationTest {
             Session session = createInProgressSession();
             Long sessionId = session.getId();
 
-            // 중복 배달 → AI 는 세션을 이미 지웠으므로 success=false → failSessionFast 가 하는 일
+            // 중복 배달 → AI 는 세션을 이미 지웠으므로 success=false → finishWithoutAi 가 하는 일
             assertThat(sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now()))
                     .isTrue();
             assertThat(sessionRepository.findById(sessionId).orElseThrow().getStatus())
@@ -389,7 +389,7 @@ class ExerciseSessionFlowIntegrationTest {
                     .isEqualTo(Status.COMPLETED);
 
             // 이제 중복 배달의 걷어내기가 도착 — IN_PROGRESS 가 아니므로 false 를 돌려주고 끝난다.
-            // 이 false 가 곧 «전이 지표를 올리지 않는다» 의 근거다(failSessionFast 의 if 조건).
+            // 이 false 가 곧 «전이 지표를 올리지 않는다» 의 근거다(finishWithoutAi 의 if 조건).
             assertThat(sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now()))
                     .isFalse();
 

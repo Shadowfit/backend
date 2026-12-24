@@ -72,7 +72,7 @@ class ReferenceExtractionFailureTest {
         when(stub.withDeadlineAfter(anyLong(), any())).thenReturn(stub);
 
         service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
-                memberRepository, sessionService, referenceRepository,
+                memberRepository, sessionService, mock(SessionCompletionTx.class), referenceRepository,
                 circuitBreakerRegistry, new SessionMetrics(new SimpleMeterRegistry()),
                 outboxEventRepository, reattachRequestBuilder, statusService,
                 AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of()), java.time.Clock.systemDefaultZone());

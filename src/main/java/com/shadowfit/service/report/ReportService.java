@@ -61,12 +61,12 @@ public class ReportService {
         Report report = reportRepository.findBySessionId(sessionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_NOT_FOUND));
 
-        // 3. 이전 동일 운동 세션 조회 — 현재 세션 자체가 뽑히지 않도록 제외(자기비교 버그 방지)
-        Optional<Session> lastSession = sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndIdNotOrderByStartTimeDesc(
+        // 3. 이전 동일 운동 세션 조회 — 지금 보는 세션보다 먼저 시작한 것만(자기 자신·나중 운동 제외)
+        Optional<Session> lastSession = sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndStartTimeBeforeOrderByStartTimeDesc(
                 currentSession.getMember().getId(),
                 currentSession.getExercise().getId(),
                 Status.COMPLETED,
-                currentSession.getId()
+                currentSession.getStartTime()
         );
 
         return buildReportResponse(currentSession, report, lastSession);

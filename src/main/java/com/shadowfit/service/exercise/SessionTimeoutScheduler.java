@@ -126,7 +126,8 @@ public class SessionTimeoutScheduler {
                         // pose_data 에 rep 이 있는데도 리포트가 안 만들어진다 (이슈 #98).
                         // #799 — FAILED 로 걷기 전에, 기록(pose_data)이 남은 세션은 그것만으로 완료시킨다.
                         // AI 완료 콜백이 재시도를 다 쓰고 사라진 경우 사용자가 한 운동이 FAILED 로 묻히지 않게.
-                        if (sessionCompletionTx.completeFromPoseDataIfStillInProgress(candidate.getId(), now)) {
+                        if (sessionCompletionTx.completeFromPoseDataIfStillInProgress(
+                                candidate.getId(), now, "timeout-pose-data")) {
                             log.warn("세션 타임아웃 — AI 결과 없이 pose_data 로 완료 - 세션 ID: {}, 멤버: {}, 운동: {}",
                                     candidate.getId(), candidate.getMemberId(), candidate.getExerciseName());
                             reconciledCount++;

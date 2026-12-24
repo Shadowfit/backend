@@ -12,8 +12,10 @@ import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.goal.GoalRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -36,10 +38,23 @@ public class GoalService {
     private final GoalRepository goalRepository;
     private final SessionRepository sessionRepository;
     private final MemberRepository memberRepository;
+    private final TransactionTemplate tx;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
-    @Transactional
+    /** 같은 종류의 목표가 이미 있으면 409. 동시에 두 번 와서 늦은 쪽이 UNIQUE 에 걸려도 같은 409 로 답한다. */
     public GoalResponseDto createGoal(Long memberId, GoalCreateRequestDto request) {
+        try {
+            return tx.execute(s -> insertGoal(memberId, request));
+        } catch (DataIntegrityViolationException e) {
+            // 그새 회원이 탈퇴한 경우(FK)와 가른다 — 행이 있을 때만 중복이다.
+            if (goalRepository.existsByMemberIdAndGoalType(memberId, request.goalType())) {
+                throw new BusinessException(ErrorCode.GOAL_TYPE_DUPLICATION);
+            }
+            throw e;
+        }
+    }
+
+    private GoalResponseDto insertGoal(Long memberId, GoalCreateRequestDto request) {
         if (goalRepository.existsByMemberIdAndGoalType(memberId, request.goalType())) {
             throw new BusinessException(ErrorCode.GOAL_TYPE_DUPLICATION);
         }

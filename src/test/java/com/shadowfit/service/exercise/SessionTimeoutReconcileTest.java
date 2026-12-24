@@ -110,7 +110,7 @@ class SessionTimeoutReconcileTest {
         saveRep(session, 1, 80.0);
         saveRep(session, 2, 90.0);
 
-        boolean done = sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now());
+        boolean done = sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now(), "timeout-pose-data");
 
         assertThat(done).isTrue();
         Session after = reload(session);
@@ -137,7 +137,7 @@ class SessionTimeoutReconcileTest {
         LocalDateTime start = LocalDateTime.now().minusMinutes(40).truncatedTo(ChronoUnit.SECONDS);
         Session session = inProgress(start, start.plusMinutes(8), null);
         saveRep(session, 1, 80.0);
-        sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now());
+        sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now(), "timeout-pose-data");
 
         sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
                 .setSessionId(session.getId()).setTotalReps(5).build());
@@ -155,7 +155,7 @@ class SessionTimeoutReconcileTest {
         Session session = inProgress(start, start.plusMinutes(5), ended);
         saveRep(session, 1, 70.0);
 
-        assertThat(sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now())).isTrue();
+        assertThat(sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now(), "timeout-pose-data")).isTrue();
 
         Session after = reload(session);
         assertThat(after.getEndTime()).isEqualTo(ended);
@@ -167,7 +167,7 @@ class SessionTimeoutReconcileTest {
     void noPoseData_leavesSessionAlone() {
         Session session = inProgress(LocalDateTime.now().minusMinutes(40), null, null);
 
-        boolean done = sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now());
+        boolean done = sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now(), "timeout-pose-data");
 
         assertThat(done).isFalse();
         Session after = reload(session);
@@ -185,7 +185,7 @@ class SessionTimeoutReconcileTest {
         failed.fail(LocalDateTime.now());
         sessionRepository.saveAndFlush(failed);
 
-        assertThat(sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now())).isFalse();
+        assertThat(sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now(), "timeout-pose-data")).isFalse();
         assertThat(reload(session).getStatus()).isEqualTo(Status.FAILED);
     }
 }

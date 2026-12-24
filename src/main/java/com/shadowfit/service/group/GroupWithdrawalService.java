@@ -48,6 +48,7 @@ public class GroupWithdrawalService {
     private final GroupMemberRepository groupMemberRepository;
     private final GroupEventRepository groupEventRepository;
     private final ObjectMapper objectMapper;
+    private final GroupSocketRegistry groupSocketRegistry;
 
     /**
      * 탈퇴할 회원의 그룹 관계를 정리하고, 커밋 뒤에 지워야 할 피드 사진 파일명을 돌려준다.
@@ -104,6 +105,7 @@ public class GroupWithdrawalService {
         groupEventRepository.findPayloadsBySenderId(memberId).forEach(p -> addPhotoName(photos, p));
         groupEventRepository.deleteBySenderId(memberId);
 
+        groupSocketRegistry.disconnectMemberAfterCommit(memberId);
         return new ArrayList<>(photos);
     }
 

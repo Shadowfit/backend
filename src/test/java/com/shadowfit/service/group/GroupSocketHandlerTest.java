@@ -5,6 +5,8 @@ import com.shadowfit.global.security.ws.JwtHandshakeInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.web.socket.CloseStatus;
@@ -99,6 +101,17 @@ class GroupSocketHandlerTest {
         WebSocketSession session = sessionWithAttributes(GROUP_ID, MEMBER_ID);
 
         handler.handleTextMessage(session, new TextMessage("not-json"));
+
+        verify(groupEventService, never()).publish(any(), any(), anyString(), anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SESSION_SHARED", "SESSION_COMPLETED", "MEMBER_JOINED", "session_shared", "SESSION_SHÁRED", "SESSION_SHARED "})
+    @DisplayName("서버가 만드는 글 타입은 발행하지 않는다 — DB 가 같다고 보는 변형(소문자·악센트)까지")
+    void handleTextMessage_serverOnlyType_doesNotPublish(String type) throws Exception {
+        WebSocketSession session = sessionWithAttributes(GROUP_ID, MEMBER_ID);
+
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"" + type + "\",\"payload\":{}}"));
 
         verify(groupEventService, never()).publish(any(), any(), anyString(), anyString());
     }

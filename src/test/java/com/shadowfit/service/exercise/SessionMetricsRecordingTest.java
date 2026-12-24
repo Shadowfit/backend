@@ -106,6 +106,7 @@ SessionMetricsRecordingTest {
         @Mock private ExercisesRepository exercisesRepository;
         @Mock private MemberRepository memberRepository;
         @Mock private SessionService sessionService;
+        @Mock private SessionCompletionTx sessionCompletionTx;
         @Mock private ExerciseReferenceRepository referenceRepository;
         @Mock private OutboxEventRepository outboxEventRepository;
         // 재부착 준비(ReattachRequestBuilder)는 이 테스트가 보는 경로가 안 쓴다.
@@ -130,7 +131,7 @@ SessionMetricsRecordingTest {
             when(blockingStub.withDeadlineAfter(anyLong(), any())).thenReturn(blockingStub);
 
             service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
-                    memberRepository, sessionService, referenceRepository,
+                    memberRepository, sessionService, sessionCompletionTx, referenceRepository,
                     circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
                     mock(ReferenceExtractionStatusService.class),
                     AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of(blockingStub)), java.time.Clock.systemDefaultZone());
@@ -293,7 +294,7 @@ SessionMetricsRecordingTest {
         }
 
         @Test
-        @DisplayName("중단 응답 success=false 면 session-missing 으로 기록하고 즉시 FAILED 로 걷어낸다")
+        @DisplayName("중단 응답 success=false 이고 저장된 회차가 없으면 session-missing 으로 기록하고 즉시 FAILED 로 걷어낸다")
         void stopAnalysis_sessionMissing_recordsAndFailsFast() {
             when(sessionService.markAsFailedIfStillInProgress(eq(7L), any(LocalDateTime.class))).thenReturn(true);
             stubStopResponse(false, "진행 중인 세션을 찾을 수 없습니다.");
@@ -313,6 +314,20 @@ SessionMetricsRecordingTest {
             CircuitBreaker.Metrics cb = circuitBreakerRegistry.circuitBreaker("aiServer-0").getMetrics();
             assertThat(cb.getNumberOfSuccessfulCalls()).isEqualTo(1);
             assertThat(cb.getNumberOfFailedCalls()).isZero();
+        }
+
+        @Test
+        @DisplayName("중단 응답 success=false 여도 저장된 회차로 완료되면 FAILED 로 걷지 않는다")
+        void stopAnalysis_sessionMissing_withPoseData_completes() {
+            when(sessionCompletionTx.completeFromPoseDataIfStillInProgress(
+                    eq(7L), any(LocalDateTime.class), eq("ai-session-missing-pose-data"))).thenReturn(true);
+            stubStopResponse(false, "진행 중인 세션을 찾을 수 없습니다.");
+
+            assertThat(service.stopAnalysis(7L, false)).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
+
+            verify(sessionService, never()).markAsFailedIfStillInProgress(anyLong(), any(LocalDateTime.class));
+            assertThat(stopResults("session-missing")).isEqualTo(1.0);
+            assertThat(transitions(Status.FAILED, "ai-session-missing")).isZero();
         }
 
         @Test

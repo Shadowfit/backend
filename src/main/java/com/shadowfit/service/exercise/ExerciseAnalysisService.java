@@ -51,6 +51,7 @@ public class ExerciseAnalysisService {
     private final ExercisesRepository exercisesRepository;
     private final MemberRepository memberRepository;
     private final SessionService sessionService;
+    private final SessionCompletionTx sessionCompletionTx;
     private final ExerciseReferenceRepository referenceRepository;
     private final CircuitBreakerRegistry circuitBreakerRegistry;
     private final SessionMetrics sessionMetrics;
@@ -687,7 +688,7 @@ public class ExerciseAnalysisService {
             sessionMetrics.aiStopResult("session-missing");
             log.warn("AI 에 세션 상태 없음 — 분석 결과 회수 불가 (sessionId: {}, 응답: {})",
                     sessionId, response.getMessage());
-            failSessionFast(sessionId, "ai-session-missing");
+            finishWithoutAi(sessionId, "ai-session-missing");
 
             // 재시도해도 AI 는 그 세션을 영영 모른다 — 터미널이다. SENT 로 찍으면 실제 결과 유실을
             // "전송 성공"으로 위장하게 된다.
@@ -798,14 +799,23 @@ public class ExerciseAnalysisService {
     }
 
     /**
-     * CompleteAnalysis 가 오지 않는 게 확정된 세션을 즉시 FAILED 로 걷어낸다 — 타임아웃 스케줄러
-     * (시작시간+예상시간+버퍼)를 기다릴 이유가 없다. startAnalysis 가 같은 상황에서 하는 처리와 대칭.
+     * CompleteAnalysis 가 오지 않는 게 확정된 세션을 즉시 끝낸다 — 타임아웃 스케줄러
+     * (시작시간+예상시간+버퍼)를 기다릴 이유가 없다.
+     *
+     * <p>저장된 회차(pose_data)가 있으면 그것만으로 <b>완료</b>시키고, 없을 때만 FAILED 로 걷는다. 스케줄러(#799)와 같은
+     * 순서다 — 여기서 곧장 FAILED 로 걷으면 스케줄러가 손댈 기회가 없어, 앱을 끄고 나간 사람의 기록은 살아나고
+     * 종료를 누른 사람의 기록은 묻힌다.
      *
      * @param source 지표 태그 — "같은 FAILED라도 어느 흐름이 걷었는지"가 운영상 다른 사건이므로
      *               호출부마다 구분한다({@link SessionMetrics#sessionTransition}).
      */
-    private void failSessionFast(Long sessionId, String source) {
+    private void finishWithoutAi(Long sessionId, String source) {
         try {
+            if (sessionCompletionTx.completeFromPoseDataIfStillInProgress(
+                    sessionId, LocalDateTime.now(clock), source + "-pose-data")) {
+                log.warn("AI 결과 없이 pose_data 로 완료 (sessionId: {}, source: {})", sessionId, source);
+                return;
+            }
             if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now(clock))) {
                 sessionMetrics.sessionTransition(Status.FAILED, source);
             }

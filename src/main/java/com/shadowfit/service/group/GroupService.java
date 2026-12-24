@@ -37,6 +37,7 @@ public class GroupService {
     private final InviteCodeGenerator inviteCodeGenerator;
     private final GroupInvitationRepository groupInvitationRepository;
     private final GroupEventService groupEventService;
+    private final GroupSocketRegistry groupSocketRegistry;
     private final ObjectMapper objectMapper;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
     private final com.shadowfit.service.member.ConsentService consentService;
@@ -156,9 +157,13 @@ public class GroupService {
      * 초대 코드를 새 값으로 갈아끼운다 — 코드가 유출됐을 때 그룹장이 쓰는 경로. 코드는 그룹당
      * 1개 고정이라(3-F 결정) 재발급이 곧 이전 코드의 폐기다. OWNER 만 할 수 있다 — 코드를 아는
      * 사람은 승인 없이 들어오므로, 그걸 무효화할 권한도 만든 사람에게만 둔다.
+     *
+     * <p>모임 행을 {@code FOR UPDATE} 로 잡는다. JPA 는 바뀐 필드만이 아니라 <b>모든 컬럼</b>을 다시 쓰므로, 잠금 없이
+     * 읽으면 그 사이 올라온 글이 올린 {@code next_seq} 를 옛 값으로 되돌린다. 그러면 다음 글이 이미 쓴 번호를 받아
+     * UNIQUE(group_id, seq) 에 걸리고, 실패는 롤백되므로 번호가 영영 안 넘어가 모임이 막힌다.
      */
     public InviteCodeResponseDto regenerateInviteCode(Long groupId, Long requesterId) {
-        Group group = groupRepository.findById(groupId)
+        Group group = groupRepository.findByIdForUpdate(groupId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.GROUP_NOT_FOUND));
         GroupMember membership = groupMemberRepository.findByGroupIdAndMemberId(groupId, requesterId)
                 .filter(gm -> gm.getStatus() == GroupMemberStatus.ACTIVE)
@@ -215,10 +220,11 @@ public class GroupService {
                 throw new BusinessException(ErrorCode.OWNER_MUST_TRANSFER_FIRST);
             }
             groupRepository.delete(group);
-            return;
+        } else {
+            membership.leave();
         }
-
-        membership.leave();
+        // 핸드셰이크에서만 멤버십을 보므로, 이미 열린 소켓은 끊지 않으면 나간 뒤의 글도 계속 받는다.
+        groupSocketRegistry.disconnectFromGroupAfterCommit(groupId, memberId);
     }
 
     /**

@@ -22,14 +22,14 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@code findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc}(BE-08 추천 입력) 검증 —
+ * {@code findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc}(BE-08 추천 입력) 검증 —
  * {@code Limit} 파생 쿼리가 실제로 개수를 제한하고 내림차순을 지키는지, status·exercise
  * 필터가 맞는지 확인한다. {@code RecommendationServiceTest}는 이 메서드를 mock하므로
  * 여기서 실제 쿼리로 확인한다.
  */
 @SpringBootTest
 @Transactional
-@DisplayName("SessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc 테스트 (BE-08)")
+@DisplayName("SessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc 테스트 (BE-08)")
 class SessionRepositoryRecommendationTest {
 
     @Autowired private SessionRepository sessionRepository;
@@ -65,7 +65,7 @@ class SessionRepositoryRecommendationTest {
         saveSession(squat, Status.COMPLETED, LocalDateTime.of(2026, 8, 4, 10, 0));
         saveSession(squat, Status.COMPLETED, LocalDateTime.of(2026, 8, 5, 10, 0));
 
-        List<Session> result = sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        List<Session> result = sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 member.getId(), squat.getId(), Status.COMPLETED, Limit.of(3));
 
         assertThat(result).hasSize(3);
@@ -81,7 +81,7 @@ class SessionRepositoryRecommendationTest {
         saveSession(squat, Status.COMPLETED, LocalDateTime.of(2026, 8, 1, 10, 0));
         saveSession(lunge, Status.COMPLETED, LocalDateTime.of(2026, 8, 2, 10, 0));
 
-        List<Session> result = sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        List<Session> result = sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 member.getId(), squat.getId(), Status.COMPLETED, Limit.of(3));
 
         assertThat(result).hasSize(1);
@@ -95,7 +95,7 @@ class SessionRepositoryRecommendationTest {
         saveSession(squat, Status.FAILED, LocalDateTime.of(2026, 8, 2, 10, 0));
         saveSession(squat, Status.COMPLETED, LocalDateTime.of(2026, 8, 3, 10, 0));
 
-        List<Session> result = sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        List<Session> result = sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 member.getId(), squat.getId(), Status.COMPLETED, Limit.of(10));
 
         assertThat(result).hasSize(1);
@@ -104,7 +104,7 @@ class SessionRepositoryRecommendationTest {
     @Test
     @DisplayName("0건 — 완료 세션이 없으면 빈 리스트")
     void noCompletedSessions_returnsEmptyList() {
-        List<Session> result = sessionRepository.findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+        List<Session> result = sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 member.getId(), squat.getId(), Status.COMPLETED, Limit.of(3));
 
         assertThat(result).isEmpty();

@@ -60,11 +60,10 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
     @Query("SELECT s.aiInstanceEndpoint FROM Session s WHERE s.id = :sessionId")
     Optional<String> findAiInstanceEndpointById(@Param("sessionId") Long sessionId);
 
-    // 현재 조회 중인 세션 자체를 "이전 세션"으로 잘못 뽑지 않도록 excludeSessionId로 제외
-    // (CodeRabbit 리뷰로 발견 — 현재 세션이 해당 운동의 가장 최근 완료 세션이면 자기 자신과
-    // 비교하는 조용한 버그가 있었음, ReportService.getSessionReport §3).
-    Optional<Session> findFirstByMemberIdAndExerciseIdAndStatusAndIdNotOrderByStartTimeDesc(
-            Long memberId, Long exerciseId, Status status, Long excludeSessionId
+    // «이전 세션» 은 지금 보는 세션보다 먼저 시작한 것 중 가장 최근 것이다. 시작 시각으로 자르므로 자기 자신도,
+    // 옛 리포트를 다시 열었을 때 그 뒤에 한 운동도 안 뽑힌다(ReportService.getSessionReport §3).
+    Optional<Session> findFirstByMemberIdAndExerciseIdAndStatusAndStartTimeBeforeOrderByStartTimeDesc(
+            Long memberId, Long exerciseId, Status status, LocalDateTime startTime
     );
 
     List<Session> findByMemberIdAndStartTimeBetween(Long memberId, LocalDateTime start, LocalDateTime end);
@@ -394,7 +393,8 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
     // ─── 다음 세션 강도 추천 (BE-08, recommendation-algorithm.md §6·§10) ──────────
 
     /**
-     * 최근 완료 세션 N개(내림차순) — {@code RecommendationService}의 입력.
+     * 최근 완료 세션 중 <b>측정된</b> N개(내림차순) — {@code RecommendationService}의 입력. 싱크로율이 null 인 세션은
+     * «0점» 이 아니라 «모름» 이라 뺀다.
      * {@code idx_session_member_status_start(member_id, status, start_time)}가 이미
      * {@code member_id·status} 등치 + {@code start_time} 정렬을 지원해, {@code ORDER BY DESC}를
      * 만나면 옵티마이저가 그 구간 끝으로 점프해 역순으로 걸으며 {@code LIMIT}에서 멈춘다
@@ -402,7 +402,7 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
      * {@code EXPLAIN ANALYZE} 0.4ms대, 읽은 행 3개. 계정 크기와 무관한 상수 비용이라 신규
      * 인덱스·캐싱 둘 다 불필요로 확정됐다).
      */
-    List<Session> findByMemberIdAndExerciseIdAndStatusOrderByStartTimeDesc(
+    List<Session> findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
             Long memberId, Long exerciseId, Status status, Limit limit);
 
     // ─── 출석 (AttendanceService, social-cheer-and-group-feed.md §3-B) ──────────────

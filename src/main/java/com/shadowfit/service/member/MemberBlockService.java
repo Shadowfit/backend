@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.HashSet;
 import java.util.List;
@@ -37,21 +38,20 @@ public class MemberBlockService {
     private final MemberBlockRepository blockRepository;
     private final MemberRepository memberRepository;
     private final Clock clock;
+    private final TransactionTemplate tx;
 
-    /** 차단 — 이미 막았으면 그대로 200(멱등). 자기 자신 400, 없는 회원 404. */
-    @Transactional
+    /**
+     * 차단 — 이미 막았으면 그대로 200(멱등). 자기 자신 400, 없는 회원 404.
+     *
+     * <p>{@code @Transactional} 을 붙이지 않는다. UNIQUE 위반은 그 트랜잭션을 롤백 전용으로 만들고 Hibernate 세션도 깨뜨려,
+     * 안에서 잡아 넘겨도 커밋이 실패한다. 그래서 저장만 트랜잭션으로 하고 위반은 밖에서 판정한다.
+     */
     public void block(Long blockerId, Long blockedId) {
         if (blockerId.equals(blockedId)) {
             throw new BusinessException(ErrorCode.BLOCK_SELF_NOT_ALLOWED);
         }
-        if (blockRepository.existsByBlockerIdAndBlockedId(blockerId, blockedId)) {
-            return;
-        }
-        Member blocked = memberRepository.findById(blockedId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        Member blocker = memberRepository.getReferenceById(blockerId);
         try {
-            blockRepository.saveAndFlush(MemberBlock.builder().blocker(blocker).blocked(blocked).build());
+            tx.executeWithoutResult(s -> insertIfAbsent(blockerId, blockedId));
         } catch (DataIntegrityViolationException e) {
             // 더블탭 — 위 exists 와 INSERT 사이로 같은 요청이 먼저 넣었다. 원하는 상태(«막음»)는 이미 됐다.
             // FK(그새 상대가 탈퇴)면 행이 없으므로 다시 던진다 — 리액션의 같은 분기와 같은 판단.
@@ -60,6 +60,16 @@ public class MemberBlockService {
             }
             log.debug("차단 중복 INSERT — 이미 있음 (blocker={}, blocked={})", blockerId, blockedId);
         }
+    }
+
+    private void insertIfAbsent(Long blockerId, Long blockedId) {
+        if (blockRepository.existsByBlockerIdAndBlockedId(blockerId, blockedId)) {
+            return;
+        }
+        Member blocked = memberRepository.findById(blockedId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        Member blocker = memberRepository.getReferenceById(blockerId);
+        blockRepository.saveAndFlush(MemberBlock.builder().blocker(blocker).blocked(blocked).build());
     }
 
     /** 해제 — 내가 막은 것만 풀린다. 없으면 그대로 200(멱등). 상대가 나를 막은 것은 내가 못 푼다. */

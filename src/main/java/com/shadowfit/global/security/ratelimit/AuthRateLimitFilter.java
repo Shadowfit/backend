@@ -16,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -91,31 +92,36 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (!properties.isEnabled() || !isProtected(request)) {
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        if (!properties.isEnabled() || !isProtected(request, path)) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String key = request.getRequestURI() + "|" + request.getRemoteAddr();
+        String key = path + "|" + request.getRemoteAddr();
         if (counter.increment(key) > properties.getIpPerWindow()) {
-            reject(request, response);
+            reject(path, response);
             return;
         }
         filterChain.doFilter(request, response);
     }
 
-    /** POST 만 본다 — 같은 경로의 preflight(OPTIONS)까지 세면 브라우저가 한도를 절반 먹는다. */
-    private boolean isProtected(HttpServletRequest request) {
+    /**
+     * POST 만 본다 — 같은 경로의 preflight(OPTIONS)까지 세면 브라우저가 한도를 절반 먹는다.
+     * {@code path} 는 디코딩한 경로여야 한다 — {@code getRequestURI()} 는 원문이라 {@code /member/%6Cogin} 이 컨트롤러에는
+     * 닿으면서 여기는 빠져나간다.
+     */
+    private boolean isProtected(HttpServletRequest request, String path) {
         return "POST".equalsIgnoreCase(request.getMethod())
-                && PROTECTED_PATHS.contains(request.getRequestURI());
+                && PROTECTED_PATHS.contains(path);
     }
 
-    private void reject(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private void reject(String path, HttpServletResponse response) throws IOException {
         ErrorCode code = ErrorCode.TOO_MANY_AUTH_REQUESTS;
         // 🔴 IP 를 로그에 찍지 않는다. 이 줄은 «제한이 걸렸다» 를 알리는 용도고,
         //    누구였는지가 필요하면 같은 줄의 cid 로 접근 로그를 되짚는다.
         log.warn("인증 경로 시도 제한 초과 — path={}, 창 {}초, 한도 {}회",
-                request.getRequestURI(), properties.getWindowSeconds(), properties.getIpPerWindow());
+                path, properties.getWindowSeconds(), properties.getIpPerWindow());
 
         response.setStatus(code.getStatus());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

@@ -4,6 +4,8 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -142,13 +144,45 @@ public class GroupSocketRegistry {
 
     /** 이 회원의 연결을 전부 끊는다 — 정지(문서 40 R4). 다시 붙으려 하면 핸드셰이크가 막는다. */
     public void disconnectMember(Long memberId) {
-        Map<String, Entry> sessions = sessionsByMember.get(memberId);
+        disconnect(sessionsByMember.get(memberId), null);
+    }
+
+    /**
+     * 커밋된 뒤에 이 회원의 «이 모임» 연결만 끊는다 — 모임 나가기. 다른 모임 연결은 그대로 둔다.
+     * 먼저 끊으면 바로 다시 붙을 때 핸드셰이크가 아직 «멤버» 를 보고, 롤백되면 멀쩡한 회원만 끊긴다.
+     */
+    public void disconnectFromGroupAfterCommit(Long groupId, Long memberId) {
+        afterCommit(() -> disconnect(sessionsByMember.get(memberId), groupId));
+    }
+
+    /** 커밋된 뒤에 이 회원의 연결을 전부 끊는다 — 회원 탈퇴. */
+    public void disconnectMemberAfterCommit(Long memberId) {
+        afterCommit(() -> disconnectMember(memberId));
+    }
+
+    private static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
+    /** {@code groupId} 가 null 이면 전부. */
+    private void disconnect(Map<String, Entry> sessions, Long groupId) {
         if (sessions == null) {
             return;
         }
         for (Map.Entry<String, Entry> e : Map.copyOf(sessions).entrySet()) {
-            removeEntry(e.getKey(), e.getValue());
-            closeQuietly(e.getValue().session());
+            if (groupId == null || groupId.equals(e.getValue().groupId())) {
+                removeEntry(e.getKey(), e.getValue());
+                closeQuietly(e.getValue().session());
+            }
         }
     }
 

@@ -93,7 +93,10 @@ public class SessionCompletionTx {
         // 칼로리도 AI 값(request.getCaloriesBurned())을 쓰지 않는다 — AI 는 체중을 몰라 늘 0.0 을 보낸다
         // (exercise_servicer.py «칼로리 계산은 추후»). 체중을 가진 여기서 시작~완료 시각으로 추정하고,
         // 체중이 없으면 null(«측정 안 됨»)이다(CalorieEstimator). 완료 시각을 먼저 정해 두 값이 같은 구간을 보게 한다.
-        LocalDateTime completedAt = LocalDateTime.now(clock);
+        // 사용자가 누른 종료 시각이 있으면 그것을 지킨다 — 콜백은 재시도로 최대 10분 늦을 수 있어(#799) 현재 시각을 쓰면
+        // 그만큼 운동 시간·칼로리가 부풀려진다.
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime completedAt = session.getEndTime() == null ? now : reconciledCompletedAt(session, now);
         java.math.BigDecimal calories = calorieEstimator.estimate(
                 session.getMember().getWeight(), session.getStartTime(), completedAt);
 
@@ -147,10 +150,14 @@ public class SessionCompletionTx {
      *
      * <p>AI 콜백과 동시에 돌면 낙관적 락 예외가 난다 — 호출 측이 잡고 양보한다(AI 결과 우선, 기존 계약).
      *
+     * <p><b>부르는 곳</b> — 타임아웃 스케줄러({@code timeout-pose-data})와, 종료를 눌렀는데 AI 가 세션을 모른다고 답한
+     * 경우({@code ai-session-missing-pose-data}, {@code ExerciseAnalysisService.stopAnalysis}).
+     *
+     * @param source 완료 전이 지표의 source 태그
      * @return 이번 호출이 완료시켰으면 {@code true}, IN_PROGRESS 가 아니거나 기록이 없으면 {@code false}
      */
     @Transactional
-    public boolean completeFromPoseDataIfStillInProgress(Long sessionId, LocalDateTime now) {
+    public boolean completeFromPoseDataIfStillInProgress(Long sessionId, LocalDateTime now, String source) {
         Session session = sessionRepository.findById(sessionId).orElse(null);
         if (session == null || session.getStatus() != Status.IN_PROGRESS) {
             return false;
@@ -178,7 +185,7 @@ public class SessionCompletionTx {
             outboxEventRepository.save(OutboxEvent.stopAnalysis(session.getId(), CorrelationIds.current()));
         }
 
-        finishCompletion(session, reps, rejectedAttempts, calories, "timeout-pose-data");
+        finishCompletion(session, reps, rejectedAttempts, calories, source);
         return true;
     }
 

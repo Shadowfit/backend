@@ -46,8 +46,8 @@ import java.time.Clock;
 @RequiredArgsConstructor
 public class RejectedAttemptService {
 
-    /** 세션 경과 상한 — {@code PoseDataValidationGate.MAX_TIMESTAMP_SEC} 와 같은 사니티 가드(60분). */
-    private static final double MAX_TIMESTAMP_SEC = 3600.0;
+    /** 세션 경과 상한 — 인정 반복과 같은 값이어야 한다. */
+    private static final double MAX_TIMESTAMP_SEC = PoseDataValidationGate.MAX_TIMESTAMP_SEC;
 
     private static final String INSERT_SQL =
             "INSERT INTO exercise_rejected_attempts " +

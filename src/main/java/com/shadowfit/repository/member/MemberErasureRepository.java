@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -38,6 +39,8 @@ public interface MemberErasureRepository extends JpaRepository<MemberErasure, Lo
             + "and not (m.createdAt = e.memberCreatedAt or (m.createdAt is null and e.memberCreatedAt is null))")
     long countIdReusedByOthers();
 
+    /** 트랜잭션을 여기 둔다 — 매일 작업이 같은 클래스의 메서드로 부르면 서비스 쪽 {@code @Transactional} 은 프록시를 안 타 무시된다. */
+    @Transactional
     @Modifying
     @Query("delete from MemberErasure e where e.erasedAt < :before")
     int deleteOlderThan(@Param("before") LocalDateTime before);
