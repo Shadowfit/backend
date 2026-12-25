@@ -28,6 +28,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -92,10 +93,14 @@ class SessionRestartRaceTest extends MySqlContainerSupport {
         Long previous = sessionStarter.start(dto, memberId).sessionId();
 
         CompletableFuture<StartedSession> restart = new TransactionTemplate(transactionManager).execute(tx -> {
-            jdbc.queryForList("SELECT id FROM exercise_sessions FORCE INDEX (idx_session_member_status_start)"
-                    + " WHERE member_id = ? AND status = 'IN_PROGRESS' FOR UPDATE", memberId);
+            // 시작의 활성 세션 확인은 두 인덱스 중 어느 쪽으로도 읽을 수 있다. 한쪽만 잠그면 다른 쪽을 고른 날은 기다리지 않고
+            // «이미 진행 중» 으로 끝나 이 시험이 뜻을 잃으므로 둘 다 잠근다.
+            for (String index : List.of("idx_session_member_status_start", "idx_session_member_exercise_status_start")) {
+                jdbc.queryForList("SELECT id FROM exercise_sessions FORCE INDEX (" + index + ")"
+                        + " WHERE member_id = ? AND status = 'IN_PROGRESS' FOR UPDATE", memberId);
+            }
             CompletableFuture<StartedSession> f = CompletableFuture.supplyAsync(() -> sessionStarter.start(dto, memberId));
-            awaitLockWait();
+            awaitLockWait(f);
             assertThat(sessionService.markAsFailedIfStillInProgress(previous, LocalDateTime.now(), true)).isTrue();
             return f;
         });
@@ -111,7 +116,7 @@ class SessionRestartRaceTest extends MySqlContainerSupport {
     }
 
     /** 시작 트랜잭션이 세션 인덱스 잠금을 기다릴 때까지. 조회에 PROCESS 권한이 필요해 root 로 붙는다. */
-    private void awaitLockWait() {
+    private void awaitLockWait(CompletableFuture<?> start) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         try (Connection root = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword())) {
             while (System.nanoTime() < deadline) {
@@ -121,6 +126,7 @@ class SessionRestartRaceTest extends MySqlContainerSupport {
                     rs.next();
                     if (rs.getInt(1) > 0) return;
                 }
+                if (start.isDone()) start.join();   // 기다리지 않고 끝났으면 그 이유(예외)를 그대로 드러낸다
                 Thread.sleep(20);
             }
         } catch (Exception e) {
