@@ -1,8 +1,8 @@
 package com.shadowfit.service.member;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.global.observability.CorrelationIds;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.outbox.OutboxEvent;
@@ -77,7 +77,7 @@ public class MemberPurgeService {
         JsonNode node;
         try {
             node = objectMapper.readTree(event.getPayload());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("삭제 이벤트 페이로드를 읽을 수 없다 (id=" + event.getId() + ")", e);
         }
 
@@ -90,7 +90,7 @@ public class MemberPurgeService {
         }
         if (node.has("photos")) {
             for (JsonNode n : node.get("photos")) {
-                feedPhotoStorage.deleteOrThrow(n.asText());     // 없는 파일은 성공, 지우다 I/O 가 실패하면 예외
+                feedPhotoStorage.deleteOrThrow(n.asString());     // 없는 파일은 성공, 지우다 I/O 가 실패하면 예외
             }
             handled = true;
         }
@@ -129,7 +129,7 @@ public class MemberPurgeService {
     private String quote(String s) {
         try {
             return objectMapper.writeValueAsString(s);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException(e);
         }
     }

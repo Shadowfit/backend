@@ -1,8 +1,8 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.shadowfit.global.security.ws.JwtHandshakeInterceptor;
 import com.shadowfit.model.group.GroupEventTypes;
 import lombok.RequiredArgsConstructor;
@@ -50,7 +50,7 @@ public class GroupSocketHandler extends TextWebSocketHandler {
             return;
         }
 
-        String type = frame.path("type").asText(null);
+        String type = frame.path("type").asString(null);
         if (type == null || type.isBlank()) {
             log.info("그룹 소켓 수신 프레임에 type이 없음 (groupId={}, memberId={})", groupId, senderId);
             return;

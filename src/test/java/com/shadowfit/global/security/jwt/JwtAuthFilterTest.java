@@ -1,9 +1,9 @@
 package com.shadowfit.global.security.jwt;
 
+import com.shadowfit.global.security.config.JacksonConfig;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shadowfit.global.observability.CorrelationIds;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.model.member.Member;
@@ -48,7 +48,7 @@ class JwtAuthFilterTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        filter = new JwtAuthFilter(customUserDetailsService, jwtUtil, new ObjectMapper().findAndRegisterModules(),
+        filter = new JwtAuthFilter(customUserDetailsService, jwtUtil, JacksonConfig.createMapper(),
                 java.time.Clock.systemDefaultZone());
     }
 

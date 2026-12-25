@@ -32,7 +32,7 @@ public class SecurityConfig {
     private final CustomAccessDeniedHandler accessDeniedHandler;
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final SecurityPathConfig securityPathConfig;
-    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+    private final tools.jackson.databind.ObjectMapper objectMapper;
     private final java.time.Clock clock;
 
     // 🔴 SecurityContextHolder 의 저장 전략을 건드리지 않는다 (이슈 #177, 2026-08-12).

@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.consent.ConsentItemDto;
 import com.shadowfit.dto.consent.ConsentRequestDto;
 import com.shadowfit.dto.login.CustomUserInfoDto;
@@ -168,8 +168,8 @@ class ConsentEnforcementIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"consents\":[{\"type\":\"COMMUNITY\",\"version\":\"v1\"}]}")).andExpect(status().isOk());
         String created = createGroup(token).andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
-        String code = objectMapper.readTree(created).get("inviteCode").asText();
-        String groupId = objectMapper.readTree(created).get("id").asText();
+        String code = objectMapper.readTree(created).get("inviteCode").asString();
+        String groupId = objectMapper.readTree(created).get("id").asString();
 
         // 다른 회원 — 코드를 알아도 동의 없이는 못 들어온다
         signup("commother", "comm-other@test.com",

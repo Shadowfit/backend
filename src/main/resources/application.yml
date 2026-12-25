@@ -13,14 +13,8 @@ spring:
 
   # 시간대 — 한국 전용 서비스 (협의 안건 #16, 갱신 15)
   # LocalDateTime 직렬화 형식 — § 12.5 결정과 정합 ("2026-05-28T10:00:03", timezone 마커 없음)
-  # jackson2 인 이유: Boot 4 의 기본은 Jackson 3 이고 우리 코드는 Jackson 2 다(build.gradle 의 spring-boot-jackson2).
-  jackson2:
-    time-zone: Asia/Seoul
-    serialization:
-      write-dates-as-timestamps: false
-  http:
-    converters:
-      preferred-json-mapper: jackson2
+  # 매퍼 설정은 여기 spring.jackson.* 이 아니라 JacksonConfig 의 빈이 정한다 — 빈을 직접 만들어서 이 키들은 적용되지 않는다.
+  # 날짜 형식은 DTO 의 @JsonFormat 이 정한다.
 
   # gRPC 서버(AI → Spring 콜백). port 를 빼면 기본값 9090 으로 떠서 관리 포트(management.server.port)와 부딪친다.
   # 핸들러 스레드 상한(#598)은 shadowfit.grpc.server.threads — GrpcServerExecutorConfig 주석에 근거(Hikari 15 에서 끌어낸 7)

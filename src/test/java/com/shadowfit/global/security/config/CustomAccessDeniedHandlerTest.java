@@ -1,8 +1,7 @@
 package com.shadowfit.global.security.config;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -19,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("CustomAccessDeniedHandler — 403 본문")
 class CustomAccessDeniedHandlerTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+    private final ObjectMapper objectMapper = JacksonConfig.createMapper();
 
     @Test
     @DisplayName("403 + A002 + JSON")
@@ -33,6 +32,6 @@ class CustomAccessDeniedHandlerTest {
         assertThat(response.getContentType()).startsWith("application/json");
         JsonNode body = objectMapper.readTree(response.getContentAsString());
         assertThat(body.get("status").asInt()).isEqualTo(403);
-        assertThat(body.get("code").asText()).isEqualTo("A002");
+        assertThat(body.get("code").asString()).isEqualTo("A002");
     }
 }

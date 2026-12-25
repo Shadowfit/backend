@@ -1,6 +1,7 @@
 package com.shadowfit.service.exercise;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.model.exercise.ExerciseReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("기준 깊이(ReferenceDepth) 테스트")
 class ReferenceDepthTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JacksonConfig.createMapper();
 
     private static ExerciseReference row(String json) {
         return ExerciseReference.builder().timestampSec(0.0).jointCoordinates(json).build();

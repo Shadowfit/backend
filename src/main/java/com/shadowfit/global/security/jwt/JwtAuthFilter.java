@@ -3,7 +3,7 @@ package com.shadowfit.global.security.jwt;
 import com.shadowfit.global.error.AccountSuspendedException;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.error.ErrorResponseDto;
 import com.shadowfit.global.observability.CorrelationIds;

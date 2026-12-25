@@ -1,7 +1,8 @@
 package com.shadowfit.service.member;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.outbox.OutboxEvent;
 import com.shadowfit.model.outbox.OutboxEventType;
@@ -35,7 +36,7 @@ import static org.mockito.Mockito.verify;
 @DisplayName("MemberPurgeService — 탈퇴 후 삭제 이벤트")
 class MemberPurgeServiceTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JacksonConfig.createMapper();
     private OutboxEventRepository outboxRepository;
     private PoseDataCleanupService poseDataCleanupService;
     private FeedPhotoStorage feedPhotoStorage;
@@ -102,7 +103,7 @@ class MemberPurgeServiceTest {
         }).toList();
         assertThat(nodes.stream().filter(n -> n.has("sessionIds")).count()).isEqualTo(1);
         List<String> photoRoundTrip = nodes.stream().filter(n -> n.has("photos"))
-                .flatMap(n -> { List<String> l = new ArrayList<>(); n.get("photos").forEach(x -> l.add(x.asText())); return l.stream(); })
+                .flatMap(n -> { List<String> l = new ArrayList<>(); n.get("photos").forEach(x -> l.add(x.asString())); return l.stream(); })
                 .collect(Collectors.toList());
         assertThat(photoRoundTrip).containsExactlyElementsOf(photos);
         assertThat(nodes.stream().noneMatch(n -> n.has("sessionIds") && n.has("photos"))).isTrue();

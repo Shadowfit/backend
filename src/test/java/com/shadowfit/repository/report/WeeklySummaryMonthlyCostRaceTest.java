@@ -1,6 +1,7 @@
 package com.shadowfit.repository.report;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
 import com.shadowfit.dto.report.detailreport.WorstSectionDto;
@@ -62,7 +63,7 @@ class WeeklySummaryMonthlyCostRaceTest extends MySqlContainerSupport {
     @Autowired private ReportRepository reportRepository;
     @Autowired private JdbcTemplate jdbcTemplate;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JacksonConfig.createMapper();
 
     private static final int HEAVY_USER_DAYS = 30;
     private static final int REPS_PER_SESSION = 30;

@@ -1,6 +1,6 @@
 package com.shadowfit.service.report;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.report.detailreport.ComparisonWithPreviousDto;
 import com.shadowfit.dto.report.detailreport.ExerciseSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;

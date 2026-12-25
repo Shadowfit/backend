@@ -1,7 +1,7 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.group.GroupEventResponseDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
@@ -102,7 +102,7 @@ public class GroupEventService {
         try {
             String json = objectMapper.writeValueAsString(GroupEventResponseDto.from(event, photoUrls));
             groupSocketRegistry.broadcast(event.getGroup().getId(), json);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("그룹 이벤트 직렬화 실패 (groupId={}, seq={})", event.getGroup().getId(), event.getSeq(), e);
         }
     }

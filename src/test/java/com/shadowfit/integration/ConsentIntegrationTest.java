@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.consent.ConsentItemDto;
 import com.shadowfit.dto.consent.ConsentRequestDto;
 import com.shadowfit.dto.login.CustomUserInfoDto;

@@ -1,7 +1,7 @@
 package com.shadowfit.global.security.ratelimit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.shadowfit.global.security.config.JacksonConfig;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.error.RateLimitExceededException;
 import jakarta.servlet.FilterChain;
@@ -47,9 +47,7 @@ class AuthRateLimitTest {
     }
 
     private static ObjectMapper mapper() {
-        // 운영에서는 Boot 가 구성한 ObjectMapper 가 주입된다. 여기서는 LocalDateTime 을
-        // 직렬화해야 하므로 JSR310 을 직접 붙인다 — 안 붙이면 본문 쓰기에서 터진다.
-        return new ObjectMapper().registerModule(new JavaTimeModule());
+        return JacksonConfig.createMapper();
     }
 
     @Nested

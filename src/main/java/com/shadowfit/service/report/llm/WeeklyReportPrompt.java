@@ -1,7 +1,8 @@
 package com.shadowfit.service.report.llm;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.report.weekly.RepCurvePointDto;
 import com.shadowfit.dto.report.weekly.WeeklySummaryResponseDto;
 import com.shadowfit.dto.report.weekly.WeeklyTotalsDto;
@@ -56,7 +57,7 @@ public final class WeeklyReportPrompt {
                                     "required", List.of("name", "value")))),
             "required", List.of("summary", "cited_metrics"));
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JacksonConfig.createMapper();
 
     private final String userText;
     private final Set<BigDecimal> allowedNumbers;
@@ -104,7 +105,7 @@ public final class WeeklyReportPrompt {
         }
         try {
             return new WeeklyReportPrompt(MAPPER.writeValueAsString(input), Set.copyOf(numbers));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("프롬프트 입력 직렬화 실패", e);
         }
     }

@@ -1,7 +1,7 @@
 package com.shadowfit.global.observability;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,12 +37,12 @@ class ProdJsonLogTest {
         }
 
         String json = lineWith(output, "json-marker");
-        JsonNode node = new ObjectMapper().readTree(json);
-        assertThat(node.path("level").asText()).isEqualTo("ERROR");
-        assertThat(node.path("cid").asText()).isEqualTo("cid-1");
-        assertThat(node.path("actor").asText()).isEqualTo("7");
-        assertThat(node.path("logger_name").asText()).isEqualTo(getClass().getName());
-        assertThat(node.path("stack_trace").asText()).contains("IllegalStateException: boom");
+        JsonNode node = JacksonConfig.createMapper().readTree(json);
+        assertThat(node.path("level").asString()).isEqualTo("ERROR");
+        assertThat(node.path("cid").asString()).isEqualTo("cid-1");
+        assertThat(node.path("actor").asString()).isEqualTo("7");
+        assertThat(node.path("logger_name").asString()).isEqualTo(getClass().getName());
+        assertThat(node.path("stack_trace").asString()).contains("IllegalStateException: boom");
 
         assertThat(lineWith(output, "text-marker")).contains("[cid-1|·|7]").doesNotStartWith("{");
     }

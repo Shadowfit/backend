@@ -1,6 +1,6 @@
 package com.shadowfit.service.report;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.report.PoseFrameGrouping;
 import com.shadowfit.dto.report.PoseFrameProjection;
 import com.shadowfit.dto.report.RejectedAttemptProjection;

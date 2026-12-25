@@ -1,7 +1,8 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.model.group.Group;
@@ -67,7 +68,7 @@ class GroupEventServiceTest {
     @Test
     @DisplayName("publish — 그룹이 없으면 GROUP_NOT_FOUND, 저장·방송 모두 일어나지 않는다")
     void publish_groupNotFound_throwsAndSkipsSideEffects() {
-        GroupEventService service = newService(new ObjectMapper());
+        GroupEventService service = newService(JacksonConfig.createMapper());
         when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.publish(GROUP_ID, SENDER_ID, "REP_COMPLETED", "{}"))
@@ -82,7 +83,7 @@ class GroupEventServiceTest {
     @Test
     @DisplayName("publish — senderId가 존재하지 않는 사용자면 USER_NOT_FOUND")
     void publish_unknownSender_throws() {
-        GroupEventService service = newService(new ObjectMapper());
+        GroupEventService service = newService(JacksonConfig.createMapper());
         when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         stubSenderIsActiveMember();
         when(memberRepository.findById(SENDER_ID)).thenReturn(Optional.empty());
@@ -97,7 +98,7 @@ class GroupEventServiceTest {
     @DisplayName("publish — senderId가 그룹의 ACTIVE 멤버가 아니면 NOT_GROUP_MEMBER, 저장·방송 모두 일어나지 않는다"
             + " (핸드셰이크 이후 탈퇴하고도 살아있는 연결로 발행을 시도하는 경우)")
     void publish_senderNotActiveMember_throwsAndSkipsSideEffects() {
-        GroupEventService service = newService(new ObjectMapper());
+        GroupEventService service = newService(JacksonConfig.createMapper());
         when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         when(groupMemberRepository.existsByGroupIdAndMemberIdAndStatus(GROUP_ID, SENDER_ID, GroupMemberStatus.ACTIVE))
                 .thenReturn(false);
@@ -115,7 +116,7 @@ class GroupEventServiceTest {
     @Test
     @DisplayName("publish — senderId가 null이면(시스템 이벤트) 사용자 조회를 건너뛴다")
     void publish_nullSender_skipsMemberLookup() {
-        GroupEventService service = newService(new ObjectMapper());
+        GroupEventService service = newService(JacksonConfig.createMapper());
         when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         when(groupEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -128,7 +129,7 @@ class GroupEventServiceTest {
     @Test
     @DisplayName("publish — group.allocateNextSeq()로 채번한 seq로 이벤트를 저장하고, 직렬화해 그룹에 방송한다")
     void publish_success_savesAndBroadcasts() {
-        GroupEventService service = newService(new ObjectMapper());
+        GroupEventService service = newService(JacksonConfig.createMapper());
         when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         stubSenderIsActiveMember();
         when(memberRepository.findById(SENDER_ID)).thenReturn(Optional.of(sender));
@@ -151,7 +152,7 @@ class GroupEventServiceTest {
     @Test
     @DisplayName("publish — 연속 호출 시 group의 next_seq가 순차 증가한다")
     void publish_consecutiveCalls_incrementSeq() {
-        GroupEventService service = newService(new ObjectMapper());
+        GroupEventService service = newService(JacksonConfig.createMapper());
         when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         stubSenderIsActiveMember();
         when(memberRepository.findById(SENDER_ID)).thenReturn(Optional.of(sender));
@@ -166,10 +167,10 @@ class GroupEventServiceTest {
 
     @Test
     @DisplayName("publish — 직렬화에 실패하면 방송만 조용히 건너뛴다(예외를 던지지 않는다)")
-    void publish_serializationFailure_swallowsAndSkipsBroadcast() throws JsonProcessingException {
+    void publish_serializationFailure_swallowsAndSkipsBroadcast() throws JacksonException {
         ObjectMapper failingMapper = org.mockito.Mockito.mock(ObjectMapper.class);
         when(failingMapper.writeValueAsString(any()))
-                .thenThrow(new JsonProcessingException("boom") {});
+                .thenThrow(new JacksonException("boom") {});
         GroupEventService service = newService(failingMapper);
         when(groupRepository.findByIdForUpdate(GROUP_ID)).thenReturn(Optional.of(group));
         stubSenderIsActiveMember();

@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
 import com.shadowfit.dto.report.detailreport.SessionReportResponseDto;
@@ -246,7 +246,7 @@ class ExerciseSessionFlowIntegrationTest {
 
             // then: 회차별 추이도 같은 precompute 에 함께 저장된다 — 조회 시점에 pose_data 를 다시
             // 스캔하지 않기 위해서다. worstSection.repNumber 로 추이의 worst 점을 찾을 수 있어야 한다.
-            SessionDetailedAnalysis analysis = new ObjectMapper()
+            SessionDetailedAnalysis analysis = JacksonConfig.createMapper()
                     .readValue(report.getDetailedAnalysis(), SessionDetailedAnalysis.class);
             assertThat(analysis.getRepTrend())
                     .extracting(RepSyncRateDto::getRepNumber).containsExactly(1, 2);

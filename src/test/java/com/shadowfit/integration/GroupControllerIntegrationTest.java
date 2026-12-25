@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.group.CreateGroupRequestDto;
 import com.shadowfit.dto.group.JoinGroupRequestDto;
 import com.shadowfit.dto.group.TransferOwnershipRequestDto;
@@ -271,7 +271,7 @@ class GroupControllerIntegrationTest {
                 .andExpect(jsonPath("$.inviteCode").isString())
                 .andReturn().getResponse().getContentAsString();
 
-        String code = objectMapper.readTree(json).get("inviteCode").asText();
+        String code = objectMapper.readTree(json).get("inviteCode").asString();
         assertThat(code).hasSize(8).matches("[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}");
         assertThat(groupRepository.existsByInviteCode(code)).isTrue();
     }
@@ -287,7 +287,7 @@ class GroupControllerIntegrationTest {
                 .andExpect(jsonPath("$.inviteCode").isString())
                 .andReturn().getResponse().getContentAsString();
 
-        String fresh = objectMapper.readTree(json).get("inviteCode").asText();
+        String fresh = objectMapper.readTree(json).get("inviteCode").asString();
         assertThat(fresh).hasSize(8).isNotEqualTo("TESTCD01");
         groupRepository.flush();
         assertThat(groupRepository.existsByInviteCode("TESTCD01")).isFalse();

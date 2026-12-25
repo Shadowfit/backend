@@ -1,6 +1,6 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.global.security.ws.JwtHandshakeInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +42,7 @@ class GroupSocketHandlerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        handler = new GroupSocketHandler(groupSocketRegistry, groupEventService, new ObjectMapper());
+        handler = new GroupSocketHandler(groupSocketRegistry, groupEventService, JacksonConfig.createMapper());
     }
 
     @Test

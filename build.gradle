@@ -53,9 +53,8 @@ dependencies {
 	// 다중사용자 실시간 동기화(그룹, WebSocket) — docs/decisions/multiuser-realtime-sync.md,
 	// 2026-08-30 사용자 confirm으로 채택 확정. Redis 스타터는 단일 인스턴스 1차 구현 범위 밖이라 안 넣는다.
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
-	// Boot 4 의 기본은 Jackson 3(tools.jackson)이다. 우리 코드는 아직 Jackson 2(com.fasterxml)라 호환 모듈을 쓴다.
-	// 이 모듈은 앞으로 없어진다 — Jackson 3 전환은 따로 한다(docs/decisions/spring-boot-4-migration-feasibility.md §5).
-	implementation 'org.springframework.boot:spring-boot-jackson2'
+	// JSON 은 Jackson 3(tools.jackson, webmvc 스타터가 가져옴)으로 다룬다. Jackson 2 도 클래스패스에 남는다 —
+	// springdoc(swagger-core)·jjwt-jackson 이 자기 안에서 쓴다. 우리 코드에서는 애너테이션(com.fasterxml.jackson.annotation, 3 도 같은 것)만 쓴다.
 	// RestClient.Builder 빈이 Boot 4 에서 이 스타터로 갈라져 나왔다(없으면 컨텍스트가 안 뜬다).
 	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 

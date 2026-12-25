@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.jayway.jsonpath.JsonPath;
 import com.shadowfit.dto.login.CustomUserInfoDto;
 import com.shadowfit.global.error.ErrorCode;
@@ -284,7 +284,7 @@ class AdminConsoleIntegrationTest {
         for (int i = 0; i < kneesDeg.length; i++) {
             frames.add(java.util.Map.of("timestampSec", i * 0.1, "jointCoordinates", landmarks(kneesDeg[i], true)));
         }
-        return new ObjectMapper().writeValueAsString(java.util.Map.of("source", "MANNEQUIN_3D", "frames", frames));
+        return JacksonConfig.createMapper().writeValueAsString(java.util.Map.of("source", "MANNEQUIN_3D", "frames", frames));
     }
 
     /**

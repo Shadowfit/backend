@@ -1,6 +1,6 @@
 package com.shadowfit.service.exercise;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
 import com.shadowfit.dto.report.detailreport.SessionReportResponseDto;
@@ -200,7 +200,7 @@ class RejectedAttemptCompletionTest {
 
         // precompute 된 JSON 에 새 필드가 박제된다
         String stored = reportRepository.findBySessionId(session.getId()).orElseThrow().getDetailedAnalysis();
-        SessionDetailedAnalysis analysis = new ObjectMapper().readValue(stored, SessionDetailedAnalysis.class);
+        SessionDetailedAnalysis analysis = JacksonConfig.createMapper().readValue(stored, SessionDetailedAnalysis.class);
         assertThat(analysis.getRejectedReps()).isEqualTo(2);
         assertThat(analysis.getRejectedRepsByReason()).containsExactly(Map.entry("DEPTH_NOT_CONFIRMED", 2));
 

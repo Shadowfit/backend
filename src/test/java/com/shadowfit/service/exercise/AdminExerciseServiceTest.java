@@ -1,6 +1,6 @@
 package com.shadowfit.service.exercise;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.admin.AdminExerciseDetailDto;
 import com.shadowfit.dto.admin.ExerciseCreateDto;
 import com.shadowfit.dto.admin.ExerciseThresholdResponseDto;
@@ -57,7 +57,7 @@ class AdminExerciseServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new AdminExerciseService(exercisesRepository, exerciseQueryRepository,
-                sessionRepository, exerciseReferenceRepository, categoryRepository, new ObjectMapper(), java.time.Clock.systemDefaultZone());
+                sessionRepository, exerciseReferenceRepository, categoryRepository, JacksonConfig.createMapper(), java.time.Clock.systemDefaultZone());
         // lenient — Update 쪽 일부 테스트는 categoryId 를 안 보내 이 스텁을 안 탄다.
         org.mockito.Mockito.lenient().when(categoryRepository.findById(categoryBack.getId()))
                 .thenReturn(Optional.of(categoryBack));

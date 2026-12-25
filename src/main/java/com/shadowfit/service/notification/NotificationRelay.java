@@ -1,7 +1,7 @@
 package com.shadowfit.service.notification;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.notification.NotificationDto;
 import com.shadowfit.service.group.GroupSocketRegistry;
 import lombok.RequiredArgsConstructor;
@@ -41,7 +41,7 @@ public class NotificationRelay {
         String json;
         try {
             json = objectMapper.writeValueAsString(Map.of("type", FRAME_TYPE, "notification", notification));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("알림 프레임 직렬화 실패 — 저장은 됐으므로 실시간 전달만 건너뛴다 (notificationId={})",
                     notification.getId(), e);
             return;

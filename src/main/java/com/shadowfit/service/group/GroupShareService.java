@@ -1,7 +1,7 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.group.GroupFeedResponseDto;
 import com.shadowfit.dto.group.ReactionSummaryDto;
 import com.shadowfit.global.error.BusinessException;
@@ -121,7 +121,7 @@ public class GroupShareService {
         p.put("photoUrl", photoName == null ? null : "/feed-photos/" + photoName);
         try {
             return objectMapper.writeValueAsString(p);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("공유 payload 직렬화 실패", e);
         }
     }

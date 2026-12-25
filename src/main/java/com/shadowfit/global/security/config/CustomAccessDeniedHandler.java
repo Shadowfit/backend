@@ -1,6 +1,6 @@
 package com.shadowfit.global.security.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.error.ErrorResponseDto;
 import jakarta.servlet.http.HttpServletRequest;
