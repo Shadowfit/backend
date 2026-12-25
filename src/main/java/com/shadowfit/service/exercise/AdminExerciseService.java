@@ -124,7 +124,7 @@ public class AdminExerciseService {
     /**
      * 운동 종목 수정 — 보낸 필드만 갱신한다({@link ExerciseUpdateDto} 주석).
      *
-     * <p>{@code findById}(캐시 미적용) 유지 — 캐시된 {@code findByIdCached} 는 detached 엔티티를
+     * <p>{@code findByIdForUpdate}(캐시 미적용) 유지 — 캐시된 {@code findByIdCached} 는 detached 엔티티를
      * 반환해 아래 setter 가 dirty-checking 에 안 잡히고 <b>조용히 무시된다</b>.
      * {@code updateThresholds} 와 같은 이유이고, 같은 이유로 {@code @CacheEvict} 도 함께 건다.
      */
@@ -133,7 +133,7 @@ public class AdminExerciseService {
     public AdminExerciseDetailDto updateExercise(Long exerciseId, ExerciseUpdateDto dto) {
         validateJsonOrThrow(dto.targetJoints());
 
-        Exercise exercise = findOrThrow(exerciseId);
+        Exercise exercise = findForUpdateOrThrow(exerciseId);
 
         // name·category 는 DB NOT NULL 이라 "안 보내는 것"은 허용하고 "보낸 값이 빈 것"만 막는다.
         // 이 검증은 엔티티가 아니라 서비스 몫이다(applyUpdate 의 null 체크와 성격이 다르다).
@@ -168,7 +168,7 @@ public class AdminExerciseService {
      * ① 커넥션을 쥔 채 네트워크를 기다리고 ② 롤백돼도 AI 는 이미 추출을 시작해 되돌아온 콜백이
      * 없는 경로로 정답지를 덮는다.
      *
-     * <p>{@code findById}(캐시 미적용)·{@code @CacheEvict} 는 {@link #updateExercise} 와 같은 이유다.
+     * <p>{@code findByIdForUpdate}(캐시 미적용)·{@code @CacheEvict} 는 {@link #updateExercise} 와 같은 이유다.
      *
      * @param afterCommit 커밋 <b>뒤에</b> 이전 경로(없으면 null)를 받아 실행된다. 롤백되면 안 불린다
      */
@@ -176,7 +176,7 @@ public class AdminExerciseService {
     @CacheEvict(cacheNames = "exercises", key = "#exerciseId")
     public AdminExerciseDetailDto attachReferenceVideo(Long exerciseId, String relativePath,
                                                        Consumer<String> afterCommit) {
-        Exercise exercise = findOrThrow(exerciseId);
+        Exercise exercise = findForUpdateOrThrow(exerciseId);
         String previous = exercise.attachReferenceVideo(relativePath);
         // 같은 트랜잭션에서 «추출 중» 으로 바꾼다 — 커밋 뒤 AI 의 역호출(PoseDataService.saveReferencePoses)이나
         // 접수 실패(ReferenceExtractionStatusService)가 READY/FAILED 로 닫는다. 롤백되면 상태도 같이 안 바뀐다.
@@ -197,7 +197,7 @@ public class AdminExerciseService {
      * 싱크로율 판정 기준 한 쌍(정석 good · 위험 warn, V34)을 바꾼다. 신규 세션부터 적용된다 — 세션 시작 때
      * AnalyzeRequest 로 AI 에 실려 가고 앱 응답에도 같이 나간다(진행 중 세션의 AI 상태는 시작 때 값을 쓴다).
      *
-     * <p>{@code findById}(캐시 미적용) 유지 — 캐시된 {@code findByIdCached} 는 detached 엔티티를 반환해 아래 변경이
+     * <p>{@code findByIdForUpdate}(캐시 미적용) 유지 — 캐시된 {@code findByIdCached} 는 detached 엔티티를 반환해 아래 변경이
      * dirty-checking 에 안 잡히고 조용히 무시된다. {@code @CacheEvict} 는 세션 시작 경로({@code findByIdCached})가
      * 새 값을 바로 보게 하려는 것이다 — 없으면 최대 1시간 동안 옛 기준으로 채점된다.
      */
@@ -214,7 +214,7 @@ public class AdminExerciseService {
             throw new BusinessException(ErrorCode.INVALID_SYNC_THRESHOLDS);
         }
 
-        Exercise exercise = exercisesRepository.findById(exerciseId)
+        Exercise exercise = exercisesRepository.findByIdForUpdate(exerciseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.EXERCISE_NOT_FOUND));
 
         log.info("운동 {} 판정 기준 변경: good {} -> {}, warn {} -> {}", exerciseId,
@@ -261,7 +261,7 @@ public class AdminExerciseService {
     @Transactional
     @CacheEvict(cacheNames = "exercises", key = "#exerciseId")
     public AdminExerciseDetailDto updateAnalysisSupport(Long exerciseId, boolean supported) {
-        Exercise exercise = findOrThrow(exerciseId);
+        Exercise exercise = findForUpdateOrThrow(exerciseId);
 
         // 켤 때의 필요조건 둘 — 코드(어느 분석기인가)와 기준 좌표(무엇과 비교하나). 코드를 먼저 보는
         // 이유는 그것이 더 앞선 질문이라서다: 코드가 없으면 기준 좌표를 뽑을 분석기도 정해지지 않는다.
@@ -418,7 +418,7 @@ public class AdminExerciseService {
             @CacheEvict(cacheNames = "exercises", key = "#exerciseId")
     })
     public AdminReferenceSummaryDto replaceReferencePoses(Long exerciseId, AdminReferencePosesDto dto) {
-        Exercise exercise = findOrThrow(exerciseId);
+        Exercise exercise = findForUpdateOrThrow(exerciseId);
         java.util.List<ExerciseReference> rows = new java.util.ArrayList<>(dto.frames().size());
         double previous = -1;
         for (AdminReferencePosesDto.Frame f : dto.frames()) {
@@ -510,6 +510,12 @@ public class AdminExerciseService {
         return new AdminReferenceSummaryDto(frameCount, source, duration,
                 depth.minKneeDeg(), depth.minHipDeg(), ReferenceDepth.verdict(depth.minKneeDeg()),
                 status, error, at);
+    }
+
+    /** 고치는 경로용 — 행을 잠근다. 이유는 {@link ExercisesRepository#findByIdForUpdate}. */
+    private Exercise findForUpdateOrThrow(Long exerciseId) {
+        return exercisesRepository.findByIdForUpdate(exerciseId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.EXERCISE_NOT_FOUND));
     }
 
     private Exercise findOrThrow(Long exerciseId) {

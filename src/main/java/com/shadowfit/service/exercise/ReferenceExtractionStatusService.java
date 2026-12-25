@@ -33,7 +33,7 @@ public class ReferenceExtractionStatusService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @CacheEvict(cacheNames = "exercises", key = "#exerciseId")
     public void markFailed(Long exerciseId, String reason) {
-        exercisesRepository.findById(exerciseId).ifPresentOrElse(
+        exercisesRepository.findByIdForUpdate(exerciseId).ifPresentOrElse(
                 exercise -> {
                     exercise.markReferenceFailed(reason);
                     log.warn("기준 좌표 등록 실패 기록 - 운동 ID: {}, 사유: {}", exerciseId, reason);

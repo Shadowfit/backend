@@ -70,7 +70,7 @@ public class GroupService {
 
     @Transactional(readOnly = true)
     public List<GroupResponseDto> listMyGroups(Long memberId) {
-        return groupMemberRepository.findAllByMemberIdAndStatus(memberId, GroupMemberStatus.ACTIVE).stream()
+        return groupMemberRepository.findAllWithGroupByMemberIdAndStatus(memberId, GroupMemberStatus.ACTIVE).stream()
                 .map(GroupMember::getGroup)
                 .map(GroupResponseDto::from)
                 .toList();
@@ -83,7 +83,7 @@ public class GroupService {
 
         assertActiveMember(groupId, requesterId);
 
-        List<GroupMember> members = groupMemberRepository.findAllByGroupIdAndStatus(groupId, GroupMemberStatus.ACTIVE);
+        List<GroupMember> members = groupMemberRepository.findAllWithMemberByGroupIdAndStatus(groupId, GroupMemberStatus.ACTIVE);
         return GroupDetailResponseDto.from(group, members);
     }
 

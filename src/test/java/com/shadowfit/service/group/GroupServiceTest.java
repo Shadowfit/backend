@@ -150,7 +150,7 @@ class GroupServiceTest {
                 .thenReturn(true);
         GroupMember membership = GroupMember.builder()
                 .group(group).member(creator).role(GroupRole.OWNER).status(GroupMemberStatus.ACTIVE).build();
-        when(groupMemberRepository.findAllByGroupIdAndStatus(GROUP_ID, GroupMemberStatus.ACTIVE))
+        when(groupMemberRepository.findAllWithMemberByGroupIdAndStatus(GROUP_ID, GroupMemberStatus.ACTIVE))
                 .thenReturn(List.of(membership));
 
         GroupDetailResponseDto detail = groupService.getGroupDetail(GROUP_ID, MEMBER_ID);

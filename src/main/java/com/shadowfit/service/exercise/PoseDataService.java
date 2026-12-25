@@ -386,7 +386,7 @@ public class PoseDataService {
      * </ul>
      * 예전엔 빈 목록을 조용히 무시해서 관리자 화면은 «등록했어요» 인데 기준은 안 바뀌는 일이 있었다.
      *
-     * <p>{@code findById}(캐시 미적용)로 읽는다 — 캐시된 {@code findByIdCached} 는 detached 라 상태 변경이
+     * <p>{@code findByIdForUpdate}(캐시 미적용)로 읽는다 — 캐시된 {@code findByIdCached} 는 detached 라 상태 변경이
      * dirty-checking 에 안 잡힌다. 같은 이유로 {@code exercises} 캐시도 비운다.
      *
      * @param errorMessage AI 가 실은 실패 사유(proto {@code ExtractRequest.error_message}). 비었으면 성공
@@ -397,7 +397,7 @@ public class PoseDataService {
             @CacheEvict(cacheNames = "exercises", key = "#exerciseId")
     })
     public void saveReferencePoses(Long exerciseId, List<com.shadowfit.grpc.PoseDataRequest> grpcList, String errorMessage) {
-        Exercise exercise = exercisesRepository.findById(exerciseId)
+        Exercise exercise = exercisesRepository.findByIdForUpdate(exerciseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.EXERCISE_NOT_FOUND));
 
         if (errorMessage != null && !errorMessage.isBlank()) {

@@ -80,7 +80,7 @@ class AdminExerciseServiceTest {
         @DisplayName("정상 변경 — 정석·위험 기준 한 쌍 갱신")
         void updateThresholds_success() {
             Exercise exercise = exercise();
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
             ThresholdUpdateDto dto = new ThresholdUpdateDto(new BigDecimal("85"), new BigDecimal("55"));
 
             ExerciseThresholdResponseDto result = service.updateThresholds(EXERCISE_ID, dto);
@@ -119,7 +119,7 @@ class AdminExerciseServiceTest {
         @DisplayName("good = 100 은 허용된다(상한 포함)")
         void updateThresholds_goodAtUpperBound_ok() {
             Exercise exercise = exercise();
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
 
             ExerciseThresholdResponseDto result = service.updateThresholds(EXERCISE_ID,
                     new ThresholdUpdateDto(new BigDecimal("100"), new BigDecimal("0.5")));
@@ -131,7 +131,7 @@ class AdminExerciseServiceTest {
         @Test
         @DisplayName("존재하지 않는 운동이면 EXERCISE_NOT_FOUND")
         void updateThresholds_exerciseNotFound_throws() {
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.empty());
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.empty());
             ThresholdUpdateDto dto = new ThresholdUpdateDto(new BigDecimal("80"), new BigDecimal("60"));
 
             assertThatThrownBy(() -> service.updateThresholds(EXERCISE_ID, dto))
@@ -281,7 +281,7 @@ class AdminExerciseServiceTest {
         @DisplayName("보낸 필드만 바뀌고 생략한 필드는 그대로 남는다")
         void update_onlySentFieldsChange() {
             Exercise exercise = exercise();
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
             ExerciseUpdateDto dto = new ExerciseUpdateDto(
                     "스쿼트(개선)", null, null, null, null, null, null);
 
@@ -296,7 +296,7 @@ class AdminExerciseServiceTest {
         @Test
         @DisplayName("name 을 빈 문자열로 보내면 INVALID_INPUT_VALUE")
         void update_blankName_throws() {
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise()));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise()));
             ExerciseUpdateDto dto = new ExerciseUpdateDto("   ", null, null, null, null, null, null);
 
             assertThatThrownBy(() -> service.updateExercise(EXERCISE_ID, dto))
@@ -309,7 +309,7 @@ class AdminExerciseServiceTest {
         @DisplayName("분석이 꺼진 종목은 code 를 바꿀 수 있다 — 자기 행은 중복 검사에서 제외")
         void update_code_whenDisabled_changes() {
             Exercise exercise = exercise(); // analysisSupported=false
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
             when(exercisesRepository.existsByCodeAndIdNot("SQUAT_V2", EXERCISE_ID)).thenReturn(false);
 
             AdminExerciseDetailDto result = service.updateExercise(EXERCISE_ID,
@@ -321,7 +321,7 @@ class AdminExerciseServiceTest {
         @Test
         @DisplayName("같은 code 를 다시 보내면 no-op — 중복 검사도 타지 않는다")
         void update_sameCode_isNoop() {
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise()));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise()));
 
             AdminExerciseDetailDto result = service.updateExercise(EXERCISE_ID,
                     new ExerciseUpdateDto(null, "SQUAT", null, null, null, null, null));
@@ -339,7 +339,7 @@ class AdminExerciseServiceTest {
         void update_code_whenEnabled_throws() {
             Exercise exercise = exercise();
             exercise.changeAnalysisSupport(true);
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
 
             assertThatThrownBy(() -> service.updateExercise(EXERCISE_ID,
                     new ExerciseUpdateDto(null, "LUNGE", null, null, null, null, null)))
@@ -354,7 +354,7 @@ class AdminExerciseServiceTest {
         @DisplayName("다른 행이 쓰는 code 로 바꾸면 EXERCISE_CODE_DUPLICATION")
         void update_duplicateCode_throws() {
             Exercise exercise = exercise();
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
             when(exercisesRepository.existsByCodeAndIdNot("LUNGE", EXERCISE_ID)).thenReturn(true);
 
             assertThatThrownBy(() -> service.updateExercise(EXERCISE_ID,
@@ -369,7 +369,7 @@ class AdminExerciseServiceTest {
         @Test
         @DisplayName("존재하지 않는 운동이면 EXERCISE_NOT_FOUND")
         void update_notFound_throws() {
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.empty());
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.empty());
             ExerciseUpdateDto dto = new ExerciseUpdateDto("x", null, null, null, null, null, null);
 
             assertThatThrownBy(() -> service.updateExercise(EXERCISE_ID, dto))
@@ -393,7 +393,7 @@ class AdminExerciseServiceTest {
         @DisplayName("기준 좌표가 0건이면 켤 수 없다 — W012")
         void enable_withoutReferences_throws() {
             Exercise exercise = exercise();
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
             when(exerciseReferenceRepository.existsByExerciseId(EXERCISE_ID)).thenReturn(false);
 
             assertThatThrownBy(() -> service.updateAnalysisSupport(EXERCISE_ID, true))
@@ -414,7 +414,7 @@ class AdminExerciseServiceTest {
         @DisplayName("code 가 없으면 켤 수 없다 — W020, 기준 좌표는 보지도 않는다")
         void enable_withoutCode_throws() {
             Exercise exercise = Exercise.builder().id(EXERCISE_ID).name("케틀벨 스윙").category(category).build();
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
 
             assertThatThrownBy(() -> service.updateAnalysisSupport(EXERCISE_ID, true))
                     .isInstanceOf(BusinessException.class)
@@ -428,7 +428,7 @@ class AdminExerciseServiceTest {
         @Test
         @DisplayName("기준 좌표가 있으면 켜진다")
         void enable_withReferences_succeeds() {
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise()));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise()));
             when(exerciseReferenceRepository.existsByExerciseId(EXERCISE_ID)).thenReturn(true);
 
             AdminExerciseDetailDto result = service.updateAnalysisSupport(EXERCISE_ID, true);
@@ -445,7 +445,7 @@ class AdminExerciseServiceTest {
         void disable_doesNotCheckReferences() {
             Exercise exercise = exercise();
             exercise.changeAnalysisSupport(true);
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.of(exercise));
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(exercise));
 
             AdminExerciseDetailDto result = service.updateAnalysisSupport(EXERCISE_ID, false);
 
@@ -456,7 +456,7 @@ class AdminExerciseServiceTest {
         @Test
         @DisplayName("존재하지 않는 운동이면 EXERCISE_NOT_FOUND")
         void notFound_throws() {
-            when(exercisesRepository.findById(EXERCISE_ID)).thenReturn(Optional.empty());
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.updateAnalysisSupport(EXERCISE_ID, true))
                     .isInstanceOf(BusinessException.class)

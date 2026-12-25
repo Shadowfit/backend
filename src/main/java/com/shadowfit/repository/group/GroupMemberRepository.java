@@ -34,10 +34,16 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
                                                              com.shadowfit.model.group.GroupRole role,
                                                              GroupMemberStatus status);
 
-    // GET /groups/{groupId} 의 멤버 목록.
+    // 멤버 id 만 필요할 때. 닉네임까지 읽으면 findAllWithMemberByGroupIdAndStatus 를 쓴다(N+1).
     List<GroupMember> findAllByGroupIdAndStatus(Long groupId, GroupMemberStatus status);
 
-    // GET /groups/mine.
+    // GET /groups/mine — 모임 이름까지 한 번에. group 이 LAZY 라 fetch join 이 없으면 모임 수만큼 N+1 이 난다.
+    @Query("select gm from GroupMember gm join fetch gm.group "
+         + "where gm.member.id = :memberId and gm.status = :status")
+    List<GroupMember> findAllWithGroupByMemberIdAndStatus(@Param("memberId") Long memberId,
+                                                          @Param("status") GroupMemberStatus status);
+
+    // 모임 id 만 필요할 때.
     List<GroupMember> findAllByMemberIdAndStatus(Long memberId, GroupMemberStatus status);
 
     // 세션 완료 시 «자동 글을 받을 모임이 하나라도 있나» — 없으면 아웃박스 행을 안 만든다
@@ -47,7 +53,7 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
     // 자동 글 팬아웃 — 그룹 id 오름차순으로 잠가야 하므로 정렬해서 받는다(§4-4 ③ b 잠금 순서 규약).
     List<GroupMember> findAllByMemberIdAndStatusOrderByGroupIdAsc(Long memberId, GroupMemberStatus status);
 
-    // 구성원 현황·친구 현황용 — 회원(닉네임·프로필)까지 한 번에. member 가 LAZY 라 fetch join 이
+    // 모임 상세·구성원 현황·친구 현황용 — 회원(닉네임·프로필)까지 한 번에. member 가 LAZY 라 fetch join 이
     // 없으면 멤버 수만큼 N+1 이 난다.
     @Query("select gm from GroupMember gm join fetch gm.member "
          + "where gm.group.id = :groupId and gm.status = :status")

@@ -5,11 +5,15 @@ import com.shadowfit.dto.preference.TtsPreferenceUpdateDto;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+// 바뀐 필드만 UPDATE 한다 — 기본값(모든 컬럼)이면 온보딩과 음성 설정을 동시에 저장할 때 한쪽이 옛 값으로 되돌아간다.
+// 두 저장이 고치는 필드가 겹치지 않고 서로 지켜야 할 규칙도 없어 행 잠금까지는 쓰지 않는다.
+@DynamicUpdate
 @Entity
 @Getter
 @Builder
