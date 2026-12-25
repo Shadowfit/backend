@@ -131,6 +131,28 @@ class WeeklySummaryQueryRepositoryTest {
     }
 
     @Test
+    @DisplayName("측정된 것이 없는 세션(0회 + 점수 없음)은 세션 수·운동한 날에 안 들어간다 — 출석과 같은 규칙")
+    void 측정된_것이_없는_세션은_안_센다() {
+        seed(member, FROM.withHour(20), Status.COMPLETED, 10, "90.00");
+        seed(member, FROM.plusDays(1).withHour(20), Status.COMPLETED, 0, null);     // 카메라 가림 — 제외
+        seed(member, FROM.plusDays(2).withHour(20), Status.COMPLETED, 12, null);    // 횟수만 재는 종목 — 센다
+        seed(member, FROM.plusDays(3).withHour(20), Status.COMPLETED, 0, "40.00");  // 시도만 있고 인정 0회 — 센다
+
+        WeeklyTotalsDto totals = repository.totalsBetween(member.getId(), FROM, TO);
+
+        assertThat(totals.sessions()).isEqualTo(3);
+        assertThat(totals.activeDays()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("한 주에 측정된 것이 없는 세션뿐이면 «기록 없음» 이다")
+    void 측정된_것이_없는_세션뿐이면_비어_있다() {
+        seed(member, FROM.withHour(20), Status.COMPLETED, 0, null);
+
+        assertThat(repository.totalsBetween(member.getId(), FROM, TO).isEmpty()).isTrue();
+    }
+
+    @Test
     @DisplayName("완료되지 않은 세션은 세지 않는다")
     void 완료만_센다() {
         seed(member, FROM.withHour(20), Status.COMPLETED, 10, "90.00");
