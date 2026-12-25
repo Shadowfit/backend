@@ -142,13 +142,15 @@ public class GroupFeedService {
     }
 
     /**
-     * 내 응원 지우기 — 없어도 200(멱등). 숨김·삭제된 응원은 행을 남긴다 — 지우고 다시 쓰면 새 행이라 숨김이 풀렸다(2026-12-26).
+     * 내 응원 지우기 — 없어도 200(멱등). 신고됐거나 숨김·삭제된 응원은 행을 남긴다 — 지우고 다시 쓰면 새 행이라 숨김이
+     * 풀리고 신고 수도 처음부터 다시 셌다(2026-12-26).
      */
     @Transactional
     public List<EventCheerDto> uncheer(Long groupId, Long seq, Long memberId) {
         GroupEvent event = target(groupId, seq, memberId);
         eventCheerRepository.findForWithdraw(event.getId(), memberId).ifPresent(c -> {
-            if (c.getModerationStatus() == null) {
+            if (c.getModerationStatus() == null && !contentReportRepository.existsByTargetTypeAndTargetId(
+                    com.shadowfit.model.moderation.ReportTargetType.CHEER, c.getId())) {
                 eventCheerRepository.delete(c);
             } else {
                 c.withdraw();
@@ -166,7 +168,7 @@ public class GroupFeedService {
         events.forEach(e -> out.put(e.getId(), new ArrayList<>()));
         if (!events.isEmpty()) {
             for (EventCheer c : eventCheerRepository.findAllByEventIds(events.stream().map(GroupEvent::getId).toList())) {
-                if (hidden.contains(c.getMember().getId()) || c.getModerationStatus() != null
+                if (hidden.contains(c.getMember().getId()) || c.getModerationStatus() != null || c.isWithdrawn()
                         || reported.contains(c.getId())) {
                     continue;
                 }

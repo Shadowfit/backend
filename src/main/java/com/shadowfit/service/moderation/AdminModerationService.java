@@ -30,7 +30,6 @@ import com.shadowfit.repository.moderation.ModerationActionRepository;
 import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import com.shadowfit.service.member.AdminMemberService;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -155,19 +154,11 @@ public class AdminModerationService {
             record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
             return;
         }
-        if (type == ReportTargetType.CHEER) {
-            // 작성자가 그새 다시 썼을 수 있어 잠그고 최신 값을 본다. 지운 채라면 되살리지 않고 이제 행을 지운다.
-            em.refresh(target, LockModeType.PESSIMISTIC_WRITE);
-            if (((EventCheer) target).isWithdrawn()) {
-                em.remove(target);
-                reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
-                record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
-                return;
-            }
-        }
         moderatable(type, targetId).accept(null);
         reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
-        record(adminEmail, ModerationActionType.RESTORE_CONTENT, type, targetId, reason);
+        // 작성자가 이미 지운 응원은 복구해도 보이지 않는다 — 신고만 닫은 것이다.
+        boolean withdrawn = target instanceof EventCheer c && c.isWithdrawn();
+        record(adminEmail, withdrawn ? ModerationActionType.DISMISS_REPORT : ModerationActionType.RESTORE_CONTENT, type, targetId, reason);
     }
 
     /**
