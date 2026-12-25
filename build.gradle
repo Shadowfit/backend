@@ -54,7 +54,7 @@ dependencies {
 	// 2026-08-30 사용자 confirm으로 채택 확정. Redis 스타터는 단일 인스턴스 1차 구현 범위 밖이라 안 넣는다.
 	implementation 'org.springframework.boot:spring-boot-starter-websocket'
 	// JSON 은 Jackson 3(tools.jackson, webmvc 스타터가 가져옴)으로 다룬다. Jackson 2 도 클래스패스에 남는다 —
-	// springdoc(swagger-core)·jjwt-jackson 이 자기 안에서 쓴다. 우리 코드에서는 애너테이션(com.fasterxml.jackson.annotation, 3 도 같은 것)만 쓴다.
+	// jjwt-jackson 이 자기 안에서 쓴다. 우리 코드에서는 애너테이션(com.fasterxml.jackson.annotation, 3 도 같은 것)만 쓴다.
 	// RestClient.Builder 빈이 Boot 4 에서 이 스타터로 갈라져 나왔다(없으면 컨텍스트가 안 뜬다).
 	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 
