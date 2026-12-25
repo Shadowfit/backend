@@ -66,6 +66,8 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
     @Autowired ExercisesRepository exercises;
     @Autowired ExerciseAnalysisService analysis;
     @Autowired CircuitBreakerRegistry breakers;
+    @Autowired com.shadowfit.repository.outbox.OutboxEventRepository outbox;
+    @Autowired com.shadowfit.service.member.MemberPurgeService purge;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager tm;
 
@@ -184,16 +186,49 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
         List<String> before = events.findPayloadsByGroupId(g);
         assertThat(before).anyMatch(p -> p.contains(gone.getUsername()));
 
-        try (var con = jdbc.getDataSource().getConnection()) {
-            org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(con,
-                    new org.springframework.core.io.support.EncodedResource(new org.springframework.core.io.ClassPathResource(
-                            "db/migration/V50__delete_join_notices_of_withdrawn_members.sql"), "UTF-8"));
-        }
+        rerun("V50__delete_join_notices_of_withdrawn_members.sql");
 
         assertThat(events.findPayloadsByGroupId(g)).containsExactlyInAnyOrderElementsOf(
                 before.stream().filter(p -> !p.contains(gone.getUsername())).toList());
         assertThat(events.findPayloadsByGroupId(g)).hasSize(before.size() - 1).containsAll(unknown)
                 .anyMatch(p -> p.contains(stays.getUsername()));
+    }
+
+    @Test
+    void V51_은_탈퇴한_회원의_운동_글만_지우고_사진_삭제를_맡긴다() throws Exception {
+        Member owner = member("ow"), gone = member("gone"), stays = member("stay");
+        Long g = group(owner, gone, stays);
+        String lost = UUID.randomUUID() + ".jpg", kept = UUID.randomUUID() + ".jpg";
+        String mine = "{\"memberId\":" + gone.getId() + ",\"username\":\"" + gone.getUsername() + "\",\"photoUrl\":";
+        post(g, gone, mine + "\"/feed-photos/" + lost + "\"}");
+        post(g, gone, mine + "\"/feed-photos/" + kept + "\"}");
+        post(g, gone, mine + "null}");
+        post(g, gone, "깨진 내용");
+        groupEventService.publish(g, gone.getId(), GroupEventTypes.SESSION_COMPLETED, mine + "null}");
+        String staysPost = "{\"username\":\"" + stays.getUsername() + "\",\"photoUrl\":\"/feed-photos/" + kept + "\"}";
+        post(g, stays, staysPost);
+        groupEventService.publish(g, gone.getId(), "CHAT", "{\"text\":\"안녕\"}");
+        jdbc.update("DELETE FROM users WHERE id = ?", gone.getId());   // 예전 탈퇴 — 글이 남고 작성자만 비워진다
+
+        rerun("V51__delete_posts_of_withdrawn_members.sql");
+
+        assertThat(events.findPayloadsByGroupId(g)).contains(staysPost, "{\"text\":\"안녕\"}")
+                .noneMatch(p -> p.startsWith(mine) || p.equals("깨진 내용"))
+                .hasSize(2 + 2);   // 위 둘 + 가입 알림 둘(V50 이 맡는다)
+        List<Long> purges = jdbc.queryForList("SELECT id FROM outbox_events WHERE event_type = 'PURGE_MEMBER_DATA' "
+                + "AND aggregate_id = ?", Long.class, gone.getId());
+        assertThat(purges).as("남이 쓰는 사진은 빼고 하나만").hasSize(1);
+        var event = outbox.findById(purges.get(0)).orElseThrow();
+        assertThat(event.getPayload()).contains(lost);
+        assertThat(purge.dispatch(event)).isEqualTo(com.shadowfit.model.outbox.DispatchOutcome.SENT);   // 앱이 읽을 수 있는 모양인가
+    }
+
+    void rerun(String migration) throws Exception {
+        try (var con = jdbc.getDataSource().getConnection()) {
+            org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(con,
+                    new org.springframework.core.io.support.EncodedResource(
+                            new org.springframework.core.io.ClassPathResource("db/migration/" + migration), "UTF-8"));
+        }
     }
 
     // ── 신고 ──
