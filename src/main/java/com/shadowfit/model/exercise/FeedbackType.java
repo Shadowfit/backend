@@ -12,5 +12,7 @@ public enum FeedbackType {
     BACK_BENT,       // 등 굽음
     SHOULDER_TILT,   // 어깨 비대칭
     ELBOW_BENT,      // 팔꿈치 굽음
-    HEAD_DOWN        // 고개 숙임
+    HEAD_DOWN,       // 고개 숙임
+    TRUNK_FOLD,      // 상체만 앞으로 접힘
+    HEEL_LIFT        // 뒤꿈치 들림
 }
