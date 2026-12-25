@@ -66,7 +66,8 @@ public class ContentReportService {
      * 신고 — 같은 대상을 다시 신고하면 그대로 성공(멱등).
      *
      * <p>{@code @Transactional} 을 붙이지 않는다 — UNIQUE 위반을 트랜잭션 안에서 잡으면 커밋이 실패한다({@code MemberBlockService.block}
-     * 과 같은 이유). 저장·누적 판정은 한 트랜잭션으로 묶고 더블탭 판정만 밖에서 한다.
+     * 과 같은 이유). 누적 판정은 저장이 <b>커밋된 뒤</b> 새 트랜잭션에서 한다 — 한 트랜잭션으로 묶으면 동시에 온 2·3번째 신고가
+     * 서로의 커밋 안 된 행을 못 봐 둘 다 «2명» 으로 세고, 3명이 신고했는데도 안 숨겨졌다(2026-12-25). 판정은 몇 번 해도 결과가 같다.
      */
     public void report(Long reporterId, ReportRequestDto request) {
         try {
@@ -78,6 +79,7 @@ public class ContentReportService {
                 throw e;
             }
         }
+        tx.executeWithoutResult(s -> hideIfThresholdReached(request.targetType(), request.targetId()));
     }
 
     private void save(Long reporterId, ReportRequestDto request) {
@@ -97,11 +99,10 @@ public class ContentReportService {
                 .reason(request.reason()).detail(detail)
                 .build());
         moderationMetrics.reported(type);
-        hideIfThresholdReached(type, targetId);
     }
 
     /**
-     * 누적 판정. 같은 트랜잭션에서 방금 넣은 행까지 센다. 동시 신고 여럿이 같이 기준을 넘어도 전환은 조건부 UPDATE
+     * 누적 판정. 동시 신고 여럿이 같이 기준을 넘어도 전환은 조건부 UPDATE
      * ({@code moderation_status IS NULL})라 한 번만 일어나고, 지표도 그 한 번만 오른다.
      */
     private void hideIfThresholdReached(ReportTargetType type, Long targetId) {

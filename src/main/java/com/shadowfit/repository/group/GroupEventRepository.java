@@ -35,6 +35,15 @@ public interface GroupEventRepository extends JpaRepository<GroupEvent, Long> {
     @org.springframework.data.jpa.repository.Query("delete from GroupEvent e where e.sender.id = :memberId")
     int deleteBySenderId(@org.springframework.data.repository.query.Param("memberId") Long memberId);
 
+    /**
+     * 이 회원이 속했던(나간 곳 포함) 모임의 가입 알림 글. 시스템 글이라 작성자가 없어 {@link #deleteBySenderId} 에 안 걸리는데
+     * payload 에 닉네임이 들어 있다. 누구의 알림인지는 payload.memberId 로 부르는 쪽이 가린다.
+     */
+    @org.springframework.data.jpa.repository.Query("select e from GroupEvent e where e.eventType = '"
+            + com.shadowfit.model.group.GroupEventTypes.MEMBER_JOINED + "' and e.sender is null and e.group.id in "
+            + "(select gm.group.id from GroupMember gm where gm.member.id = :memberId)")
+    List<GroupEvent> findJoinNoticesInGroupsOf(@org.springframework.data.repository.query.Param("memberId") Long memberId);
+
     /** 같은 원천(세션)으로 이미 글이 있는 그룹들 — 공유 화면의 «공유됨» 표시용. */
     @org.springframework.data.jpa.repository.Query(
             "select e.group.id from GroupEvent e where e.eventType = :eventType and e.sourceId = :sourceId")

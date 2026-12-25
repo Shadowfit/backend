@@ -190,18 +190,18 @@ public class ReportService {
 
     private ComparisonWithPreviousDto buildComparisonWithPrevious(Session current, Session last) {
         ComparisonWithPreviousDto dto = new ComparisonWithPreviousDto();
-        dto.setSyncRateDiff(diffInt(current.getAvgSyncRate(), last.getAvgSyncRate()));
+        dto.setSyncRateDiff(diffOrNull(current.getAvgSyncRate(), last.getAvgSyncRate()));
         dto.setWorkoutMinutesDiff(durationMinutes(current) - durationMinutes(last));
-        // 칼로리는 null 을 0 으로 접지 않는다 — 체중을 몰라 못 잰 세션(null)과 비교하면 차이 자체가 없다.
-        dto.setCaloriesDiff(current.getCaloriesBurned() == null || last.getCaloriesBurned() == null
-                ? null : diffInt(current.getCaloriesBurned(), last.getCaloriesBurned()));
+        dto.setCaloriesDiff(diffOrNull(current.getCaloriesBurned(), last.getCaloriesBurned()));
         return dto;
     }
 
-    private int diffInt(java.math.BigDecimal current, java.math.BigDecimal previous) {
-        double currentValue = current == null ? 0.0 : current.doubleValue();
-        double previousValue = previous == null ? 0.0 : previous.doubleValue();
-        return (int) Math.round(currentValue - previousValue);
+    /** 없는 값을 0 으로 접지 않는다 — 못 잰 세션(점수 없음·체중을 몰라 칼로리 없음)과는 차이 자체가 없다. */
+    private Integer diffOrNull(java.math.BigDecimal current, java.math.BigDecimal previous) {
+        if (current == null || previous == null) {
+            return null;
+        }
+        return (int) Math.round(current.doubleValue() - previous.doubleValue());
     }
 
     private int durationMinutes(Session session) {

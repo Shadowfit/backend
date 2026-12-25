@@ -3,6 +3,7 @@ package com.shadowfit.service.member;
 import com.shadowfit.global.error.AccountSuspendedException;
 import com.shadowfit.dto.login.*;
 import com.shadowfit.global.error.BusinessException;
+import com.shadowfit.global.security.ratelimit.EmailKey;
 import com.shadowfit.global.security.ratelimit.LoginAttemptLimiter;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.security.jwt.JwtUtil;
@@ -131,7 +132,9 @@ public class MemberService{
     }
 
     private LoginResponseDto doLogin(LoginRequestDto dto) {
-        Member member = memberRepository.findByEmail(dto.getEmail()).orElse(null);
+        Member member = memberRepository.findByEmail(dto.getEmail())
+                .filter(m -> EmailKey.same(dto.getEmail(), m.getEmail())) // 한도가 센 그 계정일 때만
+                .orElse(null);
 
         // 🔴 «없는 계정» 과 «틀린 비밀번호» 는 응답 코드·메시지·시간 모두 같아야 한다. 코드가 다르면
         //    (예전: 404 U001 vs 401 A005) 그것이 곧 계정 존재 여부 오라클이다. 계정이 없을 때도
@@ -230,6 +233,12 @@ public class MemberService{
 
         // 정지 때 refresh 행을 지우므로 아래로 가면 «잘못된 토큰» 이 된다 — 이유를 먼저 말한다.
         rejectIfSuspended(member);
+
+        // 비밀번호를 바꾸기 전에 받은 refresh — 여기서 거절만 한다. 아래 (3)까지 가면 «폐기된 구본» 으로 보고 행을 지워,
+        // 옛 토큰을 쥔 쪽이 새 비밀번호로 로그인한 세션을 몇 번이고 끊을 수 있었다(2026-12-25).
+        if (jwtUtil.isIssuedBefore(presented, member.getCredentialsChangedAt())) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
 
         RefreshToken entity = refreshTokenRepository.findById(member.getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));

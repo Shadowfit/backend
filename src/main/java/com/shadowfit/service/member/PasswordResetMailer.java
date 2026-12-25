@@ -1,5 +1,6 @@
 package com.shadowfit.service.member;
 
+import com.shadowfit.global.security.ratelimit.EmailKey;
 import com.shadowfit.model.member.PasswordResetCode;
 import com.shadowfit.model.member.UserRole;
 import com.shadowfit.repository.member.MemberRepository;
@@ -65,6 +66,7 @@ public class PasswordResetMailer {
     public void issue(String email) {
         try {
             memberRepository.findByEmail(email)
+                    .filter(member -> EmailKey.same(email, member.getEmail())) // 한도가 센 그 계정일 때만
                     // 관리자는 메일로 바꿀 수 없다. Claude 선택(사용자 미확정): 메일함 하나가 뚫리면 관리자 웹까지 열리는 것을 막는다.
                     .filter(member -> member.getRole() != UserRole.ADMIN)
                     .ifPresent(member -> {

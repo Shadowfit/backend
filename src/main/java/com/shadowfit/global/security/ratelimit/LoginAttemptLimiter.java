@@ -5,8 +5,6 @@ import com.shadowfit.global.error.RateLimitExceededException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.Locale;
-
 /**
  * <b>계정 단위</b> 로그인 시도 제한 (이슈 #394).
  *
@@ -90,11 +88,10 @@ public class LoginAttemptLimiter {
      * 키를 소문자로 맞춘다. 이걸 안 하면 {@code A@b.com} 과 {@code a@b.com} 이 서로 다른 버킷을
      * 받아 <b>대소문자만 바꿔가며 한도를 배로 쓸 수 있다.</b>
      *
-     * <p>⚠️ 이 정규화는 «제한 키» 전용이다. 조회는 여전히 {@code memberRepository.findByEmail}
-     * 이 원문으로 한다 — 두 곳의 규칙이 다르다는 것은 알고 두는 것이고, 제한 쪽만 넓게 잡는
-     * 방향이라 안전하다.
+     * <p>🔴 조회({@code memberRepository.findByEmail})는 DB 콜레이션을 따라 이보다 <b>넓게</b> 찾는다(악센트 무시).
+     * 그래서 찾은 뒤에 {@link EmailKey#same} 으로 한도와 같은 기준의 같은 주소인지 확인해야 한다 — {@link EmailKey} 참고.
      */
     private static String normalize(String email) {
-        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        return EmailKey.of(email);
     }
 }

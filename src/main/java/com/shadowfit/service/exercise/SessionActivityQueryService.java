@@ -103,8 +103,9 @@ public class SessionActivityQueryService {
         List<ExerciseSessionDto> todayDetails = toSessionDtos(todaySessions);
 
         return WeeklyActivityResponseDto.builder()
-                .dateRange(String.format("%d월 %d일 - %d일",
-                        startOfWeek.getMonthValue(), startOfWeek.getDayOfMonth(), endOfWeek.getDayOfMonth()))
+                .dateRange(String.format("%d월 %d일 - %s%d일", startOfWeek.getMonthValue(), startOfWeek.getDayOfMonth(),
+                        startOfWeek.getMonth() == endOfWeek.getMonth() ? "" : endOfWeek.getMonthValue() + "월 ",
+                        endOfWeek.getDayOfMonth()))
                 .totalWorkouts(weeklySessions.size())
                 .totalMinutes(totalMinutes)
                 .totalCalories((int) totalCalories)
@@ -149,15 +150,15 @@ public class SessionActivityQueryService {
                     dto.setHasRecord(true);
 
                     // 월 평균과 같은 이유로 값 없는 세션은 평균에서 제외한다(0점으로 치지 않음)
-                    double dailyAvg = monthlySessions.stream()
+                    // 하나도 없으면 null — 0.0 으로 주면 앱이 «위험» 빨간 점을 찍는다.
+                    java.util.OptionalDouble dailyAvg = monthlySessions.stream()
                             .filter(s -> s.getStartTime().toLocalDate().equals(date))
                             .map(Session::getAvgSyncRate)
                             .filter(java.util.Objects::nonNull)
                             .mapToDouble(java.math.BigDecimal::doubleValue)
-                            .average()
-                            .orElse(0.0);
+                            .average();
 
-                    dto.setDailyAvgSyncRate(dailyAvg);
+                    dto.setDailyAvgSyncRate(dailyAvg.isPresent() ? dailyAvg.getAsDouble() : null);
 
                     return dto;
                 })

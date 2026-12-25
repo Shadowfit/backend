@@ -12,6 +12,7 @@ import com.shadowfit.dto.onboarding.OnboardingRequestDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.security.auth.CustomUserDetails;
+import com.shadowfit.global.security.ratelimit.EmailKey;
 import com.shadowfit.service.member.MemberService;
 import com.shadowfit.service.member.OnboardingService;
 import com.shadowfit.service.member.PasswordResetService;
@@ -94,8 +95,7 @@ public class MemberController {
     @DeleteMapping("/{email}")
     public ResponseEntity<Void> deleteMember(@PathVariable("email") String email,
                                               @AuthenticationPrincipal CustomUserDetails userDetails){
-        requireSelf(email, userDetails);
-        memberService.deleteAccount(email);
+        memberService.deleteAccount(requireSelf(email, userDetails));
         return ResponseEntity.noContent().build();
     }
 
@@ -103,8 +103,7 @@ public class MemberController {
     @GetMapping("/onboarding/{email}")
     public ResponseEntity<OnboardingDto> getOnboarding(@PathVariable("email") String email,
                                                         @AuthenticationPrincipal CustomUserDetails userDetails){
-        requireSelf(email, userDetails);
-        OnboardingDto response = onboardingService.readOnboarding(email);
+        OnboardingDto response = onboardingService.readOnboarding(requireSelf(email, userDetails));
         return ResponseEntity.ok(response);
     }
 
@@ -113,23 +112,26 @@ public class MemberController {
     public ResponseEntity<OnboardingDto> updateOnboarding(@PathVariable("email") String email,
                                                           @Valid @RequestBody OnboardingRequestDto dto,
                                                           @AuthenticationPrincipal CustomUserDetails userDetails){
-        requireSelf(email, userDetails);
-        OnboardingDto response = onboardingService.updateOnboarding(email,dto);
+        OnboardingDto response = onboardingService.updateOnboarding(requireSelf(email, userDetails), dto);
         return ResponseEntity.ok(response);
 
     }
 
-    // 경로의 email을 신뢰하지 않고 인증된 본인인지 확인 (IDOR 방지)
-    private void requireSelf(String pathEmail, CustomUserDetails userDetails) {
+    // 경로의 email을 신뢰하지 않고 인증된 본인인지 확인 (IDOR 방지). 돌려주는 것은 경로 값이 아니라 가입된 주소다.
+    // 앱은 로그인 칸에 친 값을 그대로 경로에 넣는데 로그인은 대소문자를 안 가린다 — 여기만 가리면 로그인은 되는데 온보딩·탈퇴가
+    // 403 으로 막혔다(2026-12-25).
+    private String requireSelf(String pathEmail, CustomUserDetails userDetails) {
         // 🔴 인증 주체가 없을 수 있다 (#810). whitelist(/member/login·/member/signup)는 HTTP 메서드를 가리지 않고 열려 있어,
         //    `DELETE /member/login` 이 `@DeleteMapping("/{email}")` 에 email="login" 으로 매칭돼 인증 없이 여기까지 온다.
         //    예전에는 여기서 NPE → 500 + ERROR 로그라, 인증 없이 외부에서 ERROR 로그를 만들 수 있었다.
         if (userDetails == null) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        if (!userDetails.getMember().getEmail().equals(pathEmail)) {
+        String mine = userDetails.getMember().getEmail();
+        if (!EmailKey.same(pathEmail, mine)) {
             throw new BusinessException(ErrorCode.ACCESS_DENIED);
         }
+        return mine;
     }
 
 }

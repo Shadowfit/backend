@@ -39,9 +39,16 @@ public interface MemberErasureRepository extends JpaRepository<MemberErasure, Lo
             + "and not (m.createdAt = e.memberCreatedAt or (m.createdAt is null and e.memberCreatedAt is null))")
     long countIdReusedByOthers();
 
-    /** 트랜잭션을 여기 둔다 — 매일 작업이 같은 클래스의 메서드로 부르면 서비스 쪽 {@code @Transactional} 은 프록시를 안 타 무시된다. */
+    /**
+     * 보관 기간이 지난 기록을 지운다. 단, 그 회원 행이 아직 남아 있으면(복원으로 되살아났는데 다른 멤버가 있는 모임의 그룹장이라
+     * 못 지운 경우) 지우지 않는다 — 기록이 사라지면 다시 지울 근거가 없어 탈퇴한 회원이 영영 남는다(2026-12-25).
+     *
+     * <p>트랜잭션을 여기 둔다 — 매일 작업이 같은 클래스의 메서드로 부르면 서비스 쪽 {@code @Transactional} 은 프록시를 안 타 무시된다.
+     */
     @Transactional
     @Modifying
-    @Query("delete from MemberErasure e where e.erasedAt < :before")
+    @Query("delete from MemberErasure e where e.erasedAt < :before and not exists ("
+            + "select 1 from Member m where m.id = e.memberId "
+            + "and (m.createdAt = e.memberCreatedAt or (m.createdAt is null and e.memberCreatedAt is null)))")
     int deleteOlderThan(@Param("before") LocalDateTime before);
 }

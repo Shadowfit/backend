@@ -41,6 +41,8 @@ public class GroupService {
     private final ObjectMapper objectMapper;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
     private final com.shadowfit.service.member.ConsentService consentService;
+    private final GroupWithdrawalService groupWithdrawalService;
+    private final com.shadowfit.service.member.MemberPurgeService memberPurgeService;
 
     public GroupResponseDto createGroup(Long creatorId, CreateGroupRequestDto request) {
         consentService.requireCommunity(creatorId);
@@ -219,6 +221,8 @@ public class GroupService {
             if (groupMemberRepository.existsByGroupIdAndStatusAndMemberIdNot(groupId, GroupMemberStatus.ACTIVE, memberId)) {
                 throw new BusinessException(ErrorCode.OWNER_MUST_TRANSFER_FIRST);
             }
+            // 사진 파일은 디스크에 있어 CASCADE 로 안 지워진다 — 탈퇴와 같은 길(아웃박스)로 지운다(2026-12-25).
+            memberPurgeService.enqueue(memberId, null, groupWithdrawalService.photoNamesOf(groupId));
             groupRepository.delete(group);
         } else {
             membership.leave();

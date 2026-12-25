@@ -86,6 +86,31 @@ class SessionActivityQueryServiceTest {
     }
 
     @Test
+    @DisplayName("getCalendarMain — 점수가 없는 날은 0(빨강)이 아니라 null(점수 없음)")
+    void getCalendarMain_dayWithoutScore_isNull() {
+        LocalDate today = LocalDate.now();
+        sessionOn(today, Status.COMPLETED); // 횟수만 있고 점수 없음(런지)
+
+        CalendarMainResponseDto result = sessionActivityQueryService.getCalendarMain(member.getId(), today.getYear(), today.getMonthValue());
+
+        assertThat(result.getRecords()).singleElement().satisfies(d -> assertThat(d.getDailyAvgSyncRate()).isNull());
+    }
+
+    @Test
+    @DisplayName("getWeeklyActivity — 달이 바뀌는 주는 끝 날짜에도 달을 적는다")
+    void getWeeklyActivity_dateRangeAcrossMonths() {
+        java.time.ZoneId kst = java.time.ZoneId.of("Asia/Seoul");
+        java.util.function.Function<LocalDate, String> range = day -> new SessionActivityQueryService(
+                sessionRepository, org.mockito.Mockito.mock(AttendanceService.class),
+                org.mockito.Mockito.mock(com.shadowfit.repository.exercise.SessionSetRepository.class), dailyLogRepository,
+                java.time.Clock.fixed(day.atTime(12, 0).atZone(kst).toInstant(), kst))
+                .getWeeklyActivity(member.getId()).getDateRange();
+
+        assertThat(range.apply(LocalDate.of(2026, 12, 29))).isEqualTo("12월 28일 - 1월 3일");
+        assertThat(range.apply(LocalDate.of(2026, 12, 16))).isEqualTo("12월 14일 - 20일");
+    }
+
+    @Test
     @DisplayName("getWeeklyActivity — 이번 주 세션 합산")
     void getWeeklyActivity_aggregatesThisWeek() {
         LocalDate today = LocalDate.now();

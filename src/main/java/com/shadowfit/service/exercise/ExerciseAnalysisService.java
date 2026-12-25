@@ -396,9 +396,11 @@ public class ExerciseAnalysisService {
     /**
      * [STEP 3: 비동기 gRPC 데이터 전송]
      * DB에서 기준 좌표(Reference)를 조회하여 FastAPI 서버로 전송합니다.
+     *
+     * <p>{@code @Transactional(readOnly = true)} 를 두지 않는다 — 서킷이 열렸을 때 아래 {@code markAsFailedIfStillInProgress} 가 그
+     * 읽기 전용 트랜잭션에 합류해, FAILED 가 저장되지 않고 지표만 올랐다(2026-12-25).
      */
     @Async("applicationTaskExecutor")
-    @Transactional(readOnly = true)
     public void sendAnalysisRequestToFastApi(Long sessionId, VideoRequestDto appDto, String finalUrl, String persona,
                                              String sessionNonce, String squatDepthMode, SessionTargets targets) {
         // 여기는 이미 @Async 워커 스레드 — cid 는 AsyncConfig 의 TaskDecorator 가 넘겨줬고,

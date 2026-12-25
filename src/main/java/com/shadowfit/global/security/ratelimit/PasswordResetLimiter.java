@@ -4,8 +4,6 @@ import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.error.RateLimitExceededException;
 import org.springframework.stereotype.Component;
 
-import java.util.Locale;
-
 /**
  * 재설정 메일을 이메일 주소 하나가 얼마나 자주 받을 수 있나(문서 41). 남의 메일함을 채우는 것과, 코드를 계속 새로 받아
  * 시도 횟수를 늘리는 것을 막는다. IP 쪽은 {@link AuthRateLimitFilter} 가 본다.
@@ -36,7 +34,7 @@ public class PasswordResetLimiter {
         if (!properties.isEnabled()) {
             return;
         }
-        String key = email.trim().toLowerCase(Locale.ROOT);
+        String key = EmailKey.of(email);
         if (!cooldown.tryAcquire(key, 1)) {
             throw new RateLimitExceededException(ErrorCode.TOO_MANY_AUTH_REQUESTS, COOLDOWN_SECONDS);
         }

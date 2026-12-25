@@ -131,6 +131,17 @@ public class AdminModerationService {
             record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
             return;
         }
+        Object target = type == ReportTargetType.FEED_POST
+                ? em.find(GroupEvent.class, targetId) : em.find(EventCheer.class, targetId);
+        if (target == null) {
+            // 작성자가 먼저 지웠거나 모임이 없어졌다 — 되돌릴 것은 없지만 신고는 닫을 수 있어야 한다. 못 닫으면 «24시간 넘음» 이 영영
+            // 남는다(2026-12-25). 닫을 신고도 없으면 예전처럼 404.
+            if (reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail) == 0) {
+                throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
+            }
+            record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
+            return;
+        }
         moderatable(type, targetId).accept(null);
         reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
         record(adminEmail, ModerationActionType.RESTORE_CONTENT, type, targetId, reason);

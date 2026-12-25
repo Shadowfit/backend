@@ -306,6 +306,20 @@ class ReportServiceTest {
     }
 
     @Test
+    @DisplayName("둘 중 하나라도 점수가 없으면(미측정·횟수만 재는 종목) syncRateDiff 는 가짜 차이가 아니라 null")
+    void syncRateNullOnEitherSide_diffIsNull() {
+        Session unmeasured = Session.builder()
+                .id(SESSION_ID).member(session.getMember()).exercise(session.getExercise())
+                .startTime(LocalDateTime.now().minusMinutes(20)).endTime(LocalDateTime.now())
+                .status(Status.COMPLETED).totalReps(10).build();
+        givenPreviousSession(unmeasured); // 이번 77.5, 지난번 없음 — 예전에는 +78
+        assertThat(reportService.getSessionReport(SESSION_ID, MEMBER_ID).getComparisonWithPrevious().getSyncRateDiff()).isNull();
+
+        when(sessionRepository.findSessionWithExerciseByIdAndMemberId(SESSION_ID, MEMBER_ID)).thenReturn(Optional.of(unmeasured));
+        assertThat(reportService.getSessionReport(SESSION_ID, MEMBER_ID).getComparisonWithPrevious().getSyncRateDiff()).isNull();
+    }
+
+    @Test
     @DisplayName("이번 세션 칼로리가 null 이면 caloriesBurned·caloriesDiff 둘 다 0 이 아니라 null — JSON 에도 null 로 실린다")
     void currentCaloriesNull_jsonCarriesNulls() throws Exception {
         Session noCalories = Session.builder()

@@ -3,6 +3,7 @@ package com.shadowfit.service.member;
 import com.shadowfit.dto.login.PasswordResetConfirmDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
+import com.shadowfit.global.security.ratelimit.EmailKey;
 import com.shadowfit.global.security.ratelimit.LoginAttemptLimiter;
 import com.shadowfit.global.security.ratelimit.PasswordResetLimiter;
 import com.shadowfit.model.member.Member;
@@ -60,7 +61,9 @@ public class PasswordResetService {
     @Transactional(noRollbackFor = BusinessException.class)
     public void confirm(PasswordResetConfirmDto dto) {
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS); // DATETIME·JWT iat 과 같은 초 단위
-        Member member = memberRepository.findByEmail(dto.email()).orElse(null);
+        Member member = memberRepository.findByEmail(dto.email())
+                .filter(m -> EmailKey.same(dto.email(), m.getEmail())) // 한도가 센 그 계정일 때만
+                .orElse(null);
         if (member == null || codeRepository.tryAttempt(member.getId(), MAX_ATTEMPTS, now) == 0) {
             passwordEncoder.encode(dto.code()); // 대조와 같은 시간을 쓴다 — 응답 시간으로 가입 여부가 새지 않게
             throw new BusinessException(ErrorCode.PASSWORD_RESET_CODE_INVALID);

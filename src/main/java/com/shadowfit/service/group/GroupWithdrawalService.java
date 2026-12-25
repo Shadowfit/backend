@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.model.group.Group;
+import com.shadowfit.model.group.GroupEvent;
 import com.shadowfit.model.group.GroupMember;
 import com.shadowfit.model.group.GroupMemberStatus;
 import com.shadowfit.model.group.GroupRole;
@@ -80,8 +81,7 @@ public class GroupWithdrawalService {
                     throw new BusinessException(ErrorCode.OWNER_MUST_TRANSFER_FIRST);
                 }
                 // 혼자 남은 그룹장 — 모임을 지운다. 모임에 딸린 사진도 같이 지운다(AdminInsightService 와 같은 방침).
-                groupEventRepository.findPayloadsByGroupId(groupId)
-                        .forEach(p -> addPhotoName(photos, p));
+                photos.addAll(photoNamesOf(groupId));
                 groupRepository.delete(group);
                 continue;
             }
@@ -103,10 +103,33 @@ public class GroupWithdrawalService {
 
         // 남은 모임에서 내가 쓴 글 — 사진 이름을 먼저 읽고 본문을 지운다.
         groupEventRepository.findPayloadsBySenderId(memberId).forEach(p -> addPhotoName(photos, p));
+        // 가입 알림에도 닉네임이 있다 — 그 글은 작성자가 없어 아래 삭제에 안 걸린다(2026-12-25).
+        List<Long> joinNotices = groupEventRepository.findJoinNoticesInGroupsOf(memberId).stream()
+                .filter(e -> memberId.equals(memberIdOf(e.getPayload())))
+                .map(GroupEvent::getId).toList();
+        if (!joinNotices.isEmpty()) {
+            groupEventRepository.deleteAllByIdInBatch(joinNotices);
+        }
         groupEventRepository.deleteBySenderId(memberId);
 
         groupSocketRegistry.disconnectMemberAfterCommit(memberId);
         return new ArrayList<>(photos);
+    }
+
+    /** 모임의 글에 딸린 사진 파일 이름 전부 — 모임을 지우기 전에 읽는다. */
+    public List<String> photoNamesOf(Long groupId) {
+        Set<String> photos = new LinkedHashSet<>();
+        groupEventRepository.findPayloadsByGroupId(groupId).forEach(p -> addPhotoName(photos, p));
+        return new ArrayList<>(photos);
+    }
+
+    private Long memberIdOf(String payload) {
+        try {
+            JsonNode id = payload == null ? null : objectMapper.readTree(payload).get("memberId");
+            return id == null || !id.isNumber() ? null : id.asLong();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private void addPhotoName(Set<String> sink, String payload) {

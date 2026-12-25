@@ -4,6 +4,7 @@ import com.shadowfit.model.member.Member;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -12,8 +13,12 @@ import java.time.LocalDateTime;
 
 /**
  * 피드 글 아래 «내 응원 한마디»(V27). 한 글에 회원당 한 줄 — 다시 보내면 {@link #changeMessage} 로 바뀐다.
+ *
+ * <p>{@code @DynamicUpdate} — 바뀐 컬럼만 쓴다. 전체를 쓰면 작성자가 문구를 고치는 사이 걸린 자동 숨김({@code moderation_status})을
+ * 읽어 둔 옛 값(null)으로 되돌린다(2026-12-25).
  */
 @Entity
+@DynamicUpdate
 @Table(name = "event_cheers",
         uniqueConstraints = @UniqueConstraint(columnNames = {"event_id", "member_id"}))
 @Getter
