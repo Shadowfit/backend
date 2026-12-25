@@ -67,6 +67,20 @@ class SessionRepositoryGoalTest {
     }
 
     @Test
+    @DisplayName("측정된 것이 없는 세션(0회 + 점수 없음)은 목표에 안 들어간다 — 출석과 같은 규칙")
+    void unmeasuredSessionIsExcluded() {
+        saveSession(SINCE.plusDays(1), Status.COMPLETED);
+        saveSession(SINCE.plusDays(2), Status.COMPLETED, 0, null);
+        saveSession(SINCE.plusDays(3), Status.COMPLETED, 0, new java.math.BigDecimal("40.00")); // 시도만 있고 인정 0회 — 센다
+
+        List<SessionRepository.CompletedSessionWindow> result =
+                sessionRepository.findCompletedSessionWindowsSince(member.getId(), SINCE);
+
+        assertThat(result).extracting(SessionRepository.CompletedSessionWindow::getStartTime)
+                .containsExactlyInAnyOrder(SINCE.plusDays(1), SINCE.plusDays(3));
+    }
+
+    @Test
     @DisplayName("경계 — since 정각은 포함, 1초 전은 제외")
     void sinceBoundary_inclusive() {
         saveSession(SINCE, Status.COMPLETED);
@@ -100,13 +114,18 @@ class SessionRepositoryGoalTest {
     }
 
     private void saveSession(LocalDateTime startTime, Status status) {
+        saveSession(startTime, status, 20, null);
+    }
+
+    private void saveSession(LocalDateTime startTime, Status status, int reps, java.math.BigDecimal syncRate) {
         sessionRepository.save(Session.builder()
                 .member(member)
                 .exercise(squat)
                 .startTime(startTime)
                 .endTime(startTime.plusMinutes(20))
                 .status(status)
-                .totalReps(20)
+                .totalReps(reps)
+                .avgSyncRate(syncRate)
                 .build());
     }
 }
