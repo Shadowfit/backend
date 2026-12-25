@@ -247,6 +247,25 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
                 .isEqualTo("DISMISSED");
     }
 
+    /** V52 의 두 번째 문장(예전 신고 채우기)만 다시 돌린다 — 첫 문장(열 추가)은 두 번 못 한다. */
+    @Test
+    void V52_는_남아_있는_응원의_문구를_예전_신고에_옮긴다() throws Exception {
+        Member a = member("a"), b = member("b");
+        Long g = group(a, b);
+        GroupEvent e = post(g, a, "{}");
+        Long cheerId = feed.cheer(g, e.getSeq(), a.getId(), "화이팅").get(0).id();
+        reports.report(b.getId(), new ReportRequestDto(ReportTargetType.CHEER, cheerId, ReportReason.values()[0], null));
+        reports.report(b.getId(), new ReportRequestDto(ReportTargetType.FEED_POST, e.getId(), ReportReason.values()[0], null));
+        jdbc.update("UPDATE content_reports SET reported_text = NULL WHERE reporter_id = ?", b.getId());
+
+        String sql = new org.springframework.core.io.ClassPathResource("db/migration/V52__add_reported_text.sql")
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        jdbc.update(sql.substring(sql.indexOf("UPDATE content_reports"), sql.lastIndexOf(';')));
+
+        assertThat(jdbc.queryForList("SELECT CONCAT(target_type, ':', COALESCE(reported_text, '없음')) FROM content_reports "
+                + "WHERE reporter_id = ?", String.class, b.getId())).containsExactlyInAnyOrder("CHEER:화이팅", "FEED_POST:없음");
+    }
+
     @Test
     void 두번째와_세번째_신고가_동시에_와도_숨긴다() throws Exception {
         Member author = member("au"), r1 = member("r"), r2 = member("r"), r3 = member("r");

@@ -65,6 +65,10 @@ public class ContentReport {
     @Column(length = 300)
     private String detail;
 
+    /** 신고 당시 응원 문구(V52) — 작성자가 지우거나 고쳐도 관리자가 본다. 응원이 아니면 null. */
+    @Column(length = 100)
+    private String reportedText;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default

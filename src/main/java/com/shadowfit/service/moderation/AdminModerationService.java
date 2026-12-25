@@ -99,11 +99,23 @@ public class AdminModerationService {
             }
         });
 
+        Map<Long, List<String>> reportedTexts = new HashMap<>();
+        List<Long> cheerIds = idsByType.getOrDefault(ReportTargetType.CHEER, List.of());
+        if (!cheerIds.isEmpty()) {
+            for (ContentReportRepository.ReportedText rt : reportRepository.findReportedTexts(cheerIds, status)) {
+                List<String> texts = reportedTexts.computeIfAbsent(rt.getTargetId(), k -> new ArrayList<>());
+                if (!texts.contains(rt.getText())) {
+                    texts.add(rt.getText());
+                }
+            }
+        }
+
         List<AdminReportTargetDto> items = rows.stream().map(r -> {
             ReportTargetType t = ReportTargetType.valueOf((String) r[0]);
             long id = ((Number) r[1]).longValue();
             Member owner = em.find(Member.class, ((Number) r[2]).longValue());
-            return describe(t, id, owner, ((Number) r[3]).longValue(),
+            return describe(t, id, owner, t == ReportTargetType.CHEER ? reportedTexts.getOrDefault(id, List.of()) : List.of(),
+                    ((Number) r[3]).longValue(),
                     reasons.getOrDefault(t + ":" + id, Map.of()), toTime(r[4]), toTime(r[5]));
         }).toList();
         return PageResponse.of(items, safePage, safeSize, total);
@@ -221,7 +233,7 @@ public class AdminModerationService {
         log.info("관리자 검수 조치 — {} {} {}", action, type, targetId); // 누가: MDC actor(member_id)와 위 기록. 이메일은 로그에 안 남긴다
     }
 
-    private AdminReportTargetDto describe(ReportTargetType t, long id, Member owner, long count,
+    private AdminReportTargetDto describe(ReportTargetType t, long id, Member owner, List<String> reportedTexts, long count,
                                           Map<ReportReason, Long> reasons, LocalDateTime first, LocalDateTime last) {
         Long ownerId = owner == null ? null : owner.getId();
         String ownerName = owner == null ? null : owner.getUsername();
@@ -230,22 +242,22 @@ public class AdminModerationService {
             case FEED_POST -> {
                 GroupEvent e = em.find(GroupEvent.class, id);
                 if (e == null) {
-                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, null, null, count, reasons, first, last);
+                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, reportedTexts, null, null, count, reasons, first, last);
                 }
                 JsonNode p = parse(e.getPayload());
                 yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, suspended, e.getGroup().getId(), e.getGroup().getName(),
-                        text(p, "caption"), photoUrls.sign(text(p, "photoUrl")), e.getModerationStatus(), count, reasons, first, last);
+                        text(p, "caption"), reportedTexts, photoUrls.sign(text(p, "photoUrl")), e.getModerationStatus(), count, reasons, first, last);
             }
             case CHEER -> {
                 EventCheer c = em.find(EventCheer.class, id);
                 if (c == null) {
-                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, null, null, count, reasons, first, last);
+                    yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, reportedTexts, null, null, count, reasons, first, last);
                 }
                 yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, suspended, c.getEvent().getGroup().getId(),
-                        c.getEvent().getGroup().getName(), c.getMessage(), null, c.getModerationStatus(), count, reasons, first, last);
+                        c.getEvent().getGroup().getName(), c.getMessage(), reportedTexts, null, c.getModerationStatus(), count, reasons, first, last);
             }
             case MEMBER -> new AdminReportTargetDto(t, id, owner != null, ownerId, ownerName, suspended, null, null,
-                    ownerName, owner == null ? null : owner.getProfileImageUrl(), null, count, reasons, first, last);
+                    ownerName, reportedTexts, owner == null ? null : owner.getProfileImageUrl(), null, count, reasons, first, last);
         };
     }
 

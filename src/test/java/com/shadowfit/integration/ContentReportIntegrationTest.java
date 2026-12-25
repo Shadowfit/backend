@@ -40,6 +40,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -172,6 +173,32 @@ class ContentReportIntegrationTest {
         report(r2, "CHEER", cheerId, "ABUSE");
         report(r3, "CHEER", cheerId, "ABUSE");
         feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("신고된 응원은 작성자가 고치거나 지워도 관리자가 신고 당시 문구를 본다")
+    void reportedCheerTextSurvivesEditAndDelete() throws Exception {
+        long seq = publish(viewer).getSeq();
+        cheer(author, seq, "별로네");
+        long cheerId = eventCheerRepository.findAll().get(0).getId();
+        report(r1, "CHEER", cheerId, "ABUSE");
+
+        cheer(author, seq, "화이팅").andExpect(status().isOk());
+        report(r2, "CHEER", cheerId, "ABUSE");
+        report(r3, "CHEER", cheerId, "ABUSE");
+        call(get("/admin/reports"), admin)
+                .andExpect(jsonPath("$.content[0].text").value("화이팅"))
+                .andExpect(jsonPath("$.content[0].reportedTexts").value(org.hamcrest.Matchers.contains("별로네", "화이팅")));
+
+        call(delete("/groups/" + group.getId() + "/events/" + seq + "/cheers"), author).andExpect(status().isOk());
+        call(get("/admin/reports"), admin)
+                .andExpect(jsonPath("$.content[0].targetExists").value(false))
+                .andExpect(jsonPath("$.content[0].reportedTexts").value(org.hamcrest.Matchers.contains("별로네", "화이팅")));
+
+        // 닫은 뒤에도 «기각» 목록에서 볼 수 있다 — 무엇을 보고 판단했는지가 남는다
+        call(post("/admin/reports/targets/CHEER/" + cheerId + "/restore"), admin).andExpect(status().isNoContent());
+        call(get("/admin/reports").param("status", "DISMISSED"), admin)
+                .andExpect(jsonPath("$.content[0].reportedTexts").value(org.hamcrest.Matchers.contains("별로네", "화이팅")));
     }
 
     @Test

@@ -42,6 +42,17 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, Lo
     List<ReasonCount> countReasons(@Param("type") ReportTargetType type, @Param("ids") Collection<Long> ids,
                                    @Param("status") ReportStatus status);
 
+    /** 신고 당시 응원 문구 — 한 페이지의 응원들에 대해, 오래된 신고부터. */
+    @Query("select r.targetId as targetId, r.reportedText as text from ContentReport r "
+            + "where r.targetType = com.shadowfit.model.moderation.ReportTargetType.CHEER "
+            + "and r.targetId in :ids and r.status = :status and r.reportedText is not null order by r.id")
+    List<ReportedText> findReportedTexts(@Param("ids") Collection<Long> ids, @Param("status") ReportStatus status);
+
+    interface ReportedText {
+        Long getTargetId();
+        String getText();
+    }
+
     interface ReasonCount {
         Long getTargetId();
         ReportReason getReason();

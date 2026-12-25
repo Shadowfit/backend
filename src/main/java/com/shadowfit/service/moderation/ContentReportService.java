@@ -97,6 +97,8 @@ public class ContentReportService {
                 .reporter(memberRepository.getReferenceById(reporterId))
                 .targetType(type).targetId(targetId).targetOwner(owner)
                 .reason(request.reason()).detail(detail)
+                .reportedText(type != ReportTargetType.CHEER ? null
+                        : eventCheerRepository.findById(targetId).map(EventCheer::getMessage).orElse(null))
                 .build());
         moderationMetrics.reported(type);
     }
