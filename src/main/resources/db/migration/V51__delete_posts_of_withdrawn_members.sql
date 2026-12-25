@@ -6,6 +6,7 @@
 --
 -- 1) 사진 파일 — DB 가 못 지우므로 탈퇴와 같은 길(아웃박스 PURGE_MEMBER_DATA)에 맡긴다. 글을 지우면 이름을 잃으니 먼저 적재한다.
 --    남아 있는 글이 같은 사진을 가리키면 지우지 않는다. 이름 형식은 FeedPhotoStorage.NAME 과 같다.
+-- migration-check: ok outbox_events 를 훑지 않는다. 2026-11-19 전에 탈퇴한 회원의 공유 사진 수만큼만 넣는다(Claude 판단, 2026-12-25)
 INSERT INTO outbox_events (aggregate_type, aggregate_id, event_type, payload)
 SELECT DISTINCT 'MEMBER', p.member_id, 'PURGE_MEMBER_DATA', JSON_OBJECT('photos', JSON_ARRAY(p.photo))
   FROM (SELECT CASE WHEN JSON_VALID(payload) AND JSON_TYPE(JSON_EXTRACT(payload, '$.memberId')) = 'INTEGER'
