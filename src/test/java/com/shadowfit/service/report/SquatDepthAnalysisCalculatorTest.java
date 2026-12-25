@@ -1,6 +1,6 @@
 package com.shadowfit.service.report;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.PoseFrameProjection;
 import com.shadowfit.dto.report.RejectedAttemptProjection;
 import com.shadowfit.dto.report.detailreport.RepDepthDto;
@@ -52,7 +52,7 @@ class SquatDepthAnalysisCalculatorTest {
         // 현재 기준(3D 마네킹 시범)과 같은 깊이 — 서 있는 프레임 170°, 가장 깊은 프레임 71.2° → 목표 76.2°
         when(referenceRepository.findByExerciseId(1L))
                 .thenReturn(List.of(referenceFrame(170.0), referenceFrame(71.2), referenceFrame(120.0)));
-        calculator = new SquatDepthAnalysisCalculator(referenceRepository, new ObjectMapper());
+        calculator = new SquatDepthAnalysisCalculator(referenceRepository, JacksonConfig.createMapper());
         nextPoseDataId = 1L;
         squatSession = session(1L, SquatDepthMode.FULL);
     }

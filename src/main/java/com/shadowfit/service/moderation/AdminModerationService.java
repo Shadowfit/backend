@@ -9,8 +9,8 @@ import com.shadowfit.service.group.GroupSocketRegistry;
 import java.time.temporal.ChronoUnit;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.common.PageResponse;
 import com.shadowfit.dto.moderation.AdminReportTargetDto;
 import com.shadowfit.dto.moderation.ModerationActionDto;
@@ -258,7 +258,8 @@ public class AdminModerationService {
     }
 
     private static String text(JsonNode p, String field) {
-        return p.hasNonNull(field) ? p.get(field).asText() : null;
+        // 클라이언트가 보낸 payload 라 객체·배열일 수 있다 — Jackson 3 의 asString() 은 그때 예외를 던진다(2 는 빈 글자).
+        return p.hasNonNull(field) ? p.get(field).asString("") : null;
     }
 
     private static LocalDateTime toTime(Object v) {

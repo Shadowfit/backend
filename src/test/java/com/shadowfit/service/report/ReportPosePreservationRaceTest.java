@@ -1,6 +1,6 @@
 package com.shadowfit.service.report;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
 import com.shadowfit.dto.report.detailreport.SessionReportResponseDto;
 import com.shadowfit.grpc.PoseDataRequest;
@@ -196,7 +196,7 @@ class ReportPosePreservationRaceTest extends MySqlContainerSupport {
     }
 
     private static Long representativeId(Report report) throws Exception {
-        return new ObjectMapper().readValue(report.getDetailedAnalysis(), SessionDetailedAnalysis.class)
+        return JacksonConfig.createMapper().readValue(report.getDetailedAnalysis(), SessionDetailedAnalysis.class)
                 .getWorstSection().getPoseDataId();
     }
 

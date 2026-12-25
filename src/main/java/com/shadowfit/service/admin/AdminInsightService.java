@@ -1,8 +1,8 @@
 package com.shadowfit.service.admin;
 
 import com.shadowfit.model.moderation.ReportStatus;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.admin.AdminCommunityStatsDto;
 import com.shadowfit.dto.admin.AdminDailyStatDto;
 import com.shadowfit.dto.admin.AdminFeedPostDto;
@@ -230,7 +230,7 @@ public class AdminInsightService {
             return new AdminFeedPostDto(e.getId(), e.getGroup().getId(), e.getGroup().getName(), e.getSeq(),
                     e.getSender() == null ? null : e.getSender().getId(),
                     e.getSender() == null ? text(p, "username") : e.getSender().getUsername(),
-                    text(p, "exerciseName"), p.hasNonNull("totalReps") ? p.get("totalReps").asInt() : null,
+                    text(p, "exerciseName"), p.hasNonNull("totalReps") ? p.get("totalReps").asInt(0) : null,
                     text(p, "caption"), photoUrls.sign(text(p, "photoUrl")), cheers.getOrDefault(e.getId(), 0L), e.getCreatedAt());
         }).toList();
         return PageResponse.of(items, safePage, safeSize, total);
@@ -320,7 +320,8 @@ public class AdminInsightService {
     }
 
     private static String text(JsonNode p, String field) {
-        return p.hasNonNull(field) ? p.get(field).asText() : null;
+        // 클라이언트가 보낸 payload 라 객체·배열일 수 있다 — Jackson 3 의 asString() 은 그때 예외를 던진다(2 는 빈 글자).
+        return p.hasNonNull(field) ? p.get(field).asString("") : null;
     }
 
     private String photoNameOf(String payload) {

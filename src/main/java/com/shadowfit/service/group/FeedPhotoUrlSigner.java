@@ -1,9 +1,9 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -68,12 +68,12 @@ public class FeedPhotoUrlSigner {
         }
         try {
             JsonNode node = objectMapper.readTree(payload);
-            if (node instanceof ObjectNode object && object.path("photoUrl").isTextual()) {
-                object.put("photoUrl", sign(object.get("photoUrl").asText()));
+            if (node instanceof ObjectNode object && object.path("photoUrl").isString()) {
+                object.put("photoUrl", sign(object.get("photoUrl").asString()));
                 return objectMapper.writeValueAsString(object);
             }
             return payload;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return payload;
         }
     }

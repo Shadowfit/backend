@@ -2,9 +2,6 @@ spring:
   grpc:
     server:
       port: 0
-  http:
-    converters:
-      preferred-json-mapper: jackson2
   application:
     name: shadowfit-test
 

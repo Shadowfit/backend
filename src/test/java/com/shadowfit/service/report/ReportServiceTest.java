@@ -1,6 +1,6 @@
 package com.shadowfit.service.report;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.PoseFrameProjection;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
@@ -74,7 +74,7 @@ class ReportServiceTest {
         reportService = new ReportService(reportRepository, sessionRepository, poseDataRepository,
                 sessionAnalysisCalculator, squatDepthAnalysisCalculator, lungeDepthAnalysisCalculator,
                 squatTrunkLeanAnalysisCalculator, lungeTrunkLeanAnalysisCalculator,
-                lungeStepLengthAnalysisCalculator, new ObjectMapper(), sessionSetRepository, rejectedAttemptRepository,
+                lungeStepLengthAnalysisCalculator, JacksonConfig.createMapper(), sessionSetRepository, rejectedAttemptRepository,
                 reportPoseRepository);
 
         Member member = Member.builder().id(MEMBER_ID).email("t@t.com").username("u").password("p").build();
@@ -139,7 +139,7 @@ class ReportServiceTest {
                 new RepSyncRateDto(1, 80.0, "00:12"),
                 new RepSyncRateDto(2, 75.0, "01:15")
         ), null, null, null, null, null);
-        report.setDetailedAnalysis(new ObjectMapper().writeValueAsString(stored));
+        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(stored));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
@@ -171,7 +171,7 @@ class ReportServiceTest {
                 .thenReturn(Optional.of(customSession));
         SessionDetailedAnalysis stored = new SessionDetailedAnalysis(null,
                 List.of(new RepSyncRateDto(1, 70.0, "00:05")), null, null, null, null, null);
-        report.setDetailedAnalysis(new ObjectMapper().writeValueAsString(stored));
+        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(stored));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
@@ -190,7 +190,7 @@ class ReportServiceTest {
         legacy.setExerciseName("스쿼트");
         legacy.setTimeStamp("01:15");
         legacy.setReason("싱크로율 40% · KNEE_OUT");
-        report.setDetailedAnalysis(new ObjectMapper().writeValueAsString(legacy));
+        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(legacy));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         List<PoseFrameProjection> frames = List.of(new PoseFrameProjection(1L, 0.0, 50.0, 1, 100.0, null, null, null));
@@ -335,7 +335,7 @@ class ReportServiceTest {
 
         assertThat(result.getCaloriesBurned()).isNull();
         assertThat(result.getComparisonWithPrevious().getCaloriesDiff()).isNull();
-        String json = new ObjectMapper().findAndRegisterModules().writeValueAsString(result);
+        String json = JacksonConfig.createMapper().writeValueAsString(result);
         assertThat(json).contains("\"caloriesBurned\":null", "\"caloriesDiff\":null");
     }
 
@@ -380,7 +380,7 @@ class ReportServiceTest {
         assertThat(result.getSquatDepthAnalysis().getTargetKneeDeg()).isNull();
         verify(squatDepthAnalysisCalculator, never()).calculate(any(), any());
         verify(poseDataRepository, never()).findFramesBySessionId(anyLong(), any());
-        String json = new ObjectMapper().findAndRegisterModules().writeValueAsString(result);
+        String json = JacksonConfig.createMapper().writeValueAsString(result);
         assertThat(json).contains("\"targetKneeDeg\":null");
     }
 
@@ -397,13 +397,13 @@ class ReportServiceTest {
         depth.setTargetKneeDeg(76.2);
         SessionDetailedAnalysis stored = new SessionDetailedAnalysis(null,
                 List.of(new RepSyncRateDto(1, 63.5, "00:05")), depth, null, null, null, null);
-        report.setDetailedAnalysis(new ObjectMapper().writeValueAsString(stored));
+        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(stored));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
 
         assertThat(result.getSquatDepthAnalysis().getTargetKneeDeg()).isEqualTo(76.2);
-        String json = new ObjectMapper().findAndRegisterModules().writeValueAsString(result);
+        String json = JacksonConfig.createMapper().writeValueAsString(result);
         assertThat(json).contains("\"targetKneeDeg\":76.2", "\"depthScore\":64");
     }
 
@@ -446,7 +446,7 @@ class ReportServiceTest {
         // 저장된 것을 읽기만 한다 — 옛 리포트라고 재계산하지 않는다
         verify(poseDataRepository, never()).findFramesBySessionId(anyLong(), any());
         verify(rejectedAttemptRepository, never()).findSummariesBySessionId(anyLong());
-        String json = new ObjectMapper().findAndRegisterModules().writeValueAsString(result);
+        String json = JacksonConfig.createMapper().writeValueAsString(result);
         assertThat(json).contains("\"rejectedReps\":0", "\"rejectedRepsByReason\":{}");
     }
 
@@ -468,7 +468,7 @@ class ReportServiceTest {
                 List.of(RepSyncRateDto.counted(1, 88.0, "00:05", 5.2),
                         RepSyncRateDto.rejected(1, 41.5, "00:09", 9.4, "DEPTH_NOT_CONFIRMED")),
                 depth, null, null, null, null, 1, Map.of("DEPTH_NOT_CONFIRMED", 1));
-        report.setDetailedAnalysis(new ObjectMapper().writeValueAsString(stored));
+        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(stored));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
@@ -481,7 +481,7 @@ class ReportServiceTest {
         assertThat(rejected.isCounted()).isFalse();
         assertThat(rejected.getRejectReason()).isEqualTo("DEPTH_NOT_CONFIRMED");
         assertThat(rejected.getTimestampSec()).isEqualTo(9.4);
-        String json = new ObjectMapper().findAndRegisterModules().writeValueAsString(result);
+        String json = JacksonConfig.createMapper().writeValueAsString(result);
         assertThat(json).contains(
                 "\"rejectedReps\":1",
                 "\"rejectedRepsByReason\":{\"DEPTH_NOT_CONFIRMED\":1}",
@@ -527,7 +527,7 @@ class ReportServiceTest {
         precomputed.setRepNumber(2);
         precomputed.setPoseDataId(POSE_DATA_ID);
         report.setId(REPORT_ID);
-        report.setDetailedAnalysis(new ObjectMapper().writeValueAsString(
+        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(
                 new SessionDetailedAnalysis(precomputed, List.of(new RepSyncRateDto(2, 75.0, "01:15")),
                         null, null, null, null, null)));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));

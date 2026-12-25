@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.login.MemberRequestDto;
 import com.shadowfit.model.member.Sex;
 import org.junit.jupiter.api.DisplayName;

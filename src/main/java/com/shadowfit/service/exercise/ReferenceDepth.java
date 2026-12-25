@@ -1,8 +1,8 @@
 package com.shadowfit.service.exercise;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.admin.AdminReferenceSummaryDto;
 import com.shadowfit.model.exercise.ExerciseReference;
 
@@ -66,13 +66,13 @@ public final class ReferenceDepth {
             for (JsonNode item : root) {
                 JsonNode idx = item.get("index");
                 if (idx == null || !idx.isNumber()) continue;
-                int index = idx.asInt();
+                int index = (int) idx.asDouble(0);
                 if (index == -1) {
                     double ar = item.path("image_aspect_ratio").asDouble(0);
                     if (ar > 0) aspect = ar;
                 }
                 if (index < 0) continue;
-                points.put(index, new double[]{item.path("x").asDouble(), item.path("y").asDouble()});
+                points.put(index, new double[]{item.path("x").asDouble(0), item.path("y").asDouble(0)});
             }
             Double knee = meanAngle(points, KNEE, aspect);
             Double hip = meanAngle(points, HIP, aspect);
@@ -99,9 +99,9 @@ public final class ReferenceDepth {
         if (json == null) return null;
         try {
             JsonNode root = objectMapper.readTree(json);
-            if (root != null && root.isTextual()) root = objectMapper.readTree(root.asText());
+            if (root != null && root.isString()) root = objectMapper.readTree(root.asString());
             return root != null && root.isArray() ? root : null;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return null;
         }
     }

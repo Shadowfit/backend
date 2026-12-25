@@ -1,7 +1,7 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.group.GroupEventTypes;
 import com.shadowfit.model.group.GroupMember;

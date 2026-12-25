@@ -1,7 +1,7 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.login.CustomUserInfoDto;
 import com.shadowfit.global.security.jwt.JwtUtil;
 import com.shadowfit.model.group.Group;
@@ -98,10 +98,10 @@ class NudgeWebSocketRelayIntegrationTest {
             String frame = friendWs.frames.poll(5, TimeUnit.SECONDS);
             assertThat(frame).as("수신자 소켓에 프레임이 와야 한다").isNotNull();
             JsonNode json = objectMapper.readTree(frame);
-            assertThat(json.path("type").asText()).isEqualTo(NotificationRelay.FRAME_TYPE);
-            assertThat(json.path("notification").path("type").asText()).isEqualTo("NUDGE");
+            assertThat(json.path("type").asString()).isEqualTo(NotificationRelay.FRAME_TYPE);
+            assertThat(json.path("notification").path("type").asString()).isEqualTo("NUDGE");
             assertThat(json.path("notification").path("senderId").asLong()).isEqualTo(me.getId());
-            assertThat(json.path("notification").path("senderUsername").asText()).isEqualTo("relay-me");
+            assertThat(json.path("notification").path("senderUsername").asString()).isEqualTo("relay-me");
             assertThat(json.path("notification").path("read").asBoolean()).isFalse();
             // 그룹 이벤트 봉투와 달리 seq·groupId 가 없다 — 클라이언트는 type 으로 가른다
             assertThat(json.has("seq")).isFalse();

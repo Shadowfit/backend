@@ -111,7 +111,8 @@ class MalformedRequestBodyTest {
         assertThat(body)
                 .doesNotContain("Exception")
                 .doesNotContain("com.shadowfit")
-                .doesNotContain("com.fasterxml");
+                .doesNotContain("com.fasterxml")
+                .doesNotContain("tools.jackson");
     }
 
     /**

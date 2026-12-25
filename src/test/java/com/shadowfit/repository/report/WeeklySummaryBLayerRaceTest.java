@@ -1,7 +1,8 @@
 package com.shadowfit.repository.report;
 
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.support.MySqlContainerSupport;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
 import com.shadowfit.dto.report.detailreport.WorstSectionDto;
@@ -67,7 +68,7 @@ class WeeklySummaryBLayerRaceTest extends MySqlContainerSupport {
     @Autowired private ReportRepository reportRepository;
     @Autowired private JdbcTemplate jdbcTemplate;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JacksonConfig.createMapper();
 
     /** 2026-08-17(월) 00:00 ~ 08-24(월) 00:00 — 반열린 구간. A층 테스트와 같은 창을 쓴다. */
     private static final LocalDateTime FROM = LocalDateTime.of(2026, 8, 17, 0, 0);

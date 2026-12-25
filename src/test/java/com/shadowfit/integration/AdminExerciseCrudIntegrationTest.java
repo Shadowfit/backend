@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.admin.ExerciseCreateDto;
 import com.shadowfit.dto.admin.ExerciseUpdateDto;
 import com.shadowfit.dto.login.CustomUserInfoDto;

@@ -1,5 +1,6 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.group.CreateGroupRequestDto;
 import com.shadowfit.dto.group.GroupDetailResponseDto;
 import com.shadowfit.dto.group.GroupResponseDto;
@@ -15,7 +16,6 @@ import com.shadowfit.model.group.GroupRole;
 import com.shadowfit.model.group.InvitationStatus;
 import com.shadowfit.model.member.Member;
 import com.shadowfit.model.member.UserRole;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.shadowfit.repository.group.GroupInvitationRepository;
 import com.shadowfit.repository.group.GroupMemberRepository;
 import com.shadowfit.repository.group.GroupRepository;
@@ -66,7 +66,7 @@ class GroupServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         groupService = new GroupService(groupRepository, groupMemberRepository, memberRepository, inviteCodeGenerator,
-                groupInvitationRepository, groupEventService, groupSocketRegistry, new ObjectMapper(),
+                groupInvitationRepository, groupEventService, groupSocketRegistry, JacksonConfig.createMapper(),
                 new com.shadowfit.service.moderation.ProfanityFilter(), consentService,
                 groupWithdrawalService, memberPurgeService);
         creator = newMember(MEMBER_ID, "creator");

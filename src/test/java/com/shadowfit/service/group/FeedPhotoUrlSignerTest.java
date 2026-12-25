@@ -1,6 +1,6 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -19,7 +19,7 @@ class FeedPhotoUrlSignerTest {
     private static final Instant NOW = Instant.parse("2026-12-24T03:00:00Z");
 
     private static FeedPhotoUrlSigner at(Instant now) {
-        return new FeedPhotoUrlSigner("test-secret", Clock.fixed(now, ZoneOffset.UTC), new ObjectMapper());
+        return new FeedPhotoUrlSigner("test-secret", Clock.fixed(now, ZoneOffset.UTC), JacksonConfig.createMapper());
     }
 
     private static boolean opens(String url, String name, Instant when) {

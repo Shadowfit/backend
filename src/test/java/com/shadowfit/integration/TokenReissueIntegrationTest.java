@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.login.LoginRequestDto;
 import com.shadowfit.dto.login.ReissueRequestDto;
 import com.shadowfit.model.member.Member;
@@ -68,7 +68,7 @@ class TokenReissueIntegrationTest {
                         .content(objectMapper.writeValueAsString(new LoginRequestDto(EMAIL, PASSWORD))))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(body).get("refreshToken").asText();
+        return objectMapper.readTree(body).get("refreshToken").asString();
     }
 
     private String reissueOk(String refreshToken) throws Exception {
@@ -78,7 +78,7 @@ class TokenReissueIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(body).get("refreshToken").asText();
+        return objectMapper.readTree(body).get("refreshToken").asString();
     }
 
     @Test
@@ -207,7 +207,7 @@ class TokenReissueIntegrationTest {
                 .isEmpty();
     }
 
-    private com.fasterxml.jackson.databind.JsonNode loginBody() throws Exception {
+    private tools.jackson.databind.JsonNode loginBody() throws Exception {
         String body = mockMvc.perform(post("/member/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequestDto(EMAIL, PASSWORD))))
@@ -219,9 +219,9 @@ class TokenReissueIntegrationTest {
     @Test
     @DisplayName("refresh 토큰을 Bearer 로 보내면 보호된 API 는 401 — access 는 통과한다")
     void refreshToken_cannotAuthenticateApiCalls() throws Exception {
-        com.fasterxml.jackson.databind.JsonNode tokens = loginBody();
-        String access = tokens.get("accessToken").asText();
-        String refresh = tokens.get("refreshToken").asText();
+        tools.jackson.databind.JsonNode tokens = loginBody();
+        String access = tokens.get("accessToken").asString();
+        String refresh = tokens.get("refreshToken").asString();
 
         // 대조군: access 로는 인증이 되어 401 이 아니다.
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
@@ -237,8 +237,8 @@ class TokenReissueIntegrationTest {
     @Test
     @DisplayName("access 토큰으로 재발급을 시도하면 401 이고, 정상 사용자의 세션(refresh 행)은 끊기지 않는다")
     void accessToken_cannotBeUsedToReissue() throws Exception {
-        com.fasterxml.jackson.databind.JsonNode tokens = loginBody();
-        String access = tokens.get("accessToken").asText();
+        tools.jackson.databind.JsonNode tokens = loginBody();
+        String access = tokens.get("accessToken").asString();
 
         mockMvc.perform(post("/member/reissue")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -1,8 +1,8 @@
 package com.shadowfit.service.exercise;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.admin.AdminExerciseDetailDto;
 import com.shadowfit.dto.admin.AdminExerciseListItemDto;
 import com.shadowfit.dto.admin.AdminExerciseSearchCondition;
@@ -426,7 +426,7 @@ public class AdminExerciseService {
                 if (!objectMapper.readTree(f.jointCoordinates()).isArray()) {
                     throw new BusinessException(ErrorCode.INVALID_REFERENCE_POSES);
                 }
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw new BusinessException(ErrorCode.INVALID_REFERENCE_POSES);
             }
             if (f.timestampSec() < previous) {
@@ -481,11 +481,11 @@ public class AdminExerciseService {
             source = AdminReferenceSummaryDto.SOURCE_VIDEO;
             // H2(테스트)의 json 컬럼은 문자열을 JSON 문자열 리터럴로 돌려줄 수 있다 — readArray 가 한 번 더 풀어 배열로 읽는다.
             // 깨진 JSON 이면 출처를 모르는 것뿐 — 요약은 낸다.
-            com.fasterxml.jackson.databind.JsonNode root =
+            tools.jackson.databind.JsonNode root =
                     ReferenceDepth.readArray(rows.get(rows.size() - 1).getJointCoordinates(), objectMapper);
             if (root != null) {
-                for (com.fasterxml.jackson.databind.JsonNode item : root) {
-                    if (item.path("index").asInt(0) == -1 && "mannequin-3d-joints".equals(item.path("source").asText(null))) {
+                for (tools.jackson.databind.JsonNode item : root) {
+                    if (item.path("index").asInt(0) == -1 && "mannequin-3d-joints".equals(item.path("source").asString(null))) {
                         source = AdminReferenceSummaryDto.SOURCE_MANNEQUIN;
                     }
                 }
@@ -540,7 +540,7 @@ public class AdminExerciseService {
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
             }
             objectMapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(json);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             log.warn("targetJoints 가 유효한 JSON 이 아님: {}", e.getOriginalMessage());
             throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
         }

@@ -1,8 +1,9 @@
 package com.shadowfit.service.report.llm;
 
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -28,7 +29,7 @@ import java.util.regex.Pattern;
  */
 public final class WeeklyReportOutputValidator {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JacksonConfig.createMapper();
     private static final Pattern NUMBER = Pattern.compile("\\d+(?:\\.\\d+)?");
 
     private WeeklyReportOutputValidator() {
@@ -52,7 +53,7 @@ public final class WeeklyReportOutputValidator {
         Output out;
         try {
             out = MAPPER.readValue(text, Output.class);
-        } catch (JsonProcessingException | RuntimeException e) {
+        } catch (RuntimeException e) {
             return Verdict.reject("json-parse");
         }
         if (out == null || out.summary() == null || out.summary().isBlank()) {
@@ -77,7 +78,7 @@ public final class WeeklyReportOutputValidator {
         }
         try {
             return new Verdict(true, null, out.summary().strip(), MAPPER.writeValueAsString(out.cited_metrics()));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return Verdict.reject("json-parse");
         }
     }

@@ -1,7 +1,7 @@
 package com.shadowfit.service.group;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.model.group.Group;
@@ -149,7 +149,7 @@ public class GroupWithdrawalService {
             if (url == null || url.isNull()) {
                 return null;
             }
-            String s = url.asText();
+            String s = url.asString("");
             return s.substring(s.lastIndexOf('/') + 1);
         } catch (Exception e) {
             return null;

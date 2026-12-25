@@ -1,6 +1,6 @@
 package com.shadowfit.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.service.group.FeedPhotoStorage;
 import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +26,7 @@ class FeedPhotoControllerTest {
     Path dir;
 
     private final FeedPhotoUrlSigner signer =
-            new FeedPhotoUrlSigner("test-secret", Clock.systemUTC(), new ObjectMapper());
+            new FeedPhotoUrlSigner("test-secret", Clock.systemUTC(), JacksonConfig.createMapper());
 
     private FeedPhotoController controller() {
         return new FeedPhotoController(new FeedPhotoStorage(dir.toString()), signer);
