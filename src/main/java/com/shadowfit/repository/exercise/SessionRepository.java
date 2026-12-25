@@ -378,6 +378,7 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
      * {@code GoalService}가 같이 계산한다(list.size() / Duration 합산 — 별도 컬럼·저장 없이
      * 조회 시점 직접 계산, 2026-08-30 사용자 confirm). exercise 종목은 안 가린다 — squat-first라
      * 사실상 스쿼트뿐이지만, 목표는 "총 운동량"이라 종목 무관이 맞다(goal-domain-design.md §3).
+     * 측정된 것이 없는 세션은 출석과 같은 규칙({@link #MEASURED_JPQL})으로 뺀다(사용자 결정 2026-12-25).
      */
     interface CompletedSessionWindow {
         LocalDateTime getStartTime();
@@ -386,7 +387,7 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
 
     @Query("SELECT s.startTime AS startTime, s.endTime AS endTime FROM Session s "
          + "WHERE s.member.id = :memberId AND s.status = com.shadowfit.model.exercise.Status.COMPLETED "
-         + "AND s.startTime >= :since")
+         + "AND s.startTime >= :since AND " + MEASURED_JPQL)
     List<CompletedSessionWindow> findCompletedSessionWindowsSince(@Param("memberId") Long memberId,
                                                                    @Param("since") LocalDateTime since);
 

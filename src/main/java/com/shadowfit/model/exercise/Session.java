@@ -285,7 +285,7 @@ public class Session {
      * 카메라가 가려졌거나 사람이 안 잡혀 «0회 + 점수 없음» 으로 끝난 세션은 false 다.
      *
      * <p><b>이 규칙은 «출석» 의 정의에 들어간다</b>(사용자 결정 2026-11-22: 측정된 것이 없는 세션은 연속 기록·출석에서 제외).
-     * 같은 규칙이 SessionRepository 의 출석 쿼리 8개에 {@code MEASURED_JPQL}(네이티브 하나는 SQL 로 직접)로 복제돼 있고, 목록 응답의
+     * 같은 규칙이 SessionRepository 의 출석 쿼리 8개에 {@code MEASURED_JPQL}(네이티브 하나는 SQL 로 직접)로 복제돼 있고(목표 진척·주간 요약 집계도 같은 규칙이다, 2026-12-25), 목록 응답의
      * {@code measured} 도 이것을 쓴다 — 한쪽만 바꾸면 «목록에는 측정 안 됨인데 출석은 됐다» 같은 어긋남이 생기므로
      * 바꿀 때는 셋을 같이 바꾸고 {@code AttendanceMeasuredRuleTest} 가 JPQL 과 이 메서드의 일치를 본다.
      */

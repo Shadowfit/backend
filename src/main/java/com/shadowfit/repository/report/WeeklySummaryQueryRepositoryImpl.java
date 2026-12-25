@@ -38,6 +38,9 @@ import java.util.List;
  * 타임아웃으로 {@code FAILED} 된 세션은 «운동을 안 한 것» 이 아니라 «끝맺음이 안 된 것» 인데,
  * 그 구분을 여기서 하지 않는다 — 세면 주간 평균이 조용히 내려간다.
  *
+ * <p><b>측정된 것이 없는 세션(0회 + 점수 없음)도 뺀다</b>(사용자 결정 2026-12-25) — 출석과 같은
+ * 규칙({@link com.shadowfit.model.exercise.Session#isMeasured()})이다. 세면 출석은 안 된 날이 «운동한 날» 로 나온다.
+ *
  * <p><b>B층</b>({@link #repCurveBetween}, {@link #worstRepDistributionBetween}) —
  * {@code reports.detailed_analysis}(JSON) 를 {@code JSON_TABLE} 로 펼친다. QueryDSL 은
  * {@code JSON_TABLE} 을 표현하지 못해 네이티브 쿼리로 내린다.
@@ -99,6 +102,7 @@ public class WeeklySummaryQueryRepositoryImpl implements WeeklySummaryQueryRepos
                 .from(session)
                 .where(session.member.id.eq(memberId),
                         session.status.eq(Status.COMPLETED),
+                        session.totalReps.gt(0).or(session.avgSyncRate.isNotNull()),   // Session.isMeasured 와 같은 규칙
                         session.startTime.goe(from),
                         session.startTime.lt(to))
                 .fetchOne();
