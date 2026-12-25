@@ -141,11 +141,20 @@ public class GroupFeedService {
         return cheersOf(List.of(event), memberId, memberBlockService.hiddenMemberIds(memberId)).get(event.getId());
     }
 
-    /** 내 응원 지우기 — 없어도 200(멱등). */
+    /**
+     * 내 응원 지우기 — 없어도 200(멱등). 숨김·삭제된 응원은 행을 남긴다 — 지우고 다시 쓰면 새 행이라 숨김이 풀렸다(2026-12-26).
+     */
     @Transactional
     public List<EventCheerDto> uncheer(Long groupId, Long seq, Long memberId) {
         GroupEvent event = target(groupId, seq, memberId);
-        eventCheerRepository.deleteByEventIdAndMemberId(event.getId(), memberId);
+        eventCheerRepository.findForWithdraw(event.getId(), memberId).ifPresent(c -> {
+            if (c.getModerationStatus() == null) {
+                eventCheerRepository.delete(c);
+            } else {
+                c.withdraw();
+            }
+        });
+        eventCheerRepository.flush();
         return cheersOf(List.of(event), memberId, memberBlockService.hiddenMemberIds(memberId)).get(event.getId());
     }
 

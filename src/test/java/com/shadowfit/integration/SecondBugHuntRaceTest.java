@@ -267,6 +267,29 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
     }
 
     @Test
+    void 숨김이_커밋되기_직전에_지운_응원도_다시_쓰면_숨겨져_있다() throws Exception {
+        Member a = member("a"), b = member("b");
+        Long g = group(a, b);
+        GroupEvent e = post(g, b, "{}");
+        Long cheerId = feed.cheer(g, e.getSeq(), a.getId(), "신고될 문구").get(0).id();
+
+        try (java.sql.Connection hide = java.sql.DriverManager.getConnection(
+                MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())) {
+            hide.setAutoCommit(false);
+            hide.createStatement().executeUpdate("UPDATE event_cheers SET moderation_status = 'HIDDEN' WHERE id = " + cheerId);
+            var uncheer = java.util.concurrent.CompletableFuture.runAsync(() -> feed.uncheer(g, e.getSeq(), a.getId()));
+            Thread.sleep(1000);
+            assertThat(uncheer.isDone()).as("지우기가 숨김의 커밋을 기다려야 한다").isFalse();
+            hide.commit();
+            uncheer.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        }
+
+        assertThat(feed.cheer(g, e.getSeq(), a.getId(), "다시 쓴 문구")).isEmpty();
+        assertThat(jdbc.queryForMap("SELECT id, moderation_status, withdrawn FROM event_cheers WHERE member_id = ?", a.getId()))
+                .containsEntry("id", cheerId).containsEntry("moderation_status", "HIDDEN").containsEntry("withdrawn", false);
+    }
+
+    @Test
     void 두번째와_세번째_신고가_동시에_와도_숨긴다() throws Exception {
         Member author = member("au"), r1 = member("r"), r2 = member("r"), r3 = member("r");
         Long g = group(author, r1, r2, r3);

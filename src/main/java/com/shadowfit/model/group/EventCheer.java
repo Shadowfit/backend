@@ -61,12 +61,24 @@ public class EventCheer {
     @Column(name = "moderation_status", length = 20)
     private com.shadowfit.model.moderation.ModerationStatus moderationStatus;
 
+    /**
+     * 숨김·삭제된 응원을 작성자가 지웠다(V53). 행을 지우면 다시 쓸 때 숨김이 풀려서 표시만 한다. 다시 쓰면 풀린다.
+     * 관리자가 복구하면 그때 행을 지운다 — 작성자가 지운 것을 되살리지 않는다.
+     */
+    @Column(nullable = false)
+    private boolean withdrawn;
+
     /** 관리자 조치 — 삭제(REMOVED)·복구(null). 자동 숨김은 경합 때문에 조건부 UPDATE 로 한다(저장소). */
     public void moderate(com.shadowfit.model.moderation.ModerationStatus status) {
         this.moderationStatus = status;
     }
 
+    public void withdraw() {
+        this.withdrawn = true;
+    }
+
     public void changeMessage(String message) {
         this.message = message;
+        this.withdrawn = false;
     }
 }

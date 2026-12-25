@@ -222,7 +222,7 @@ public class AdminInsightService {
         List<GroupEvent> events = listQ.setFirstResult(safePage * safeSize).setMaxResults(safeSize).getResultList();
 
         Map<Long, Long> cheers = events.isEmpty() ? Map.of() : countBy(
-                "select c.event.id, count(c) from EventCheer c where c.event.id in :ids group by c.event.id",
+                "select c.event.id, count(c) from EventCheer c where c.event.id in :ids and c.withdrawn = false group by c.event.id",
                 events.stream().map(GroupEvent::getId).toList(), Map.of());
 
         List<AdminFeedPostDto> items = events.stream().map(e -> {
@@ -293,7 +293,7 @@ public class AdminInsightService {
                 .setParameter("a", GroupMemberStatus.ACTIVE).getSingleResult();
         long posts = em.createQuery("select count(e) from GroupEvent e where e.eventType = :t", Long.class)
                 .setParameter("t", GroupEventTypes.SESSION_SHARED).getSingleResult();
-        long cheers = em.createQuery("select count(c) from EventCheer c", Long.class).getSingleResult();
+        long cheers = em.createQuery("select count(c) from EventCheer c where c.withdrawn = false", Long.class).getSingleResult();
         long nudges = em.createQuery("select count(n) from Notification n where n.type = :t and n.targetDate = :d", Long.class)
                 .setParameter("t", NotificationType.NUDGE).setParameter("d", today).getSingleResult();
         return new AdminCommunityStatsDto(groups, memberships, posts, cheers, nudges);

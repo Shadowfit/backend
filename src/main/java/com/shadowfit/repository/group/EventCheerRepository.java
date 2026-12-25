@@ -1,8 +1,9 @@
 package com.shadowfit.repository.group;
 
 import com.shadowfit.model.group.EventCheer;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -27,7 +28,8 @@ public interface EventCheerRepository extends JpaRepository<EventCheer, Long> {
             + "com.shadowfit.model.moderation.ModerationStatus.HIDDEN where x.id = :id and x.moderationStatus is null")
     int hideIfVisible(@org.springframework.data.repository.query.Param("id") Long id);
 
-    @Modifying
-    @Query("delete from EventCheer c where c.event.id = :eventId and c.member.id = :memberId")
-    int deleteByEventIdAndMemberId(@Param("eventId") Long eventId, @Param("memberId") Long memberId);
+    /** 지우기용 — 잠그지 않으면 읽은 뒤에 걸린 자동 숨김을 못 보고 행을 지운다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from EventCheer c where c.event.id = :eventId and c.member.id = :memberId")
+    Optional<EventCheer> findForWithdraw(@Param("eventId") Long eventId, @Param("memberId") Long memberId);
 }

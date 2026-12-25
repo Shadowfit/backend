@@ -30,6 +30,7 @@ import com.shadowfit.repository.moderation.ModerationActionRepository;
 import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import com.shadowfit.service.member.AdminMemberService;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -154,6 +155,16 @@ public class AdminModerationService {
             record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
             return;
         }
+        if (type == ReportTargetType.CHEER) {
+            // 작성자가 그새 다시 썼을 수 있어 잠그고 최신 값을 본다. 지운 채라면 되살리지 않고 이제 행을 지운다.
+            em.refresh(target, LockModeType.PESSIMISTIC_WRITE);
+            if (((EventCheer) target).isWithdrawn()) {
+                em.remove(target);
+                reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
+                record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
+                return;
+            }
+        }
         moderatable(type, targetId).accept(null);
         reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
         record(adminEmail, ModerationActionType.RESTORE_CONTENT, type, targetId, reason);
@@ -253,8 +264,9 @@ public class AdminModerationService {
                 if (c == null) {
                     yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, reportedTexts, null, null, count, reasons, first, last);
                 }
-                yield new AdminReportTargetDto(t, id, true, ownerId, ownerName, suspended, c.getEvent().getGroup().getId(),
-                        c.getEvent().getGroup().getName(), c.getMessage(), reportedTexts, null, c.getModerationStatus(), count, reasons, first, last);
+                // 작성자가 지운 것은 «지워짐» 으로 보이되 숨김 상태는 준다 — 관리자가 삭제로 확정해 다시 쓰지 못하게 할 수 있다.
+                yield new AdminReportTargetDto(t, id, !c.isWithdrawn(), ownerId, ownerName, suspended, c.getEvent().getGroup().getId(),
+                        c.getEvent().getGroup().getName(), c.isWithdrawn() ? null : c.getMessage(), reportedTexts, null, c.getModerationStatus(), count, reasons, first, last);
             }
             case MEMBER -> new AdminReportTargetDto(t, id, owner != null, ownerId, ownerName, suspended, null, null,
                     ownerName, reportedTexts, owner == null ? null : owner.getProfileImageUrl(), null, count, reasons, first, last);

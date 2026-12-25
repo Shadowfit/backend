@@ -202,6 +202,65 @@ class ContentReportIntegrationTest {
     }
 
     @Test
+    @DisplayName("③-2 숨겨진 응원은 작성자가 지우고 다시 써도 숨겨져 있다 — 관리자가 복구해야 보인다")
+    void hiddenCheerStaysHiddenAfterRewrite() throws Exception {
+        long seq = publish(viewer).getSeq();
+        long cheerId = hiddenCheer(seq);
+
+        uncheer(author, seq).andExpect(status().isOk());
+        cheer(author, seq, "다시 쓴 문구").andExpect(status().isOk());
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+
+        call(post("/admin/reports/targets/CHEER/" + cheerId + "/restore"), admin).andExpect(status().is2xxSuccessful());
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].cheers[0].message").value("다시 쓴 문구"));
+    }
+
+    @Test
+    @DisplayName("③-3 관리자가 삭제한 응원도 지우고 다시 써서 되살릴 수 없다")
+    void removedCheerStaysRemovedAfterRewrite() throws Exception {
+        long seq = publish(viewer).getSeq();
+        long cheerId = hiddenCheer(seq);
+        call(post("/admin/reports/targets/CHEER/" + cheerId + "/remove"), admin).andExpect(status().is2xxSuccessful());
+
+        uncheer(author, seq).andExpect(status().isOk());
+        cheer(author, seq, "다시 쓴 문구").andExpect(status().isOk());
+
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("③-5 숨겨진 뒤 작성자가 지운 응원도 «삭제» 로 닫을 수 있고, 그 뒤 다시 써도 안 보인다")
+    void withdrawnCheerCanBeRemoved() throws Exception {
+        long seq = publish(viewer).getSeq();
+        long cheerId = hiddenCheer(seq);
+        uncheer(author, seq).andExpect(status().isOk());
+
+        call(post("/admin/reports/targets/CHEER/" + cheerId + "/remove"), admin).andExpect(status().is2xxSuccessful());
+        assertThat(reportRepository.findAll()).allMatch(r -> r.getStatus() == ReportStatus.ACTIONED);
+        cheer(author, seq, "다시 쓴 문구").andExpect(status().isOk());
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("③-4 숨겨진 뒤 작성자가 지운 응원은 관리자가 복구해도 다시 보이지 않고, 새로 쓰면 보인다")
+    void withdrawnCheerDoesNotComeBackOnRestore() throws Exception {
+        long seq = publish(viewer).getSeq();
+        long cheerId = hiddenCheer(seq);
+        uncheer(author, seq).andExpect(status().isOk());
+        call(get("/admin/reports"), admin)
+                .andExpect(jsonPath("$.content[0].targetExists").value(false))
+                .andExpect(jsonPath("$.content[0].moderationStatus").value("HIDDEN"));
+
+        call(post("/admin/reports/targets/CHEER/" + cheerId + "/restore"), admin).andExpect(status().is2xxSuccessful());
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+        assertThat(eventCheerRepository.count()).as("작성자가 지운 것이므로 검토가 끝나면 행도 지운다").isZero();
+
+        cheer(author, seq, "새 응원").andExpect(status().isOk());
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(1)));
+    }
+
+    @Test
     @DisplayName("피드가 내려주는 글·응원 id 로 그대로 신고할 수 있다 — 앱이 아는 id 는 이것뿐이다")
     void feedCarriesReportableIds() throws Exception {
         // 다른 모임에 글을 먼저 하나 둔다 — 글 id 와 seq 가 우연히 같아 통과하는 일을 막는다.
@@ -328,6 +387,20 @@ class ContentReportIntegrationTest {
     private ResultActions cheer(Member who, long seq, String message) throws Exception {
         return call(put("/groups/" + group.getId() + "/events/" + seq + "/cheers")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"message\":\"" + message + "\"}"), who);
+    }
+
+    private ResultActions uncheer(Member who, long seq) throws Exception {
+        return call(delete("/groups/" + group.getId() + "/events/" + seq + "/cheers"), who);
+    }
+
+    /** author 가 단 응원을 세 명이 신고해 숨겨진 상태로 만든다. */
+    private long hiddenCheer(long seq) throws Exception {
+        cheer(author, seq, "신고될 문구").andExpect(status().isOk());
+        long id = eventCheerRepository.findAll().get(0).getId();
+        for (Member r : List.of(r1, r2, r3)) {
+            report(r, "CHEER", id, "ABUSE").andExpect(status().isNoContent());
+        }
+        return id;
     }
 
     private ResultActions call(MockHttpServletRequestBuilder req, Member who) throws Exception {
