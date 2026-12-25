@@ -172,6 +172,30 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
                 .anyMatch(p -> p.contains(stays.getUsername()));
     }
 
+    /** V50 은 빈 DB 에 이미 한 번 적용돼 있다. 지우기만 하는 문장이라, 예전 탈퇴 흔적을 만들어 놓고 같은 파일을 다시 돌려 본다. */
+    @Test
+    void V50_은_탈퇴한_회원의_가입_알림만_지우고_깨진_행에도_멈추지_않는다() throws Exception {
+        Member owner = member("ow"), gone = member("gone"), stays = member("stay");
+        Long g = group(owner, gone, stays);
+        post(g, stays, "{\"memberId\":" + gone.getId() + ",\"caption\":\"다른 종류\"}");
+        List<String> unknown = List.of("깨진 내용", "{}", "[1]", "{\"memberId\":null}", "{\"memberId\":\"" + gone.getId() + "\"}");
+        unknown.forEach(p -> groupEventService.publish(g, null, GroupEventTypes.MEMBER_JOINED, p));
+        jdbc.update("DELETE FROM users WHERE id = ?", gone.getId());   // 예전 탈퇴 — 가입 알림이 남는다
+        List<String> before = events.findPayloadsByGroupId(g);
+        assertThat(before).anyMatch(p -> p.contains(gone.getUsername()));
+
+        try (var con = jdbc.getDataSource().getConnection()) {
+            org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(con,
+                    new org.springframework.core.io.support.EncodedResource(new org.springframework.core.io.ClassPathResource(
+                            "db/migration/V50__delete_join_notices_of_withdrawn_members.sql"), "UTF-8"));
+        }
+
+        assertThat(events.findPayloadsByGroupId(g)).containsExactlyInAnyOrderElementsOf(
+                before.stream().filter(p -> !p.contains(gone.getUsername())).toList());
+        assertThat(events.findPayloadsByGroupId(g)).hasSize(before.size() - 1).containsAll(unknown)
+                .anyMatch(p -> p.contains(stays.getUsername()));
+    }
+
     // ── 신고 ──
 
     @Test
