@@ -51,12 +51,11 @@ import static org.mockito.Mockito.verify;
  * 발행기가 그룹 전부를 한 트랜잭션에» 를 H2 로 통째로 돌린다. 상대가 같은 DB 라 mock 할 바깥이 없다 — 소켓
  * 브로드캐스트만 spy 로 지켜본다.
  *
- * <p>전용 DB·스케줄러 off 인 이유는 {@code NudgePushOutboxIntegrationTest} 와 같다 — 다른 컨텍스트의 배경 tick 이
- * 우리 행을 집어 간다.
+ * <p>스케줄러를 끄는 이유는 {@code NudgePushOutboxIntegrationTest} 와 같다 — 배경 tick 이 우리 행을 먼저
+ * 집어 간다.
  */
 @SpringBootTest
 @TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:session_completed_feed;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "scheduling.enabled=false",
         "spring.grpc.server.enabled=false"
 })

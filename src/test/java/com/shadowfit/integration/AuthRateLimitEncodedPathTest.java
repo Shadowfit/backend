@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** 인코딩한 경로로 IP 시도 제한을 피할 수 없다 — 디코딩은 실제 Tomcat 이 하므로 포트를 띄워 본다. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:h2:mem:rate_limit_encoded;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1",
         "scheduling.enabled=false", "spring.grpc.server.enabled=false",
         "security.rate-limit.enabled=true", "security.rate-limit.ip-per-window=3", "security.rate-limit.window-seconds=3600"})
 class AuthRateLimitEncodedPathTest {

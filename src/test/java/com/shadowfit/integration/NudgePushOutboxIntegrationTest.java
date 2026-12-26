@@ -53,12 +53,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 발행기» 를 H2 로 통째로 돌린다. Expo 는 {@link ExpoPushClient} 를 mock 으로 바꿔 «바깥 세계» 만 흉내낸다
  * ({@code OutboxPublisherFailureInjectionTest} 의 {@code analysisService} 와 같은 자리).
  *
- * <p>전용 DB·스케줄러 off 인 이유는 그 테스트 주석 그대로 — 다른 컨텍스트의 배경 tick 이 우리 행을 집어 간다.
+ * <p>스케줄러를 끄는 이유는 그 테스트 주석 그대로 — 배경 tick 이 우리 행을 먼저 집어 간다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:nudge_push_outbox;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "scheduling.enabled=false",
         "spring.grpc.server.enabled=false"
 })
