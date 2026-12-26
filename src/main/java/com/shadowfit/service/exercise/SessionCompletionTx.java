@@ -125,6 +125,7 @@ public class SessionCompletionTx {
         session.recordAnalysisSource(
                 com.shadowfit.model.exercise.AnalysisSource.fromProto(request.getAnalysisSource()),
                 request.getPoseModel());
+        session.recordJudgementRule(request.getJudgementRule());
 
         finishCompletion(session, reps, rejectedAttempts, calories, "ai-callback");
     }

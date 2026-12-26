@@ -88,6 +88,10 @@ public class Session {
     @Column(length = 30)
     private String poseModel;
 
+    /** 횟수·자세를 판정한 규칙(V56, 예: r1-80-60). {@code null} 은 «모름» 이다 — {@link #recordJudgementRule}. */
+    @Column(length = 40)
+    private String judgementRule;
+
     /**
      * AI 완료 콜백 없이 pose_data 만으로 완료됐다(V40, 이슈 #799). 타임아웃 스케줄러의 리컨실리에이션 경로만 켠다 —
      * {@link #markCompletedWithoutAi}. 앱은 «AI 요약 없이 완료» 로 표시한다.
@@ -312,6 +316,16 @@ public class Session {
         this.analysisSource = source;
         this.poseModel = source == AnalysisSource.DEVICE && model != null && POSE_MODEL_PATTERN.matcher(model).matches()
                 ? model : null;
+    }
+
+    private static final java.util.regex.Pattern JUDGEMENT_RULE_PATTERN = java.util.regex.Pattern.compile("[a-z0-9.\\-]{1,40}");
+
+    /**
+     * 완료 통보가 알려 준 판정 규칙을 남긴다(V56). 모양이 안 맞거나 비어 있으면(구버전 AI) {@code null} 이다.
+     * {@link #complete} 가 전이시킨 호출에서만 부른다 — {@link #recordAnalysisSource} 와 같은 이유다.
+     */
+    public void recordJudgementRule(String rule) {
+        this.judgementRule = rule != null && JUDGEMENT_RULE_PATTERN.matcher(rule).matches() ? rule : null;
     }
 
     /** pose_data 만으로 완료됐다고 남긴다(이슈 #799). {@link #complete} 가 전이시킨 호출에서만 부른다. */

@@ -24,7 +24,7 @@ import java.util.Locale;
 public class VerdictLabelExporter {
 
     static final String LABEL_HEADER = "video_id,labeler,exercise,camera_angle,lighting,true_rep_count,rep_no,rep_label,bad_type,note\n";
-    static final String RESULT_HEADER = "video_id,ai_total_reps,rep_no,ai_rep_label,ai_sync_rate,ai_feedback_type,measured_status\n";
+    static final String RESULT_HEADER = "video_id,ai_total_reps,rep_no,ai_rep_label,ai_sync_rate,ai_feedback_type,measured_status,judgement_rule\n";
 
     private final VerdictReportRepository verdictReportRepository;
 
@@ -42,7 +42,8 @@ public class VerdictLabelExporter {
                     .append(",,").append(v.getReason()).append('\n');
             results.append(video).append(v.isRepCounted() ? ",1,1," + (v.isAiGood() ? "good" : "bad") : ",0,,").append(',')
                     .append(v.getAiSyncRate()).append(',')
-                    .append(v.getAiFeedback() == null ? "" : v.getAiFeedback().replace(',', '|')).append(",ok\n");
+                    .append(v.getAiFeedback() == null ? "" : v.getAiFeedback().replace(',', '|')).append(",ok,")
+                    .append(v.getSession().getJudgementRule() == null ? "" : v.getSession().getJudgementRule()).append('\n');
         }
         return new VerdictLabelExportDto(reports.size(), labels.toString(), results.toString());
     }

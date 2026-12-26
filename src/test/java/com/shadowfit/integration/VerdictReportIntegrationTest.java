@@ -105,7 +105,7 @@ class VerdictReportIntegrationTest {
             em.persist(exercise);
         });
         LocalDateTime start = LocalDateTime.now().minusMinutes(30);
-        Session session = sessionRepository.saveAndFlush(Session.builder().member(me).exercise(exercise).startTime(start)
+        Session session = sessionRepository.saveAndFlush(Session.builder().judgementRule("r1-80-60").member(me).exercise(exercise).startTime(start)
                 .endTime(start.plusMinutes(5)).status(Status.COMPLETED).totalReps(3).avgSyncRate(new BigDecimal("79")).build());
         sessionId = session.getId();
         Report report = new Report();
@@ -175,13 +175,19 @@ class VerdictReportIntegrationTest {
                 S-attempt1,admin,vr_squat,,,1,1,bad,,SHOULD_COUNT
                 """.replace("S-", s + "-"));
         assertThat((String) JsonPath.read(json, "$.results")).isEqualTo("""
-                video_id,ai_total_reps,rep_no,ai_rep_label,ai_sync_rate,ai_feedback_type,measured_status
-                S-rep1,1,1,good,92.0,,ok
-                S-rep2,1,1,bad,90.0,KNEE_IN,ok
-                S-attempt1,0,,,40.0,,ok
+                video_id,ai_total_reps,rep_no,ai_rep_label,ai_sync_rate,ai_feedback_type,measured_status,judgement_rule
+                S-rep1,1,1,good,92.0,,ok,r1-80-60
+                S-rep2,1,1,bad,90.0,KNEE_IN,ok,r1-80-60
+                S-attempt1,0,,,40.0,,ok,r1-80-60
                 """.replace("S-", s + "-"));
         call(get("/admin/verdict-reports").param("status", "REVIEWED"), admin).andExpect(jsonPath("$.totalElements").value(4));
         call(get("/admin/verdict-reports"), admin).andExpect(jsonPath("$.totalElements").value(0));
+
+        // 규칙을 모르는 세션(V56 전에 끝났거나 구버전 AI)은 null 과 빈칸으로 나간다.
+        jdbc.update("UPDATE exercise_sessions SET judgement_rule = NULL WHERE id = ?", sessionId);
+        call(get("/admin/verdict-reports").param("status", "REVIEWED"), admin).andExpect(jsonPath("$.content[0].judgementRule").value(nullValue()));
+        call(get("/admin/verdict-reports/labels"), admin)
+                .andExpect(jsonPath("$.results").value(org.hamcrest.Matchers.containsString("-rep1,1,1,good,92.0,,ok,\n")));
     }
 
     @Test

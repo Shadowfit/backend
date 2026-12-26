@@ -22,6 +22,7 @@ public record AdminVerdictReportDto(
         @Schema(nullable = true, description = "가장 깊이 앉았을 때의 무릎각(도)") Double aiKneeAngle,
         @Schema(description = "그 회차의 교정 알림 종류(FeedbackType)") List<String> aiFeedback,
         @Schema(nullable = true, description = "세지 않은 이유(RejectedAttemptReason)") String aiRejectReason,
+        @Schema(nullable = true, description = "판정한 규칙(코드 버전-정석 기준-주의 기준). 모르면 null", example = "r1-80-60") String judgementRule,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime createdAt,
         @Schema(nullable = true) VerdictTruth truth,
         @Schema(nullable = true) @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ss") LocalDateTime reviewedAt,
@@ -31,6 +32,6 @@ public record AdminVerdictReportDto(
         return new AdminVerdictReportDto(v.getId(), v.getSession().getId(), v.getSession().getExercise().getName(),
                 v.isRepCounted(), v.getRepNo(), v.getReason(), v.isAiGood(), v.getAiSyncRate(), v.getAiKneeAngle(),
                 v.getAiFeedback() == null ? List.of() : List.of(v.getAiFeedback().split(",")),
-                v.getAiRejectReason(), v.getCreatedAt(), v.getTruth(), v.getReviewedAt(), v.getReviewedBy());
+                v.getAiRejectReason(), v.getSession().getJudgementRule(), v.getCreatedAt(), v.getTruth(), v.getReviewedAt(), v.getReviewedBy());
     }
 }
