@@ -228,6 +228,26 @@ class AdminExerciseCrudIntegrationTest {
                     .andExpect(jsonPath("$.name").value("스쿼트(개선)"))
                     .andExpect(jsonPath("$.categoryName").value("LOWER"));
         }
+
+        @Test
+        @DisplayName("설명·영상 URL·관절은 빈 문자열을 보내면 비워진다 — 화면에서 칸을 지우고 저장하는 경우")
+        void update_blank_clearsOptionalFields() throws Exception {
+            patchExercise("{\"description\":\"설명\",\"preferredUrl\":\"https://youtu.be/a\",\"targetJoints\":\"[\\\"knee\\\"]\"}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.description").value("설명"));
+
+            patchExercise("{\"description\":\"\",\"preferredUrl\":\"\",\"targetJoints\":\"\"}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.description").isEmpty())
+                    .andExpect(jsonPath("$.preferredUrl").isEmpty())
+                    .andExpect(jsonPath("$.targetJoints").isEmpty());
+        }
+
+        private org.springframework.test.web.servlet.ResultActions patchExercise(String json) throws Exception {
+            return mockMvc.perform(patch("/admin/exercises/" + exercise.getId())
+                    .header("Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON).content(json));
+        }
     }
 
     @Nested

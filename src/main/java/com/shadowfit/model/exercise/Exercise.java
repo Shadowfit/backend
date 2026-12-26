@@ -130,15 +130,20 @@ public class Exercise {
         if (minutes != null) this.expectedDurationMinutes = minutes;
     }
 
-    /** 관리자 수정(PATCH) — 보낸 필드만 갱신한다. null 검증(공백 등)은 호출자(서비스) 몫이다. */
+    /** 관리자 수정(PATCH) — 보낸 필드만 갱신한다. null 검증(공백 등)은 호출자(서비스) 몫이다.
+     * 설명·영상 URL·관절은 비어 있을 수 있는 값이라 빈 문자열을 보내면 비운다(NULL). */
     public void applyUpdate(String name, Category category, String description,
                              String preferredUrl, String targetJoints, Integer expectedDurationMinutes) {
         if (name != null) this.name = name;
         if (category != null) this.category = category;
-        if (description != null) this.description = description;
-        if (preferredUrl != null) this.preferredUrl = preferredUrl;
-        if (targetJoints != null) this.targetJoints = targetJoints;
+        if (description != null) this.description = blankToNull(description);
+        if (preferredUrl != null) this.preferredUrl = blankToNull(preferredUrl);
+        if (targetJoints != null) this.targetJoints = blankToNull(targetJoints);
         if (expectedDurationMinutes != null) this.expectedDurationMinutes = expectedDurationMinutes;
+    }
+
+    private static String blankToNull(String value) {
+        return value.isBlank() ? null : value;
     }
 
     /**

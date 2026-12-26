@@ -37,14 +37,14 @@ public record ExerciseUpdateDto(
         @Schema(description = "부위 카테고리 ID. 생략하면 안 바뀐다")
         Long categoryId,
 
-        @Schema(description = "설명")
+        @Schema(description = "설명. 생략하면 안 바뀌고, 빈 문자열이면 비운다")
         String description,
 
-        @Schema(description = "대표 영상 URL")
+        @Schema(description = "대표 영상 URL. 생략하면 안 바뀌고, 빈 문자열이면 비운다")
         @Size(max = 500, message = "URL 은 500자를 넘을 수 없습니다")
         String preferredUrl,
 
-        @Schema(description = "분석 대상 관절 (JSON 문자열). 형식이 JSON 이 아니면 400")
+        @Schema(description = "분석 대상 관절 (JSON 문자열). 형식이 JSON 이 아니면 400. 생략하면 안 바뀌고, 빈 문자열이면 비운다")
         String targetJoints,
 
         @Schema(description = "예상 운동시간(분)", example = "20")
