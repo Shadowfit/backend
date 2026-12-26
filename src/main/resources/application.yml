@@ -133,10 +133,11 @@ spring:
 
     # 앱 풀과 다른 연결을 쓴다 — 풀의 socketTimeout(60초)이 마이그레이션에 걸리면 안 된다 (docs/decisions/db-socket-timeout.md §3).
     #   60초 넘는 DDL 을 클라이언트가 끊으면 서버는 계속하고 이력만 안 남아 다음 배포가 막힌다(large-table-ddl-in-deploy.md §0).
-    #   url 을 따로 주면 Boot 가 Flyway 전용 연결을 만든다. 주소·계정은 앱과 같다.
+    #   url 을 따로 주면 Boot 가 Flyway 전용 연결을 만든다. 주소는 앱과 같다.
+    #   계정은 따로 줄 수 있다 — 운영의 앱 계정은 표를 만들거나 바꾸지 못한다(docs/19-deployment.md §6.3). 안 주면 앱 계정을 쓴다.
     url: ${spring.datasource.url}
-    user: ${spring.datasource.username}
-    password: ${spring.datasource.password}
+    user: ${FLYWAY_USERNAME:${spring.datasource.username}}
+    password: ${FLYWAY_PASSWORD:${spring.datasource.password}}
     # 예전엔 Hikari 의 initialization-fail-timeout(30초)이 «DB 가 늦게 뜨는» 경우를 기다려 줬다. 전용 연결은 풀을 안 거치므로
     # 같은 만큼 여기서 기다린다: 1+2+3×8 = 27초(2026-12-24 사용자 확정).
     connect-retries: 10
