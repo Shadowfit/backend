@@ -127,15 +127,28 @@ class SessionAnalysisSourceTest {
     }
 
     @Test
+    @DisplayName("판정 규칙(V56) — 온 값이 저장되고, 안 보내는 구버전 AI·이상한 모양은 null 이다")
+    void judgementRule_isStoredOrNull() {
+        assertThat(complete(inProgress(), SessionCompleteRequest.newBuilder().setTotalReps(5).setJudgementRule("r1-82.5-60"))
+                .getJudgementRule()).isEqualTo("r1-82.5-60");
+        assertThat(complete(inProgress(), SessionCompleteRequest.newBuilder().setTotalReps(5)).getJudgementRule()).isNull();
+        for (String bad : new String[]{"r1,80", "<script>", "r".repeat(41)}) {
+            assertThat(complete(inProgress(), SessionCompleteRequest.newBuilder().setTotalReps(5).setJudgementRule(bad))
+                    .getJudgementRule()).as(bad).isNull();
+        }
+    }
+
+    @Test
     @DisplayName("멱등 재전송이 첫 완료의 기록을 덮어쓰지 않는다")
     void retransmission_doesNotOverwrite() {
         Session session = inProgress();
         complete(session, SessionCompleteRequest.newBuilder().setTotalReps(5)
-                .setAnalysisSource(AnalysisSource.ANALYSIS_SOURCE_DEVICE).setPoseModel("blazepose_full"));
+                .setAnalysisSource(AnalysisSource.ANALYSIS_SOURCE_DEVICE).setPoseModel("blazepose_full").setJudgementRule("r1-80-60"));
 
         Session again = complete(session, SessionCompleteRequest.newBuilder().setTotalReps(5)
-                .setAnalysisSource(AnalysisSource.ANALYSIS_SOURCE_SERVER));
+                .setAnalysisSource(AnalysisSource.ANALYSIS_SOURCE_SERVER).setJudgementRule("r2-80-60"));
 
+        assertThat(again.getJudgementRule()).isEqualTo("r1-80-60");
         assertThat(again.getAnalysisSource()).isEqualTo(com.shadowfit.model.exercise.AnalysisSource.DEVICE);
         assertThat(again.getPoseModel()).isEqualTo("blazepose_full");
     }
