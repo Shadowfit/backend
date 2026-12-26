@@ -147,6 +147,8 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
 	testRuntimeOnly 'com.h2database:h2'
+	// 패키지 의존 방향 검사(ArchitectureTest). JUnit 연동 모듈은 쓰지 않아 core 만 넣는다.
+	testImplementation 'com.tngtech.archunit:archunit:1.5.1'
 
 	// 실 MySQL 테스트(race 프로파일) — Testcontainers 가 mysql:8.0 컨테이너를 띄우고
 	// @ServiceConnection 이 datasource 를 주입한다. 버전은 Boot BOM 이 관리한다.
