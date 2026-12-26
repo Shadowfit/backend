@@ -2,11 +2,14 @@ package com.shadowfit.repository.group;
 
 import com.shadowfit.model.group.GroupMember;
 import com.shadowfit.model.group.GroupMemberStatus;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +36,13 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
     Optional<GroupMember> findFirstByGroupIdAndRoleAndStatus(Long groupId,
                                                              com.shadowfit.model.group.GroupRole role,
                                                              GroupMemberStatus status);
+
+    /** 그룹장을 이어받을 사람 — 먼저 가입한 순서. 모임 행을 잠근 뒤에 부른다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select gm from GroupMember gm where gm.group.id = :groupId and gm.member.id <> :memberId "
+            + "and gm.status = :status order by gm.joinedAt, gm.id")
+    List<GroupMember> findHeirCandidatesForUpdate(@Param("groupId") Long groupId, @Param("memberId") Long memberId,
+                                                  @Param("status") GroupMemberStatus status, Limit limit);
 
     // 멤버 id 만 필요할 때. 닉네임까지 읽으면 findAllWithMemberByGroupIdAndStatus 를 쓴다(N+1).
     List<GroupMember> findAllByGroupIdAndStatus(Long groupId, GroupMemberStatus status);

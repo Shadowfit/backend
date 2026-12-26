@@ -14,6 +14,7 @@ import com.shadowfit.repository.group.GroupMemberRepository;
 import com.shadowfit.repository.group.GroupRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,7 @@ import java.util.TreeSet;
  *
  * <p>정책(2026-11-18 확정): 그룹장은 <b>양도 후 탈퇴</b>(다른 ACTIVE 멤버가 있으면 409), 혼자 남은 그룹장은
  * 모임을 지운다({@code leaveGroup} 과 같다), 탈퇴자가 쓴 글 본문은 지운다.
+ * 예외는 백업 복원으로 되살아난 탈퇴자다 — {@link #detachResurrectedMember}.
  */
 @Slf4j
 @Service
@@ -58,6 +60,19 @@ public class GroupWithdrawalService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public List<String> detachMember(Long memberId) {
+        return detach(memberId, false);
+    }
+
+    /**
+     * 백업 복원으로 되살아난 탈퇴 회원용 — 다른 ACTIVE 멤버가 있는 모임의 그룹장이면 거절하지 않고 가장 먼저 가입한 멤버에게
+     * 넘긴다(2026-12-26 사용자 확정). 본인은 양도까지 마치고 떠났는데 백업이 그 전 상태라 다시 그룹장이 된 것이다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<String> detachResurrectedMember(Long memberId) {
+        return detach(memberId, true);
+    }
+
+    private List<String> detach(Long memberId, boolean handOver) {
         // 락 순서를 고정한다(id 오름차순) — 다른 트랜잭션(양도·참여)이 같은 행을 반대 순서로 잡아 교착하는 것을 막는다.
         Set<Long> groupIds = new TreeSet<>();
         groupIds.addAll(groupMemberRepository.findGroupIdsByMemberIdAndRoleAndStatus(
@@ -74,6 +89,19 @@ public class GroupWithdrawalService {
             GroupMember mine = groupMemberRepository.findByGroupIdAndMemberId(groupId, memberId).orElse(null);
             boolean activeOwner = mine != null
                     && mine.getRole() == GroupRole.OWNER && mine.getStatus() == GroupMemberStatus.ACTIVE;
+
+            if (activeOwner && handOver) {
+                // 잠그고 읽는다 — 앞서 만든 스냅숏으로 보면 그 사이 나간 사람을 그룹장으로 세울 수 있다.
+                GroupMember heir = groupMemberRepository
+                        .findHeirCandidatesForUpdate(groupId, memberId, GroupMemberStatus.ACTIVE, Limit.of(1))
+                        .stream().findFirst().orElse(null);
+                if (heir != null) {
+                    mine.demoteToMember();
+                    heir.promoteToOwner();
+                    log.warn("되살아난 그룹장의 모임을 넘겼다 — groupId={}, 새 그룹장 memberId={}", groupId, heir.getMember().getId());
+                    activeOwner = false; // 아래에서 생성자 표시도 새 그룹장으로 옮긴다
+                }
+            }
 
             if (activeOwner) {
                 if (groupMemberRepository.existsByGroupIdAndStatusAndMemberIdNot(

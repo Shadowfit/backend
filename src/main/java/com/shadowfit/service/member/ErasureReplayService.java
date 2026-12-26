@@ -70,11 +70,15 @@ public class ErasureReplayService {
         int done = 0;
         for (String email : emails) {
             try {
-                memberService.deleteAccount(email);
+                memberService.eraseResurrected(email);
                 done++;
             } catch (BusinessException e) {
                 // 회원 이메일은 로그에 남기지 않는다(파기 대상이다). 다음 실행에서 다시 한다.
                 log.warn("되살아난 탈퇴 회원 재삭제 보류({}) — 다음 실행에서 다시 한다", e.getErrorCode());
+            } catch (RuntimeException e) {
+                // 한 사람의 예상 못 한 실패가 나머지의 파기를 막지 않게 한다. 기동 때 밖으로 나가면 앱도 못 뜬다.
+                // 예외 문구에 이메일이 섞일 수 있어 종류만 남긴다.
+                log.error("되살아난 탈퇴 회원 재삭제 실패({}) — 다음 실행에서 다시 한다", e.getClass().getSimpleName());
             }
         }
         log.warn("되살아난 탈퇴 회원 재삭제 — {}/{}명", done, emails.size());

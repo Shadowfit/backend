@@ -403,6 +403,19 @@ public class MemberService{
     //회원탈퇴 로직
     @Transactional
     public void deleteAccount(String email){
+        deleteAccount(email, false);
+    }
+
+    /**
+     * 백업 복원으로 되살아난 탈퇴 회원을 다시 지운다({@code ErasureReplayService}). 탈퇴와 같은 길이고 하나만 다르다 —
+     * 그룹장이면 «양도 먼저» 로 거절하지 않고 자동으로 넘긴다. 본인은 이미 떠나 양도할 사람이 없어, 거절하면 영영 안 지워진다.
+     */
+    @Transactional
+    public void eraseResurrected(String email) {
+        deleteAccount(email, true);
+    }
+
+    private void deleteAccount(String email, boolean resurrected) {
         Member member = memberRepository.findByEmail(email)
                 .orElseThrow(()-> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
@@ -416,7 +429,9 @@ public class MemberService{
 
         // 그룹 정리 — FK CASCADE 에 맡기면 ① 생성자 탈퇴로 모임 전체가 사라지고 ② 그룹장이 멤버를 두고 나가고
         // ③ 피드 사진 파일이 남는다. 회원 행을 지우기 전에 해야 한다(GroupWithdrawalService 문서 참조).
-        List<String> feedPhotos = groupWithdrawalService.detachMember(member.getId());
+        List<String> feedPhotos = resurrected
+                ? groupWithdrawalService.detachResurrectedMember(member.getId())
+                : groupWithdrawalService.detachMember(member.getId());
 
         // pose_data는 파티셔닝을 위해 FK(ON DELETE CASCADE)를 제거했음 — 세션이 지워지기 전에
         // session_id 목록을 미리 확보해둬야 afterCommit 이후 정리할 수 있음
