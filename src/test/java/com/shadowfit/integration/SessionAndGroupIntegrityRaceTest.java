@@ -71,6 +71,7 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
     @AfterAll static void down() { fakeAi.shutdownNow(); }
 
     @Autowired MemberService memberService;
+    @Autowired com.shadowfit.service.member.ErasureReplayService erasureReplay;
     @Autowired MemberRepository memberRepository;
     @Autowired RefreshTokenRepository refreshTokenRepository;
     @Autowired PasswordEncoder encoder;
@@ -213,5 +214,23 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
         sessionService.endSession(s.getId(), m.getId());
         analysis.stopAnalysis(s.getId(), false);
         assertThat(sessions.findById(s.getId()).orElseThrow().getStatus()).as("회차 2개가 DB 에 있다").isEqualTo(Status.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("복원으로 되살아난 그룹장 — 실제 커밋에서 모임을 넘기고 지워진다(created_by CASCADE 로 모임이 사라지지 않는다)")
+    void resurrectedOwner_handsOver_andIsErased() {
+        Member owner = member(), heir = member();
+        Long groupId = groupService.createGroup(owner.getId(), new com.shadowfit.dto.group.CreateGroupRequestDto("복원")).getId();
+        new TransactionTemplate(tm).executeWithoutResult(s ->
+                groupService.admit(groupRepository.findById(groupId).orElseThrow(), memberRepository.findById(heir.getId()).orElseThrow()));
+        jdbc.update("INSERT INTO member_erasures (member_id, member_created_at, erased_at) SELECT id, created_at, NOW(6) FROM users WHERE id = ?",
+                owner.getId());
+
+        assertThat(erasureReplay.replay()).isEqualTo(1);
+
+        assertThat(memberRepository.findById(owner.getId())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT created_by FROM workout_groups WHERE id = ?", Long.class, groupId)).isEqualTo(heir.getId());
+        assertThat(jdbc.queryForList("SELECT CONCAT(member_id, ':', role, ':', status) FROM group_members WHERE group_id = ?", String.class, groupId))
+                .containsExactly(heir.getId() + ":OWNER:ACTIVE");
     }
 }
