@@ -136,7 +136,7 @@ public class ContentReportService {
                 yield e.getSender();
             }
             case CHEER -> {
-                EventCheer c = eventCheerRepository.findById(targetId)
+                EventCheer c = eventCheerRepository.findByIdForUpdate(targetId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND));
                 assertActiveMember(c.getEvent().getGroup().getId(), reporterId);
                 if (c.isWithdrawn()) {

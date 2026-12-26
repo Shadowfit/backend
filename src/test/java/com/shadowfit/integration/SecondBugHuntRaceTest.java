@@ -321,6 +321,26 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
                 Integer.class, e.getId())).as("글").isEqualTo(1);
     }
 
+    @Test
+    void 첫_신고가_커밋되기_직전에_지우고_다시_써도_신고가_이어진다() throws Exception {
+        Member a = member("a"), b = member("b");
+        Long g = group(a, b);
+        GroupEvent e = post(g, b, "{}");
+        Long cheerId = feed.cheer(g, e.getSeq(), a.getId(), "신고될 문구").get(0).id();
+
+        var uncheer = new org.springframework.transaction.support.TransactionTemplate(tm).execute(tx -> {
+            reports.report(b.getId(), new ReportRequestDto(ReportTargetType.CHEER, cheerId, ReportReason.values()[0], null));
+            var f = java.util.concurrent.CompletableFuture.runAsync(() -> feed.uncheer(g, e.getSeq(), a.getId()));
+            try { Thread.sleep(1000); } catch (InterruptedException x) { throw new IllegalStateException(x); }
+            return f;
+        });
+        uncheer.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        feed.cheer(g, e.getSeq(), a.getId(), "다시 쓴 문구");
+
+        assertThat(jdbc.queryForList("SELECT id FROM event_cheers WHERE member_id = ?", Long.class, a.getId()))
+                .as("신고가 가리키는 행이 그대로여야 한다").containsExactly(cheerId);
+    }
+
     /** 다른 트랜잭션이 sql 을 실행하고 아직 커밋하지 않은 사이에 action 을 시작시키고, 1초 뒤 커밋한다. */
     private void whileUncommitted(String sql, Runnable action) throws Exception {
         try (java.sql.Connection other = java.sql.DriverManager.getConnection(
