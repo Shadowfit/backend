@@ -14,6 +14,11 @@ public interface WeeklyReportRepository extends JpaRepository<WeeklyReport, Long
 
     Optional<WeeklyReport> findByMemberIdAndPeriodStart(Long memberId, LocalDate periodStart);
 
+    /** 재료(세션)가 바뀐 주의 총평을 지운다 — 다음 조회가 새 숫자로 다시 만든다. */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM WeeklyReport r WHERE r.member.id = :memberId AND r.periodStart IN :starts")
+    int deleteByMemberIdAndPeriodStartIn(@Param("memberId") Long memberId, @Param("starts") java.util.Collection<LocalDate> starts);
+
     /**
      * 종료 상태 전이는 «PENDING 일 때만» 조건부 UPDATE 다 — 아웃박스 {@code markSent} 의 CAS 펜싱과 같은 이유.
      * 두 발행기가 lease 회수 경합으로 같은 행을 처리하면(다중 인스턴스·lease 만료) 읽고-바꾸기는 나중 커밋이 먼저 것을
