@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * {@link PoseDataPartitionScheduler} 가 실제 MySQL 에서 DDL 을 <b>실행</b>해 보는 테스트.
@@ -60,7 +61,7 @@ class PoseDataPartitionMaintenanceRaceTest extends MySqlContainerSupport {
     @BeforeEach
     void setUp() {
         now = YearMonth.now(SEOUL);
-        root = new JdbcTemplate(dataSource(MYSQL.getDatabaseName()));
+        root = new JdbcTemplate(dataSource(MYSQL.getDatabaseName(), "root", MYSQL.getPassword()));
         root.execute("DROP DATABASE IF EXISTS " + SCRATCH);
         root.execute("CREATE DATABASE " + SCRATCH);
         String source = MYSQL.getDatabaseName() + ".pose_data";
@@ -80,7 +81,9 @@ class PoseDataPartitionMaintenanceRaceTest extends MySqlContainerSupport {
                 + partition(now) + ", "
                 + "PARTITION pfuture VALUES LESS THAN MAXVALUE)");
 
-        scratch = new JdbcTemplate(dataSource(SCRATCH));
+        // 정리는 앱 계정으로 돌린다 — root 로 돌리면 앱 권한이 모자라도 통과한다(#1206).
+        applyAppUser(SCRATCH);
+        scratch = new JdbcTemplate(dataSource(SCRATCH, APP_USER, APP_PASSWORD));
         insertRowIn(now.minusMonths(5), 1);   // p_legacy
         insertRowIn(now.minusMonths(3), 2);   // 드롭될 달
         insertRowIn(now.minusMonths(1), 3);   // 버퍼 — 남아야 한다
@@ -134,6 +137,15 @@ class PoseDataPartitionMaintenanceRaceTest extends MySqlContainerSupport {
         assertThat(rows).as("다음 달 1일 0시 행은 %s 에 들어가야 한다", name(next)).isEqualTo(1);
     }
 
+    @Test
+    @DisplayName("앱 계정은 파티션 정리 말고는 구조를 못 바꾼다")
+    void appUser_cannotChangeOtherTables() {
+        for (String ddl : List.of("DROP TABLE users", "ALTER TABLE users ADD COLUMN x INT", "TRUNCATE TABLE users",
+                "CREATE TABLE app_made (id INT)", "CREATE USER 'app_made'@'%'")) {
+            assertThatThrownBy(() -> appJdbc.execute(ddl)).as(ddl).rootCause().hasMessageContaining("denied");
+        }
+    }
+
     private PoseDataPartitionScheduler scheduler() {
         return new PoseDataPartitionScheduler(scratch, RETENTION_BUFFER_MONTHS, LOOKAHEAD_MONTHS);
     }
@@ -167,9 +179,8 @@ class PoseDataPartitionMaintenanceRaceTest extends MySqlContainerSupport {
         return "p%04d_%02d".formatted(month.getYear(), month.getMonthValue());
     }
 
-    /** root 로 붙는다 — 앱 계정은 자기 스키마 권한뿐이라 CREATE DATABASE 를 못 한다. */
-    private static DriverManagerDataSource dataSource(String database) {
+    private static DriverManagerDataSource dataSource(String database, String user, String password) {
         String url = MYSQL.getJdbcUrl().replaceFirst("/" + MYSQL.getDatabaseName() + "(\\?|$)", "/" + database + "$1");
-        return new DriverManagerDataSource(url, "root", MYSQL.getPassword());
+        return new DriverManagerDataSource(url, user, password);
     }
 }

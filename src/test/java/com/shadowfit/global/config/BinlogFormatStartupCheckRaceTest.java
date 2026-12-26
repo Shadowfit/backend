@@ -53,8 +53,8 @@ class BinlogFormatStartupCheckRaceTest extends MySqlContainerSupport {
     void statementWithReadCommittedWriteFails() throws SQLException {
         HikariDataSource hikari = (HikariDataSource) dataSource;
         // binlog_format 을 세션에서 바꾸려면 SYSTEM_VARIABLES_ADMIN 이 필요해 root 로 붙는다.
-        // Testcontainers 의 MySQLContainer 는 root 암호를 앱 계정 암호와 같게 둔다.
-        try (Connection root = DriverManager.getConnection(hikari.getJdbcUrl(), "root", hikari.getPassword());
+        // root 암호는 컨테이너에서 얻는다 — 앱 계정의 암호와 다르다.
+        try (Connection root = DriverManager.getConnection(hikari.getJdbcUrl(), "root", MYSQL.getPassword());
              Statement st = root.createStatement()) {
             st.execute("DROP TABLE IF EXISTS binlog_rc_probe");
             st.execute("CREATE TABLE binlog_rc_probe (id INT PRIMARY KEY) ENGINE=InnoDB");

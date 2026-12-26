@@ -1,10 +1,18 @@
 package com.shadowfit.support;
 
 import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 
 /**
@@ -31,6 +39,9 @@ import java.time.Duration;
  * <p>서버 옵션은 {@code docker-compose.yml} 의 mysql 서비스와 맞춘다 — 문자셋·콜레이션이 다르면
  * 문자열 비교(대소문자 무시)가 운영과 달라져 테스트가 다른 것을 검증하게 된다.
  * {@code serverTimezone}·{@code rewriteBatchedStatements} 도 운영 URL 과 같게 둔다.
+ *
+ * <p><b>계정도 운영처럼 둘이다.</b> 앱은 {@code infra/host/db/app-user.sql} 의 권한만 가진 계정으로, Flyway 는 스키마를
+ * 바꿀 수 있는 계정으로 붙는다. 앱 코드가 새로 DDL 을 쓰면 운영 새벽이 아니라 여기서 «command denied» 로 드러난다.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisabledIfSystemProperty(named = "mysql.container", matches = "false",
@@ -44,9 +55,11 @@ public abstract class MySqlContainerSupport {
      */
     static final String MYSQL_IMAGE = "mysql:8.4.13";
 
-    // protected: 앱 계정(test)은 자기 스키마 권한뿐이라, 스크래치 스키마가 필요한 테스트
-    // (PoseDataPartitionMaintenanceRaceTest)가 root 로 붙을 때 URL·비밀번호를 여기서 얻는다.
-    @ServiceConnection
+    protected static final String APP_USER = "shadowfit_app";
+    protected static final String APP_PASSWORD = "app-test";
+    private static final Path APP_USER_SQL = Path.of("..", "infra", "host", "db", "app-user.sql");
+
+    // protected: 스크래치 스키마가 필요한 테스트(PoseDataPartitionMaintenanceRaceTest)가 root 로 붙을 때 URL·비밀번호를 여기서 얻는다.
     protected static final MySQLContainer<?> MYSQL = new MySQLContainer<>(MYSQL_IMAGE)
             .withCommand(
                     "--character-set-server=utf8mb4",
@@ -61,5 +74,36 @@ public abstract class MySqlContainerSupport {
 
     static {
         MYSQL.start();
+        applyAppUser(MYSQL.getDatabaseName());
+    }
+
+    /** 운영과 같은 SQL 로 앱 계정에 그 스키마의 권한을 준다. */
+    protected static void applyAppUser(String database) {
+        try (Connection root = DriverManager.getConnection(MYSQL.getJdbcUrl(), "root", MYSQL.getPassword());
+             Statement statement = root.createStatement()) {
+            String sql = Files.readString(APP_USER_SQL).replaceAll("(?m)^--.*$", "")
+                    .replace("__USER__", APP_USER)
+                    .replace("__SCHEMA_PATTERN__", database.replace("_", "\\_"))
+                    .replace("__DB__", database)
+                    .replace("__PASSWORD__", APP_PASSWORD);
+            for (String one : sql.split(";")) {
+                if (!one.isBlank()) {
+                    statement.execute(one);
+                }
+            }
+        } catch (IOException | SQLException e) {
+            throw new IllegalStateException("앱 계정을 만들지 못했다: " + APP_USER_SQL.toAbsolutePath(), e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void accounts(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
+        registry.add("spring.datasource.username", () -> APP_USER);
+        registry.add("spring.datasource.password", () -> APP_PASSWORD);
+        registry.add("spring.datasource.driver-class-name", MYSQL::getDriverClassName);
+        registry.add("spring.flyway.url", MYSQL::getJdbcUrl);
+        registry.add("spring.flyway.user", MYSQL::getUsername);
+        registry.add("spring.flyway.password", MYSQL::getPassword);
     }
 }
