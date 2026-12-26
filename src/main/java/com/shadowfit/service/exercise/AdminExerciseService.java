@@ -131,7 +131,10 @@ public class AdminExerciseService {
     @Transactional
     @CacheEvict(cacheNames = "exercises", key = "#exerciseId")
     public AdminExerciseDetailDto updateExercise(Long exerciseId, ExerciseUpdateDto dto) {
-        validateJsonOrThrow(dto.targetJoints());
+        // 빈 문자열은 «비우기» 라 JSON 검사 대상이 아니다. 안 보낸 것(null)은 그대로 둔다.
+        if (dto.targetJoints() != null && !dto.targetJoints().isBlank()) {
+            validateJsonOrThrow(dto.targetJoints());
+        }
 
         Exercise exercise = findForUpdateOrThrow(exerciseId);
 
