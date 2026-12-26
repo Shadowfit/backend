@@ -162,6 +162,18 @@ dependencies {
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 }
 
+// 이미지 빌드(backend/Dockerfile)가 소스를 복사하기 전에 라이브러리만 받아 두는 작업 — 코드만 바뀐 빌드는 이 결과를 캐시에서 쓴다.
+// `gradlew dependencies` 로는 안 된다: 목록만 풀고 jar 는 안 받는다. protoc·grpc 생성기는 protobuf 플러그인이 만든 설정에 따로 있다.
+// 여기서 빠진 것이 있어도 빌드는 된다(bootJar 가 그때 받는다). 캐시 효과만 줄어든다.
+tasks.register('downloadBuildDependencies') {
+	doLast {
+		['compileClasspath', 'runtimeClasspath', 'productionRuntimeClasspath', 'annotationProcessor'].each {
+			configurations.getByName(it).files
+		}
+		configurations.matching { it.name.startsWith('protobufToolsLocator_') }.each { it.files }
+	}
+}
+
 protobuf {
 	protoc {
 		artifact = "com.google.protobuf:protoc:4.37.1"
