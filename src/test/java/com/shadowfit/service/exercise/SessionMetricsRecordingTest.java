@@ -473,6 +473,7 @@ SessionMetricsRecordingTest {
                     mock(com.shadowfit.service.recommendation.RecommendationService.class),
                     mock(com.shadowfit.service.report.DailyLogService.class),
                     sessionCompletionTx,
+                    mock(com.shadowfit.service.report.llm.WeeklyReportStore.class),
                     java.time.Clock.systemDefaultZone());
         }
 

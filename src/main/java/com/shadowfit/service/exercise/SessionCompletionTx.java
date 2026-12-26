@@ -76,6 +76,7 @@ public class SessionCompletionTx {
     private final RejectedAttemptRepository rejectedAttemptRepository;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
     private final ReportPoseRepository reportPoseRepository;
+    private final com.shadowfit.service.report.llm.WeeklyReportStore weeklyReportStore;
 
     @Transactional
     public void applyComplete(SessionCompleteRequest request) {
@@ -224,6 +225,9 @@ public class SessionCompletionTx {
         }
 
         precomputeReport(session, rejectedAttempts);
+
+        // 일요일 밤에 시작해 월요일에 끝난 세션 — 그 사이 지난주 총평이 이 세션 없이 만들어졌을 수 있다.
+        weeklyReportStore.discardForChangedDay(session.getMember().getId(), session.getStartTime().toLocalDate());
 
         enqueueGroupFeed(session);
 

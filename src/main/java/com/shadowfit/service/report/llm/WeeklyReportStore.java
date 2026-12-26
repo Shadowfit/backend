@@ -12,9 +12,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import java.time.Clock;
 
 /**
@@ -41,6 +45,24 @@ public class WeeklyReportStore {
         WeeklyReport saved = weeklyReportRepository.saveAndFlush(WeeklyReport.pending(member, periodStart));
         outboxEventRepository.save(OutboxEvent.generateWeeklyReport(saved.getId(), CorrelationIds.current()));
         return saved;
+    }
+
+    /**
+     * 끝난 주의 재료가 바뀌었다(세션 삭제, 자정을 넘겨 끝난 세션의 완료) — 그 주와 다음 주의 총평을 지운다. 다음 주도 지우는 이유는
+     * 문장에 «지난주와 비교» 가 들어가기 때문이다. 안 지우면 화면 숫자는 바뀌는데 문장은 옛 숫자로 남는다(2026-12-27).
+     *
+     * <p>고치지 않고 <b>지우는</b> 이유: 지금 옛 숫자로 생성 중인 것도 id 가 사라져 저장되지 않는다(조건부 UPDATE 0행).
+     * 호출자의 트랜잭션에서 돈다 — 세션 변경과 함께 커밋되거나 함께 취소된다. 아직 안 끝난 주에는 총평이 없어 건너뛴다.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void discardForChangedDay(Long memberId, LocalDate day) {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate start = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        List<LocalDate> ended = Stream.of(start, start.plusWeeks(1))
+                .filter(s -> !s.plusWeeks(1).isAfter(today)).toList();
+        if (!ended.isEmpty()) {
+            weeklyReportRepository.deleteByMemberIdAndPeriodStartIn(memberId, ended);
+        }
     }
 
     @Transactional(readOnly = true)

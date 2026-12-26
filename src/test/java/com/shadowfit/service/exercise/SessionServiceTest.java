@@ -58,6 +58,7 @@ class SessionServiceTest {
     @Autowired private ExercisesRepository exercisesRepository;
     @Autowired private com.shadowfit.repository.exercise.CategoryRepository categoryRepository;
     @Autowired private OutboxEventRepository outboxRepository;
+    @Autowired private com.shadowfit.repository.report.WeeklyReportRepository weeklyReportRepository;
     @Autowired private com.shadowfit.service.report.DailyLogService dailyLogService;
     @Autowired private com.shadowfit.repository.report.DailyLogRepository dailyLogRepository;
     @Autowired private jakarta.persistence.EntityManager em;
@@ -135,6 +136,72 @@ class SessionServiceTest {
             var other = dailyLogRepository.findByMemberIdAndLogDate(member.getId(), d2.toLocalDate()).orElseThrow();
             assertThat(other.getTotalExerciseTime()).isEqualTo(20);
             assertThat(other.getTotalCalories()).isEqualByComparingTo("50.0");
+        }
+    }
+
+    @Nested
+    @DisplayName("끝난 주의 기록이 바뀌면 AI 총평을 지운다 — 다음 조회가 새 숫자로 다시 만들게")
+    class WeeklySummaryFollowsSessions {
+
+        private final java.time.LocalDate week = java.time.LocalDate.now()
+                .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).minusWeeks(3);
+
+        private Session session(LocalDateTime start, Status status) {
+            return sessionRepository.saveAndFlush(Session.builder()
+                    .member(member).exercise(exercise).startTime(start)
+                    .endTime(status == Status.COMPLETED ? start.plusMinutes(10) : null)
+                    .status(status).totalReps(5).difficultyLevel(1).build());
+        }
+
+        private void summaries(Member who) {
+            for (int i = -1; i <= 2; i++) {
+                weeklyReportRepository.saveAndFlush(com.shadowfit.model.report.WeeklyReport.pending(who, week.plusWeeks(i)));
+            }
+        }
+
+        private List<java.time.LocalDate> weeksOf(Member who) {
+            em.flush();
+            em.clear();
+            return weeklyReportRepository.findAll().stream().filter(r -> r.getMember().getId().equals(who.getId()))
+                    .map(com.shadowfit.model.report.WeeklyReport::getPeriodStart).sorted().toList();
+        }
+
+        @Test
+        @DisplayName("완료한 세션을 지우면 그 주와 («지난주와 비교» 가 있는) 다음 주만 지워진다 — 다른 회원 것은 그대로")
+        void deleteCompleted_discardsThatWeekAndNext() {
+            Member other = memberRepository.saveAndFlush(Member.builder()
+                    .email("othersummary@test.com").username("o").password("dummy").role(UserRole.USER).build());
+            Session sunday = session(week.plusDays(6).atTime(23, 50), Status.COMPLETED);
+            summaries(member);
+            summaries(other);
+
+            sessionService.deleteSession(sunday.getId(), member.getId());
+
+            assertThat(weeksOf(member)).containsExactly(week.minusWeeks(1), week.plusWeeks(2));
+            assertThat(weeksOf(other)).hasSize(4);
+        }
+
+        @Test
+        @DisplayName("일요일 밤에 시작한 세션이 주가 끝난 뒤 완료되면 지워진다")
+        void lateCompletion_discards() {
+            Session sunday = session(week.plusDays(6).atTime(23, 50), Status.IN_PROGRESS);
+            summaries(member);
+
+            sessionService.completeSession(com.shadowfit.grpc.SessionCompleteRequest.newBuilder()
+                    .setSessionId(sunday.getId()).setTotalReps(5).build());
+
+            assertThat(weeksOf(member)).containsExactly(week.minusWeeks(1), week.plusWeeks(2));
+        }
+
+        @Test
+        @DisplayName("완료되지 않은 세션을 지울 때는 그대로 둔다 — 총평의 재료가 아니다")
+        void deleteFailed_keeps() {
+            Session failed = session(week.atTime(9, 0), Status.FAILED);
+            summaries(member);
+
+            sessionService.deleteSession(failed.getId(), member.getId());
+
+            assertThat(weeksOf(member)).hasSize(4);
         }
     }
 

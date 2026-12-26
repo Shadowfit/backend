@@ -19,7 +19,7 @@ import java.time.Duration;
  *
  * <table>
  *   <tr><th>상황</th><th>행</th><th>아웃박스</th></tr>
- *   <tr><td>행 없음(회원 탈퇴 CASCADE)</td><td>—</td><td>TERMINAL_FAILED</td></tr>
+ *   <tr><td>행 없음(회원 탈퇴 CASCADE, 재료가 바뀌어 지움)</td><td>—</td><td>SENT — 할 일이 없어진 것이지 실패가 아니다(실패로 세면 알람이 운다)</td></tr>
  *   <tr><td>이미 종료 상태(재배달)</td><td>그대로</td><td>SENT</td></tr>
  *   <tr><td>그 주에 기록 없음</td><td>FALLBACK(no-record)</td><td>SENT — LLM 을 부를 이유가 없다</td></tr>
  *   <tr><td>LLM 비활성(키 없음)</td><td>FALLBACK(disabled)</td><td>SENT</td></tr>
@@ -42,8 +42,8 @@ public class WeeklyReportGenerationService {
     public DispatchOutcome dispatch(Long weeklyReportId) {
         WeeklyReport report = store.findById(weeklyReportId).orElse(null);
         if (report == null) {
-            log.warn("주간 리포트 행이 없음(회원 탈퇴?) — weeklyReportId: {}", weeklyReportId);
-            return DispatchOutcome.TERMINAL_FAILED;
+            log.info("주간 리포트 행이 없음(탈퇴 또는 기록이 바뀌어 지움) — weeklyReportId: {}", weeklyReportId);
+            return DispatchOutcome.SENT;
         }
         if (report.getSummarySource().isTerminal()) {
             return DispatchOutcome.SENT;

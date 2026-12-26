@@ -148,10 +148,10 @@ class WeeklyReportGenerationServiceTest {
     }
 
     @Test
-    @DisplayName("행이 없으면(회원 탈퇴 CASCADE) TERMINAL_FAILED")
-    void missingRow_terminal() {
+    @DisplayName("행이 없으면(탈퇴·기록 변경으로 지움) 할 일이 없으니 SENT — 실패로 세지 않는다")
+    void missingRow_isAbsorbed() {
         when(store.findById(2L)).thenReturn(Optional.empty());
-        assertThat(service.dispatch(2L)).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
+        assertThat(service.dispatch(2L)).isEqualTo(DispatchOutcome.SENT);
     }
 
     @Test
