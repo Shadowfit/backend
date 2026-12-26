@@ -27,6 +27,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -129,7 +130,10 @@ public class GroupFeedService {
         GroupEvent event = target(groupId, seq, memberId);
         profanityFilter.check(message);
         String text = message.strip();
-        eventCheerRepository.findByEventIdAndMemberId(event.getId(), memberId).ifPresentOrElse(
+        // 있을 때만 잠근다 — 없는 행을 잠그면 빈 자리(갭)가 잠겨, 같은 글에 첫 응원이 동시에 오면 교착이 난다.
+        Optional<EventCheer> mine = eventCheerRepository.existsByEventIdAndMemberId(event.getId(), memberId)
+                ? eventCheerRepository.findForUpdate(event.getId(), memberId) : Optional.empty();
+        mine.ifPresentOrElse(
                 c -> c.changeMessage(text),
                 () -> eventCheerRepository.save(EventCheer.builder()
                         .event(event)
@@ -142,13 +146,15 @@ public class GroupFeedService {
     }
 
     /**
-     * 내 응원 지우기 — 없어도 200(멱등). 숨김·삭제된 응원은 행을 남긴다 — 지우고 다시 쓰면 새 행이라 숨김이 풀렸다(2026-12-26).
+     * 내 응원 지우기 — 없어도 200(멱등). 신고됐거나 숨김·삭제된 응원은 행을 남긴다 — 지우고 다시 쓰면 새 행이라 숨김이
+     * 풀리고 신고 수도 처음부터 다시 셌다(2026-12-26).
      */
     @Transactional
     public List<EventCheerDto> uncheer(Long groupId, Long seq, Long memberId) {
         GroupEvent event = target(groupId, seq, memberId);
-        eventCheerRepository.findForWithdraw(event.getId(), memberId).ifPresent(c -> {
-            if (c.getModerationStatus() == null) {
+        eventCheerRepository.findForUpdate(event.getId(), memberId).ifPresent(c -> {
+            if (c.getModerationStatus() == null && !contentReportRepository.existsByTargetTypeAndTargetId(
+                    com.shadowfit.model.moderation.ReportTargetType.CHEER, c.getId())) {
                 eventCheerRepository.delete(c);
             } else {
                 c.withdraw();
@@ -166,7 +172,7 @@ public class GroupFeedService {
         events.forEach(e -> out.put(e.getId(), new ArrayList<>()));
         if (!events.isEmpty()) {
             for (EventCheer c : eventCheerRepository.findAllByEventIds(events.stream().map(GroupEvent::getId).toList())) {
-                if (hidden.contains(c.getMember().getId()) || c.getModerationStatus() != null
+                if (hidden.contains(c.getMember().getId()) || c.getModerationStatus() != null || c.isWithdrawn()
                         || reported.contains(c.getId())) {
                     continue;
                 }

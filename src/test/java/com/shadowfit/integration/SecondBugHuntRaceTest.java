@@ -290,6 +290,51 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
     }
 
     @Test
+    void 지우기가_커밋되기_직전에_다시_쓴_응원은_보인다() throws Exception {
+        Member a = member("a"), b = member("b");
+        Long g = group(a, b);
+        GroupEvent e = post(g, b, "{}");
+        Long cheerId = feed.cheer(g, e.getSeq(), a.getId(), "처음 문구").get(0).id();
+
+        whileUncommitted("UPDATE event_cheers SET withdrawn = TRUE, message = '' WHERE id = " + cheerId,
+                () -> feed.cheer(g, e.getSeq(), a.getId(), "다시 쓴 문구"));
+
+        assertThat(jdbc.queryForMap("SELECT message, withdrawn FROM event_cheers WHERE id = ?", cheerId))
+                .containsEntry("message", "다시 쓴 문구").containsEntry("withdrawn", false);
+    }
+
+    @Test
+    void 자동_숨김이_커밋되기_직전에_복구해도_숨김이_풀린다() throws Exception {
+        Member a = member("a"), b = member("b");
+        Long g = group(a, b);
+        GroupEvent e = post(g, b, "{}");
+        Long cheerId = feed.cheer(g, e.getSeq(), a.getId(), "문구").get(0).id();
+
+        whileUncommitted("UPDATE event_cheers SET moderation_status = 'HIDDEN' WHERE id = " + cheerId,
+                () -> moderation.restore(ReportTargetType.CHEER, cheerId, "admin@test.local", null));
+        whileUncommitted("UPDATE group_events SET moderation_status = 'HIDDEN' WHERE id = " + e.getId(),
+                () -> moderation.restore(ReportTargetType.FEED_POST, e.getId(), "admin@test.local", null));
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM event_cheers WHERE id = ? AND moderation_status IS NULL",
+                Integer.class, cheerId)).as("응원").isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM group_events WHERE id = ? AND moderation_status IS NULL",
+                Integer.class, e.getId())).as("글").isEqualTo(1);
+    }
+
+    /** 다른 트랜잭션이 sql 을 실행하고 아직 커밋하지 않은 사이에 action 을 시작시키고, 1초 뒤 커밋한다. */
+    private void whileUncommitted(String sql, Runnable action) throws Exception {
+        try (java.sql.Connection other = java.sql.DriverManager.getConnection(
+                MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())) {
+            other.setAutoCommit(false);
+            other.createStatement().executeUpdate(sql);
+            var running = java.util.concurrent.CompletableFuture.runAsync(action);
+            Thread.sleep(1000);
+            other.commit();
+            running.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void 두번째와_세번째_신고가_동시에_와도_숨긴다() throws Exception {
         Member author = member("au"), r1 = member("r"), r2 = member("r"), r3 = member("r");
         Long g = group(author, r1, r2, r3);

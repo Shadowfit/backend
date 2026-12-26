@@ -17,6 +17,8 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, Lo
 
     boolean existsByReporterIdAndTargetTypeAndTargetId(Long reporterId, ReportTargetType targetType, Long targetId);
 
+    boolean existsByTargetTypeAndTargetId(ReportTargetType targetType, Long targetId);
+
     /** 자동 숨김 판정 — 이 대상을 신고한 «서로 다른» 사람 수(검토 전 신고만). UNIQUE 라 사실상 행 수와 같다. */
     @Query("select count(distinct r.reporter.id) from ContentReport r "
             + "where r.targetType = :type and r.targetId = :targetId "

@@ -144,8 +144,10 @@ public class AdminModerationService {
             record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
             return;
         }
+        // 잠그고 읽는다 — 읽은 뒤에 자동 숨김이 커밋되면 옛 값(null)에 null 을 넣는 셈이라 UPDATE 가 안 나가고, 신고만 닫힌 채 숨겨져 있다.
         Object target = type == ReportTargetType.FEED_POST
-                ? em.find(GroupEvent.class, targetId) : em.find(EventCheer.class, targetId);
+                ? em.find(GroupEvent.class, targetId, LockModeType.PESSIMISTIC_WRITE)
+                : em.find(EventCheer.class, targetId, LockModeType.PESSIMISTIC_WRITE);
         if (target == null) {
             // 작성자가 먼저 지웠거나 모임이 없어졌다 — 되돌릴 것은 없지만 신고는 닫을 수 있어야 한다. 못 닫으면 «24시간 넘음» 이 영영
             // 남는다(2026-12-25). 닫을 신고도 없으면 예전처럼 404.
@@ -155,19 +157,11 @@ public class AdminModerationService {
             record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
             return;
         }
-        if (type == ReportTargetType.CHEER) {
-            // 작성자가 그새 다시 썼을 수 있어 잠그고 최신 값을 본다. 지운 채라면 되살리지 않고 이제 행을 지운다.
-            em.refresh(target, LockModeType.PESSIMISTIC_WRITE);
-            if (((EventCheer) target).isWithdrawn()) {
-                em.remove(target);
-                reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
-                record(adminEmail, ModerationActionType.DISMISS_REPORT, type, targetId, reason);
-                return;
-            }
-        }
         moderatable(type, targetId).accept(null);
         reportRepository.resolveOpen(type, targetId, ReportStatus.DISMISSED, LocalDateTime.now(clock), adminEmail);
-        record(adminEmail, ModerationActionType.RESTORE_CONTENT, type, targetId, reason);
+        // 작성자가 이미 지운 응원은 복구해도 보이지 않는다 — 신고만 닫은 것이다.
+        boolean withdrawn = target instanceof EventCheer c && c.isWithdrawn();
+        record(adminEmail, withdrawn ? ModerationActionType.DISMISS_REPORT : ModerationActionType.RESTORE_CONTENT, type, targetId, reason);
     }
 
     /**

@@ -139,6 +139,9 @@ public class ContentReportService {
                 EventCheer c = eventCheerRepository.findById(targetId)
                         .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND));
                 assertActiveMember(c.getEvent().getGroup().getId(), reporterId);
+                if (c.isWithdrawn()) {
+                    throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
+                }
                 yield c.getMember();
             }
             case MEMBER -> {

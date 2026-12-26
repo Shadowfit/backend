@@ -62,8 +62,8 @@ public class EventCheer {
     private com.shadowfit.model.moderation.ModerationStatus moderationStatus;
 
     /**
-     * 숨김·삭제된 응원을 작성자가 지웠다(V53). 행을 지우면 다시 쓸 때 숨김이 풀려서 표시만 한다. 다시 쓰면 풀린다.
-     * 관리자가 복구하면 그때 행을 지운다 — 작성자가 지운 것을 되살리지 않는다.
+     * 신고됐거나 숨김·삭제된 응원을 작성자가 지웠다(V53). 행을 지우면 다시 쓸 때 숨김이 풀리고 신고도 끊겨서 표시만 한다.
+     * 누구에게도 안 보이고, 관리자가 복구해도 그대로다. 다시 쓰면 풀린다. 신고가 없는 응원은 행을 지운다.
      */
     @Column(nullable = false)
     private boolean withdrawn;
@@ -75,6 +75,7 @@ public class EventCheer {
 
     public void withdraw() {
         this.withdrawn = true;
+        this.message = ""; // 신고 당시 문구는 content_reports.reported_text 에 있다
     }
 
     public void changeMessage(String message) {

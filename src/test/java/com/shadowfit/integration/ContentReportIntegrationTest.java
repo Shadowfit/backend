@@ -229,6 +229,37 @@ class ContentReportIntegrationTest {
     }
 
     @Test
+    @DisplayName("③-6 신고 1~2건인 응원을 지우고 다시 써도 신고 수가 이어지고, 신고한 사람에게는 안 보인다")
+    void reportsSurviveRewrite() throws Exception {
+        long seq = publish(viewer).getSeq();
+        cheer(author, seq, "신고될 문구").andExpect(status().isOk());
+        long cheerId = eventCheerRepository.findAll().get(0).getId();
+        report(r1, "CHEER", cheerId, "ABUSE").andExpect(status().isNoContent());
+        report(r2, "CHEER", cheerId, "ABUSE").andExpect(status().isNoContent());
+
+        uncheer(author, seq).andExpect(status().isOk());
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+        report(r3, "CHEER", cheerId, "ABUSE").andExpect(status().isNotFound());
+        cheer(author, seq, "다시 쓴 문구").andExpect(status().isOk());
+
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(1)));
+        feed(r1).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+        report(r3, "CHEER", eventCheerRepository.findAll().get(0).getId(), "ABUSE").andExpect(status().isNoContent());
+        feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("③-7 신고가 없는 응원은 지우면 행도 지워진다")
+    void unreportedCheerIsDeleted() throws Exception {
+        long seq = publish(viewer).getSeq();
+        cheer(author, seq, "화이팅").andExpect(status().isOk());
+
+        uncheer(author, seq).andExpect(status().isOk());
+
+        assertThat(eventCheerRepository.count()).isZero();
+    }
+
+    @Test
     @DisplayName("③-5 숨겨진 뒤 작성자가 지운 응원도 «삭제» 로 닫을 수 있고, 그 뒤 다시 써도 안 보인다")
     void withdrawnCheerCanBeRemoved() throws Exception {
         long seq = publish(viewer).getSeq();
@@ -253,10 +284,11 @@ class ContentReportIntegrationTest {
 
         call(post("/admin/reports/targets/CHEER/" + cheerId + "/restore"), admin).andExpect(status().is2xxSuccessful());
         feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(0)));
-        assertThat(eventCheerRepository.count()).as("작성자가 지운 것이므로 검토가 끝나면 행도 지운다").isZero();
+        assertThat(eventCheerRepository.findById(cheerId).orElseThrow().getMessage()).as("지운 문구는 응원에 남기지 않는다").isEmpty();
 
         cheer(author, seq, "새 응원").andExpect(status().isOk());
         feed(viewer).andExpect(jsonPath("$.items[0].cheers", hasSize(1)));
+        feed(r1).andExpect(jsonPath("$.items[0].cheers", hasSize(0))); // 신고한 사람에게는 계속 안 보인다
     }
 
     @Test
