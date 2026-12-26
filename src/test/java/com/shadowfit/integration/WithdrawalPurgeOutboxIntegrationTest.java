@@ -35,11 +35,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>예전에는 탈퇴 커밋 뒤 {@code @Async} 한 번이라 실패하면 끝이었다. 지금은 아웃박스 행이라 발행기가 지울 때까지 남는다.
  *
  * <p>{@code @Transactional} 을 쓰지 않는다 — 발행기는 {@code REQUIRES_NEW} 로 자기 트랜잭션을 열어서, 테스트 트랜잭션 안의
- * 미커밋 행을 보지 못한다(다른 아웃박스 통합 테스트와 같은 이유). 대신 전용 H2 와 {@code tearDown} 정리를 쓴다.
+ * 미커밋 행을 보지 못한다(다른 아웃박스 통합 테스트와 같은 이유). 대신 {@code tearDown} 에서 정리한다.
  */
 @SpringBootTest
 @TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:withdrawal_purge;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "scheduling.enabled=false",
         "spring.grpc.server.enabled=false"
 })

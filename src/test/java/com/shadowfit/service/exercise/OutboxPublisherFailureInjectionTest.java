@@ -61,12 +61,6 @@ import static org.mockito.Mockito.when;
  */
 @SpringBootTest
 @TestPropertySource(properties = {
-        // 🔴 전용 DB 로 격리한다. 기본 테스트 URL(jdbc:h2:mem:shadowfit_test)은 DB_CLOSE_DELAY=-1 이라
-        //    JVM 이 사는 동안 유지되고, 스프링 컨텍스트가 여럿이면 그 전부가 같은 DB 를 본다. 다른
-        //    컨텍스트에는 scheduling 이 켜져 있어 **그쪽 OutboxPublisher 의 배경 tick 이 우리 행을
-        //    집어 간다** — 실제로 그렇게 샜다(우리 컨텍스트 로그엔 아무 흔적이 없고 행만 PROCESSING
-        //    으로 남는다). 아래 scheduling=false 는 우리 컨텍스트만 끄므로 그것만으로는 부족하다.
-        "spring.datasource.url=jdbc:h2:mem:outbox_failure_injection;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "scheduling.enabled=false",
         // 이 테스트는 gRPC 를 안 쓴다. 서버를 띄우면 컨텍스트가 무거워지고, 같은 JVM 에서
         // 도는 «타이밍으로 판정하는» 테스트(GrpcServerDeadlineProbeTest 는 클라이언트가

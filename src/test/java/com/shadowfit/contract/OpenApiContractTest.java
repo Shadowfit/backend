@@ -33,8 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>운영에서는 springdoc 이 꺼져 있다(main 의 application.yml). 시험은 src/test/resources/application.yml 이 그 파일을
  * 대신하고 springdoc 설정이 없어 기본값(켜짐)이다. 🔴 {@code @SpringBootTest(properties=...)} 로 켜지 말 것 — 설정이
- * 다르면 Spring 컨텍스트가 하나 더 뜨고, 시험 H2 는 이름이 같은 공유 DB 에 create-drop 이라 다른 시험의 테이블을
- * 지운다(2026-12-09 CI 에서 DailyLogServiceConcurrencyTest 3건이 «테이블 없음» 으로 실패). 다른 통합 시험과 같은
+ * 다르면 Spring 컨텍스트가 하나 더 떠서 전체 시험이 느려진다. 다른 통합 시험과 같은
  * {@code @SpringBootTest + @AutoConfigureMockMvc} 컨텍스트를 함께 쓴다. {@code servers} 는 시험 환경 주소라 뺀다.
  * 키를 정렬해 써서 실행마다 순서가 바뀌지 않게 한다.
  */

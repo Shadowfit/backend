@@ -206,12 +206,10 @@ sourceSets {
 		// 테스트 JVM 힙 (2026-12-04). 설정이 없어 Gradle 기본 힙(512MB)으로 돌았는데, 12-02 에 머지된 PR 들(#965~#969)이
 		// 각자 통과한 뒤 main 에서 합쳐지자 컨텍스트 로딩 중 OutOfMemoryError 가 났다 — @TestPropertySource·@MockitoBean 조합마다
 		// 컨텍스트가 하나씩 캐시에 남는다(스레드 풀·gRPC 채널 포함).
-		// ⚠️ 컨텍스트 캐시 상한(spring.test.context.cache.maxSize)을 줄이는 쪽은 안 된다. 밀려난 컨텍스트가 닫히면서 ddl-auto
-		// create-drop 이 같은 H2(jdbc:h2:mem:testdb, DB_CLOSE_DELAY=-1)를 쓰는 다른 컨텍스트의 테이블까지 지운다 —
-		// 16 으로 줄여 돌렸더니 193건이 «Table USERS not found» 로 실패했다(2026-12-04 로컬).
 		maxHeapSize = '2g'
-		// 같은 이유로 상한을 올린다(2026-12-24). 기본 32개를 넘자(회원 정지 시험이 새 조합을 더했다) CI 에서 DailyLogServiceConcurrencyTest 가
-		// 테이블을 잃고 3건 실패했다. Claude 선택(사용자 미확정): 64 — 지금 개수의 약 두 배. 힙이 모자라면 줄이지 말고 maxHeapSize 를 올린다.
+		// 기본 상한(32)을 넘으면 밀려난 컨텍스트를 다시 띄우느라 느려진다. 예전에는 밀려난 컨텍스트가 공유 H2 의 테이블까지 지워 테스트가
+		// 실패했지만, 지금은 컨텍스트마다 DB 가 달라(src/test/resources/application.yml) 이 값은 속도에만 영향을 준다.
+		// Claude 선택(사용자 미확정): 64. 힙이 모자라면 이 값을 줄이거나 maxHeapSize 를 올린다.
 		systemProperty 'spring.test.context.cache.maxSize', '64'
 
 		// 아래 넷은 같은 문제의 서로 다른 사례다 — gradlew 에 준 -D 는 Gradle 자신의 JVM 에만

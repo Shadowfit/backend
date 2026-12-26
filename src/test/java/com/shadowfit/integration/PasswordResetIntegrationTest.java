@@ -53,7 +53,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "spring.datasource.url=jdbc:h2:mem:password_reset;MODE=MySQL;IGNORECASE=TRUE;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
         "spring.mail.host=localhost",
         "management.health.mail.enabled=false", // main 의 application.yml 과 같게 — 시험용 yml 이 그 파일을 가린다
         "password-reset.mail-from=no-reply@example.test",
