@@ -10,6 +10,7 @@ import com.shadowfit.dto.verdict.VerdictReportDto;
 import com.shadowfit.dto.verdict.VerdictReportRequestDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
+import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.verdict.VerdictReport;
 import com.shadowfit.model.verdict.VerdictReportStatus;
 import com.shadowfit.model.verdict.VerdictTruth;
@@ -85,9 +86,11 @@ public class VerdictReportService {
                 .map(l -> l.getFeedbackType().name())
                 .distinct()
                 .collect(Collectors.joining(","));
-        Double good = report.getSyncGoodThreshold();
+        Session session = sessionRepository.getReferenceById(sessionId);
+        // 운동한 때의 기준으로 본다. 규칙을 모르는 세션만 지금 종목의 기준을 쓴다.
+        Double good = session.judgedSyncGood() != null ? session.judgedSyncGood() : report.getSyncGoodThreshold();
         return VerdictReportDto.from(verdictReportRepository.saveAndFlush(VerdictReport.builder()
-                .session(sessionRepository.getReferenceById(sessionId))
+                .session(session)
                 .repCounted(request.counted()).repNo(request.repNo()).reason(request.reason())
                 .aiGood(feedback.isEmpty() && (good == null || rep.getSyncRate() >= good))
                 .aiSyncRate(rep.getSyncRate())

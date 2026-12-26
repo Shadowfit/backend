@@ -191,6 +191,19 @@ class VerdictReportIntegrationTest {
     }
 
     @Test
+    @DisplayName("②-1 운동 뒤에 점수 기준이 바뀌어도 운동한 때의 기준으로 «좋은 자세» 를 정한다. 규칙을 모르면 지금 기준이다")
+    void usesThresholdOfTheSession() throws Exception {
+        jdbc.update("UPDATE exercises SET sync_good_threshold = 95 WHERE id = ?", exercise.getId());
+        report(true, 1, "SCORE_TOO_LOW").andExpect(status().isOk()); // 92점, 규칙은 r1-80-60
+        call(get("/admin/verdict-reports"), admin).andExpect(jsonPath("$.content[0].aiGood").value(true));
+
+        verdictReportRepository.deleteAll();
+        jdbc.update("UPDATE exercise_sessions SET judgement_rule = NULL WHERE id = ?", sessionId);
+        report(true, 1, "SCORE_TOO_LOW").andExpect(status().isOk());
+        call(get("/admin/verdict-reports"), admin).andExpect(jsonPath("$.content[0].aiGood").value(false));
+    }
+
+    @Test
     @DisplayName("③ 관리자가 확인한 뒤에는 이유를 못 바꾸고, 정답은 그대로다")
     void lockedAfterReview() throws Exception {
         report(true, 1, "SCORE_TOO_HIGH");

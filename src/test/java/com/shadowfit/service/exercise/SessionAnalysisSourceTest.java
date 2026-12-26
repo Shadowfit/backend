@@ -132,7 +132,7 @@ class SessionAnalysisSourceTest {
         assertThat(complete(inProgress(), SessionCompleteRequest.newBuilder().setTotalReps(5).setJudgementRule("r1-82.5-60"))
                 .getJudgementRule()).isEqualTo("r1-82.5-60");
         assertThat(complete(inProgress(), SessionCompleteRequest.newBuilder().setTotalReps(5)).getJudgementRule()).isNull();
-        for (String bad : new String[]{"r1,80", "<script>", "r".repeat(41)}) {
+        for (String bad : new String[]{"r1,80", "<script>", "r1", "r1-80", "r".repeat(40) + "-80-60"}) {
             assertThat(complete(inProgress(), SessionCompleteRequest.newBuilder().setTotalReps(5).setJudgementRule(bad))
                     .getJudgementRule()).as(bad).isNull();
         }

@@ -318,14 +318,20 @@ public class Session {
                 ? model : null;
     }
 
-    private static final java.util.regex.Pattern JUDGEMENT_RULE_PATTERN = java.util.regex.Pattern.compile("[a-z0-9.\\-]{1,40}");
+    private static final java.util.regex.Pattern JUDGEMENT_RULE_PATTERN = java.util.regex.Pattern.compile("[a-z0-9.]+-(\\d+(?:\\.\\d+)?)-\\d+(?:\\.\\d+)?");
 
     /**
      * 완료 통보가 알려 준 판정 규칙을 남긴다(V56). 모양이 안 맞거나 비어 있으면(구버전 AI) {@code null} 이다.
      * {@link #complete} 가 전이시킨 호출에서만 부른다 — {@link #recordAnalysisSource} 와 같은 이유다.
      */
     public void recordJudgementRule(String rule) {
-        this.judgementRule = rule != null && JUDGEMENT_RULE_PATTERN.matcher(rule).matches() ? rule : null;
+        this.judgementRule = rule != null && rule.length() <= 40 && JUDGEMENT_RULE_PATTERN.matcher(rule).matches() ? rule : null;
+    }
+
+    /** 이 세션을 판정할 때 쓴 정석 기준. 규칙을 모르면 {@code null}. 종목의 기준은 나중에 바뀔 수 있어 이 값과 다를 수 있다. */
+    public Double judgedSyncGood() {
+        java.util.regex.Matcher m = JUDGEMENT_RULE_PATTERN.matcher(judgementRule == null ? "" : judgementRule);
+        return m.matches() ? Double.valueOf(m.group(1)) : null;
     }
 
     /** pose_data 만으로 완료됐다고 남긴다(이슈 #799). {@link #complete} 가 전이시킨 호출에서만 부른다. */
