@@ -13,7 +13,7 @@ import java.util.Optional;
 
 public interface EventCheerRepository extends JpaRepository<EventCheer, Long> {
 
-    Optional<EventCheer> findByEventIdAndMemberId(Long eventId, Long memberId);
+    boolean existsByEventIdAndMemberId(Long eventId, Long memberId);
 
     /** 피드 한 페이지의 응원 전부 — 글마다 쿼리를 따로 날리지 않는다. 오래된 것부터(화면에 쌓이는 순서). */
     @Query("select c from EventCheer c join fetch c.member where c.event.id in :eventIds order by c.createdAt asc, c.id asc")
@@ -28,8 +28,8 @@ public interface EventCheerRepository extends JpaRepository<EventCheer, Long> {
             + "com.shadowfit.model.moderation.ModerationStatus.HIDDEN where x.id = :id and x.moderationStatus is null")
     int hideIfVisible(@org.springframework.data.repository.query.Param("id") Long id);
 
-    /** 지우기용 — 잠그지 않으면 읽은 뒤에 걸린 자동 숨김을 못 보고 행을 지운다. */
+    /** 지우기·고치기용 — 잠그지 않으면 읽은 뒤에 커밋된 자동 숨김이나 지우기를 못 보고 옛 상태로 판단한다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from EventCheer c where c.event.id = :eventId and c.member.id = :memberId")
-    Optional<EventCheer> findForWithdraw(@Param("eventId") Long eventId, @Param("memberId") Long memberId);
+    Optional<EventCheer> findForUpdate(@Param("eventId") Long eventId, @Param("memberId") Long memberId);
 }
