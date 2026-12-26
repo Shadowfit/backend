@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -149,7 +150,8 @@ public class GroupFeedService {
      * 내 응원 지우기 — 없어도 200(멱등). 신고됐거나 숨김·삭제된 응원은 행을 남긴다 — 지우고 다시 쓰면 새 행이라 숨김이
      * 풀리고 신고 수도 처음부터 다시 셌다(2026-12-26).
      */
-    @Transactional
+    // READ COMMITTED — 기본(REPEATABLE READ)이면 아래 신고 확인이 잠금을 기다리기 전의 스냅숏을 봐서, 기다리는 동안 커밋된 신고를 놓친다.
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<EventCheerDto> uncheer(Long groupId, Long seq, Long memberId) {
         GroupEvent event = target(groupId, seq, memberId);
         eventCheerRepository.findForUpdate(event.getId(), memberId).ifPresent(c -> {

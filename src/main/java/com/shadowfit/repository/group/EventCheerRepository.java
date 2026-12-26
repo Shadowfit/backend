@@ -32,4 +32,9 @@ public interface EventCheerRepository extends JpaRepository<EventCheer, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from EventCheer c where c.event.id = :eventId and c.member.id = :memberId")
     Optional<EventCheer> findForUpdate(@Param("eventId") Long eventId, @Param("memberId") Long memberId);
+
+    /** 신고용 — 잠그지 않으면 신고가 커밋되기 전에 작성자가 행을 지워 신고가 끊긴다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from EventCheer c where c.id = :id")
+    Optional<EventCheer> findByIdForUpdate(@Param("id") Long id);
 }
