@@ -229,6 +229,12 @@ public enum ErrorCode {
     INQUIRY_LIMIT_EXCEEDED(409, "IQ001", "답변을 기다리는 문의가 많거나 오늘 보낼 수 있는 문의를 모두 보냈어요. 답변을 받은 뒤 다시 보내 주세요."),
     INQUIRY_NOT_FOUND(404, "IQ002", "문의를 찾을 수 없습니다."),
 
+    // 판정 오류 신고(docs/decisions/verdict-report.md)
+    VERDICT_REP_NOT_FOUND(404, "VR001", "이 리포트에 없는 회차입니다."),
+    VERDICT_ALREADY_REVIEWED(409, "VR002", "이미 확인한 신고라 바꿀 수 없습니다."),
+    VERDICT_REASON_MISMATCH(400, "VR003", "이 회차에는 고를 수 없는 이유입니다."),
+    VERDICT_REPORT_NOT_FOUND(404, "VR004", "판정 오류 신고를 찾을 수 없습니다."),
+
     // 공지사항(문서 43)
     NOTICE_NOT_FOUND(404, "NT001", "공지를 찾을 수 없습니다.");
 

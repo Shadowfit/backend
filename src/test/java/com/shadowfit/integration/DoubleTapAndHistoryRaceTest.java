@@ -67,6 +67,7 @@ class DoubleTapAndHistoryRaceTest extends MySqlContainerSupport {
     @Autowired SessionCompletionTx completionTx;
     @Autowired PoseDataService poseDataService;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.shadowfit.service.verdict.VerdictReportService verdictReports;
     @Autowired PlatformTransactionManager tm;
 
     static final AtomicInteger N = new AtomicInteger();
@@ -129,6 +130,20 @@ class DoubleTapAndHistoryRaceTest extends MySqlContainerSupport {
     @Test void 차단_더블탭() throws Exception {
         List<Throwable> all = new ArrayList<>();
         for (int i = 0; i < 10; i++) { Member a = member(), b = member(); all.addAll(twice(() -> blockService.block(a.getId(), b.getId()))); }
+        assertThat(all).as("10번 중 실패 " + all.size()).isEmpty();
+    }
+
+    @Test void 판정_신고_더블탭() throws Exception {
+        List<Throwable> all = new ArrayList<>();
+        Member m = member();
+        var request = new com.shadowfit.dto.verdict.VerdictReportRequestDto(true, 1, com.shadowfit.model.verdict.VerdictReason.NOT_A_REP);
+        for (int i = 0; i < 10; i++) {
+            Long id = session(m, LocalDateTime.now().minusDays(i + 1), Status.COMPLETED, new BigDecimal("80")).getId();
+            jdbc.update("INSERT INTO session_reports (member_id, session_id, detailed_analysis, created_at, updated_at) VALUES (?,?,?,NOW(),NOW())",
+                    m.getId(), id, "{\"repTrend\":[{\"repNumber\":1,\"syncRate\":80.0,\"timeStamp\":\"00:05\",\"counted\":true}]}");
+            all.addAll(twice(() -> verdictReports.report(m.getId(), id, request)));
+            assertThat(verdictReports.mine(m.getId(), id)).hasSize(1);
+        }
         assertThat(all).as("10번 중 실패 " + all.size()).isEmpty();
     }
 
