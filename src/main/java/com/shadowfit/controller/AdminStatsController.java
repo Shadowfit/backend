@@ -1,8 +1,10 @@
 package com.shadowfit.controller;
 
+import com.shadowfit.dto.admin.AdminActivationWeekDto;
 import com.shadowfit.dto.admin.AdminCommunityStatsDto;
 import com.shadowfit.dto.admin.AdminDailyStatDto;
 import com.shadowfit.dto.admin.AdminStatsOverviewDto;
+import com.shadowfit.service.admin.AdminActivationService;
 import com.shadowfit.service.admin.AdminInsightService;
 import com.shadowfit.service.admin.AdminStatsService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +31,7 @@ public class AdminStatsController {
 
     private final AdminStatsService adminStatsService;
     private final AdminInsightService adminInsightService;
+    private final AdminActivationService adminActivationService;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Operation(summary = "대시보드 통계 조회",
@@ -48,6 +51,16 @@ public class AdminStatsController {
             @Parameter(description = "기간 (일, 1~90)") @RequestParam(defaultValue = "14") int days
     ) {
         return ResponseEntity.ok(adminInsightService.daily(days, LocalDate.now(clock)));
+    }
+
+    @Operation(summary = "가입 주별 첫 운동·재방문",
+               description = "최근 weeks 주(이번 주 포함, 최대 26)에 가입한 회원이 첫 운동 시작 → 완료 → 7일 안 재방문까지 "
+                       + "몇 명 왔는지. 최근 주부터. 탈퇴한 회원은 기록이 지워져 빠진다.")
+    @GetMapping("/activation")
+    public ResponseEntity<List<AdminActivationWeekDto>> getActivation(
+            @Parameter(description = "기간 (주, 1~26)") @RequestParam(defaultValue = "8") int weeks
+    ) {
+        return ResponseEntity.ok(adminActivationService.weekly(weeks));
     }
 
     @Operation(summary = "커뮤니티 지표",
