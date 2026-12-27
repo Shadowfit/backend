@@ -122,12 +122,9 @@ class WeeklySummaryBLayerRaceTest extends MySqlContainerSupport {
                 .totalReps(repTrend.size())
                 .avgSyncRate(new BigDecimal("80.00"))
                 .build());
-        Report report = new Report();
-        report.setMember(owner);
-        report.setSession(s);
+        Report report;
         try {
-            report.setDetailedAnalysis(
-                    objectMapper.writeValueAsString(new SessionDetailedAnalysis(worstSection, repTrend, null, null, null, null, null)));
+            report = Report.of(s, objectMapper.writeValueAsString(new SessionDetailedAnalysis(worstSection, repTrend, null, null, null, null, null)));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

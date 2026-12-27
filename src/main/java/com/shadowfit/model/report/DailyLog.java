@@ -14,7 +14,6 @@ import java.time.LocalDate;
 @Table(name = "daily_logs", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"member_id", "log_date"})})
 @Getter
-@Setter
 @Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor

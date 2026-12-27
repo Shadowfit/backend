@@ -123,11 +123,9 @@ class WeeklySummaryMonthlyCostRaceTest extends MySqlContainerSupport {
                 .avgSyncRate(new BigDecimal("75.00"))
                 .build());
 
-        Report report = new Report();
-        report.setMember(member);
-        report.setSession(s);
+        Report report;
         try {
-            report.setDetailedAnalysis(objectMapper.writeValueAsString(new SessionDetailedAnalysis(worst, repTrend, null, null, null, null, null)));
+            report = Report.of(s, objectMapper.writeValueAsString(new SessionDetailedAnalysis(worst, repTrend, null, null, null, null, null)));
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

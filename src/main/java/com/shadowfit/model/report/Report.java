@@ -3,9 +3,9 @@ package com.shadowfit.model.report;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.member.Member;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import jakarta.persistence.Id;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -15,8 +15,7 @@ import org.hibernate.annotations.OnDeleteAction;
 // session_id NOT NULL 이라 주간·월간 행이 존재할 수 없는 모순이었다 — V16 에서 이름을 좁히고 컬럼을 지웠다.
 @Table(name = "session_reports")
 @Getter
-@Setter
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Report extends BaseTimeEntity{
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -51,4 +50,13 @@ public class Report extends BaseTimeEntity{
      */
     @Column(columnDefinition = "json")
     private String comparisonWithPrevious;
+
+    /** @param detailedAnalysis 상세 분석 JSON. 저장할 분석이 없으면 null — 조회할 때 다시 계산한다 */
+    public static Report of(Session session, String detailedAnalysis) {
+        Report report = new Report();
+        report.member = session.getMember();
+        report.session = session;
+        report.detailedAnalysis = detailedAnalysis;
+        return report;
+    }
 }

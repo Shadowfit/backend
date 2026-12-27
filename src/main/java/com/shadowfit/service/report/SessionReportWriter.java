@@ -48,18 +48,9 @@ public class SessionReportWriter {
     public void write(Session session, List<RejectedAttemptProjection> rejectedAttempts) {
         SessionDetailedAnalysis analysis = sessionAnalyzer.analyze(session, rejectedAttempts);
 
-        Report report = new Report();
-        report.setMember(session.getMember());
-        report.setSession(session);
         // 다 비면 컬럼을 비워 둔다 — 읽기 경로가 "저장된 게 없다"로 보고 재계산을 시도하는데,
         // 프레임이 없어서 비었던 것이라면 재계산도 같은 결과라 손해가 없다.
-        if (analysis.hasContent()) {
-            try {
-                report.setDetailedAnalysis(objectMapper.writeValueAsString(analysis));
-            } catch (JacksonException e) {
-                throw new IllegalStateException("리포트 분석 직렬화 실패 - 세션 " + session.getId(), e);
-            }
-        }
+        Report report = Report.of(session, analysis.hasContent() ? toJson(session, analysis) : null);
         reportRepository.save(report);
 
         preserveRepresentativePose(report, analysis.getWorstSection(), session);
@@ -84,5 +75,13 @@ public class SessionReportWriter {
         }
         poseDataRepository.findJointCoordinatesById(worstSection.getPoseDataId(), session.getStartTime())
                 .ifPresent(coordinates -> reportPoseRepository.save(ReportPose.of(report, coordinates)));
+    }
+
+    private String toJson(Session session, SessionDetailedAnalysis analysis) {
+        try {
+            return objectMapper.writeValueAsString(analysis);
+        } catch (JacksonException e) {
+            throw new IllegalStateException("리포트 분석 직렬화 실패 - 세션 " + session.getId(), e);
+        }
     }
 }

@@ -26,7 +26,6 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "outbox_events")
 @Getter
-@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder

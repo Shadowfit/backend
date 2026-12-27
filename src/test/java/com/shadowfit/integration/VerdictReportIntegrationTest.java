@@ -108,9 +108,7 @@ class VerdictReportIntegrationTest {
         Session session = sessionRepository.saveAndFlush(Session.builder().judgementRule("r1-80-60").member(me).exercise(exercise).startTime(start)
                 .endTime(start.plusMinutes(5)).status(Status.COMPLETED).totalReps(3).avgSyncRate(new BigDecimal("79")).build());
         sessionId = session.getId();
-        Report report = new Report();
-        report.setMember(me);
-        report.setSession(session);
+        Report report = Report.of(session, null);
         reportRepository.saveAndFlush(report);
         // H2 는 JSON 열에 문자열을 그냥 넣으면 따옴표로 감싸 저장한다. FORMAT JSON 이면 MySQL 처럼 객체로 들어간다.
         jdbc.update("UPDATE session_reports SET detailed_analysis = ? FORMAT JSON WHERE id = ?", ANALYSIS, report.getId());

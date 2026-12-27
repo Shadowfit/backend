@@ -85,9 +85,7 @@ class MemberDeletionCascadeIntegrationTest {
                 .caloriesBurned(new BigDecimal("50.0"))
                 .build());
 
-        Report report = new Report();
-        report.setMember(member);
-        report.setSession(session);
+        Report report = Report.of(session, null);
         reportRepository.saveAndFlush(report);
 
         feedbackLogRepository.saveAndFlush(SessionFeedbackLog.builder()
