@@ -1,4 +1,4 @@
-package com.shadowfit.service.group;
+package com.shadowfit.service.socket;
 
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;

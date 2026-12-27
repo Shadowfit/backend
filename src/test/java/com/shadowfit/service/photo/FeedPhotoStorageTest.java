@@ -1,4 +1,4 @@
-package com.shadowfit.service.group;
+package com.shadowfit.service.photo;
 
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;

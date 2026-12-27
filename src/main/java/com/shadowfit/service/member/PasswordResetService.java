@@ -12,7 +12,7 @@ import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.member.PasswordResetCodeRepository;
 import com.shadowfit.repository.member.RefreshTokenRepository;
 import com.shadowfit.repository.notification.PushTokenRepository;
-import com.shadowfit.service.group.GroupSocketRegistry;
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;

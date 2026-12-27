@@ -16,7 +16,7 @@ import com.shadowfit.model.report.WeeklyReportSource;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.repository.report.WeeklyReportRepository;
-import com.shadowfit.service.exercise.OutboxPublisher;
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.report.WeeklySummaryService;
 import com.shadowfit.service.report.llm.GeminiClient;
 import com.shadowfit.service.report.llm.GeminiResult;

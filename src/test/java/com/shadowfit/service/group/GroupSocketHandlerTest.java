@@ -1,5 +1,6 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.global.security.ws.JwtHandshakeInterceptor;
 import org.junit.jupiter.api.BeforeEach;

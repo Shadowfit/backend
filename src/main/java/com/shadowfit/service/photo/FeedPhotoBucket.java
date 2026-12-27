@@ -1,4 +1,4 @@
-package com.shadowfit.service.group;
+package com.shadowfit.service.photo;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;

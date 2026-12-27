@@ -21,7 +21,7 @@ import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.service.exercise.ExerciseGrpcService;
-import com.shadowfit.service.exercise.OutboxPublisher;
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.notification.push.ExpoPushClient;
 import com.shadowfit.service.notification.push.ExpoPushMessage;
 import com.shadowfit.service.notification.push.ExpoPushTicket;

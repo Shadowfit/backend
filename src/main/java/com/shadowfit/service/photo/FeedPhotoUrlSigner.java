@@ -1,4 +1,4 @@
-package com.shadowfit.service.group;
+package com.shadowfit.service.photo;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;

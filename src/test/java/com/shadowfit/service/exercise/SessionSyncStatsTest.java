@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;

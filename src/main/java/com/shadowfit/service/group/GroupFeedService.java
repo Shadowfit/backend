@@ -1,5 +1,6 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.service.photo.FeedPhotoUrlSigner;
 import com.shadowfit.dto.group.EventCheerDto;
 import com.shadowfit.dto.group.GroupEventResponseDto;
 import com.shadowfit.dto.group.GroupFeedResponseDto;

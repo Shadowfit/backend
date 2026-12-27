@@ -1,5 +1,9 @@
-package com.shadowfit.service.exercise;
+package com.shadowfit.service.dispatch;
 
+import com.shadowfit.service.outbox.AbstractOutboxPublisher;
+import com.shadowfit.service.outbox.OutboxEventStore;
+import com.shadowfit.service.exercise.AnalysisStopService;
+import com.shadowfit.service.exercise.SessionReattachService;
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.outbox.OutboxEvent;

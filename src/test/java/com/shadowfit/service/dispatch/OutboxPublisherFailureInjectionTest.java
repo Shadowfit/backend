@@ -1,5 +1,8 @@
-package com.shadowfit.service.exercise;
+package com.shadowfit.service.dispatch;
 
+import com.shadowfit.service.outbox.OutboxEventStore;
+import com.shadowfit.service.exercise.AnalysisStopService;
+import com.shadowfit.service.exercise.SessionReattachService;
 import org.springframework.test.util.ReflectionTestUtils;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.outbox.OutboxEvent;
@@ -472,7 +475,7 @@ class OutboxPublisherFailureInjectionTest {
             OutboxEvent notYet = stop(2L);
             when(analysisStopService.stop(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
             when(analysisStopService.stop(eq(2L), anyBoolean())).thenAnswer(inv -> {
-                publisher.releaseLeaseOnShutdown();
+                ReflectionTestUtils.invokeMethod(publisher, "releaseLeaseOnShutdown");
                 return DispatchOutcome.RETRY;
             });
 

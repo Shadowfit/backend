@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -96,33 +96,11 @@ class ArchitectureTest {
                 "service.exercise.SessionReattachService");
     }
 
-    /** 두 패키지가 서로 부르는 것만 본다. 셋 이상을 도는 순환은 잡지 못한다. */
+    /** {@code service.report.llm} 은 report 로 묶어 본다. 상수만 가져다 쓰는 것은 컴파일 때 값으로 바뀌어 잡지 못한다. */
     @Test
-    @DisplayName("service 아래 패키지끼리 서로 의존하지 않는다")
+    @DisplayName("service 아래 패키지 사이에 순환이 없다")
     void servicePackages() {
-        Set<String> edges = new TreeSet<>();
-        for (JavaClass c : classes) {
-            String from = servicePackage(c);
-            if (from == null) {
-                continue;
-            }
-            c.getDirectDependenciesFromSelf().stream()
-                    .map(d -> servicePackage(d.getTargetClass()))
-                    .filter(to -> to != null && !to.equals(from))
-                    .forEach(to -> edges.add(from + " <-> " + to));
-        }
-        Set<String> mutual = edges.stream()
-                .filter(e -> {
-                    String[] p = e.split(" <-> ");
-                    return p[0].compareTo(p[1]) < 0 && edges.contains(p[1] + " <-> " + p[0]);
-                })
-                .collect(Collectors.toCollection(TreeSet::new));
-        assertThat(mutual).containsExactlyInAnyOrder(
-                "exercise <-> group",
-                "exercise <-> member",
-                "exercise <-> report",
-                "group <-> member",
-                "group <-> moderation");
+        slices().matching(ROOT + "service.(*)..").should().beFreeOfCycles().check(classes);
     }
 
     /** 시각은 주입받은 {@code Clock} 으로 읽는다(ClockConfig, #640) — 그래야 테스트가 «지금» 을 정할 수 있다. */
@@ -160,13 +138,6 @@ class ArchitectureTest {
     private static boolean in(JavaClass c, String layer) {
         String p = c.getPackageName();
         return p.equals(ROOT + layer) || p.startsWith(ROOT + layer + ".");
-    }
-
-    /** {@code com.shadowfit.service.report.llm} → {@code report}. service 밖이면 null. */
-    private static String servicePackage(JavaClass c) {
-        String prefix = ROOT + "service.";
-        String p = c.getBaseComponentType().getPackageName();
-        return p.startsWith(prefix) ? p.substring(prefix.length()).split("\\.")[0] : null;
     }
 
     /** 중첩 클래스는 바깥 클래스 이름으로 묶는다. */

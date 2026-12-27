@@ -1,4 +1,4 @@
-package com.shadowfit.service.exercise;
+package com.shadowfit.service.report;
 
 import com.shadowfit.global.security.config.JacksonConfig;
 import tools.jackson.databind.ObjectMapper;

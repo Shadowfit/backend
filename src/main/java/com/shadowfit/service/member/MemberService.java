@@ -45,7 +45,7 @@ public class MemberService{
     private final RefreshTokenHasher refreshTokenHasher;
     private final LoginAttemptLimiter loginAttemptLimiter;
     private final PushTokenRepository pushTokenRepository;
-    private final com.shadowfit.service.group.GroupWithdrawalService groupWithdrawalService;
+    private final GroupDetachment groupDetachment;
     private final ConsentService consentService;
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
@@ -430,8 +430,8 @@ public class MemberService{
         // 그룹 정리 — FK CASCADE 에 맡기면 ① 생성자 탈퇴로 모임 전체가 사라지고 ② 그룹장이 멤버를 두고 나가고
         // ③ 피드 사진 파일이 남는다. 회원 행을 지우기 전에 해야 한다(GroupWithdrawalService 문서 참조).
         List<String> feedPhotos = resurrected
-                ? groupWithdrawalService.detachResurrectedMember(member.getId())
-                : groupWithdrawalService.detachMember(member.getId());
+                ? groupDetachment.detachResurrectedMember(member.getId())
+                : groupDetachment.detachMember(member.getId());
 
         // pose_data는 파티셔닝을 위해 FK(ON DELETE CASCADE)를 제거했음 — 세션이 지워지기 전에
         // session_id 목록을 미리 확보해둬야 afterCommit 이후 정리할 수 있음

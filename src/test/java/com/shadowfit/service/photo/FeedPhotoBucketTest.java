@@ -1,4 +1,4 @@
-package com.shadowfit.service.group;
+package com.shadowfit.service.photo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

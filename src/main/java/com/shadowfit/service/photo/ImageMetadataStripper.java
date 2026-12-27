@@ -1,4 +1,4 @@
-package com.shadowfit.service.group;
+package com.shadowfit.service.photo;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;

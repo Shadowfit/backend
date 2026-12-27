@@ -1,4 +1,4 @@
-package com.shadowfit.service.exercise;
+package com.shadowfit.service.outbox;
 
 import com.shadowfit.model.outbox.OutboxEvent;
 import com.shadowfit.model.outbox.OutboxEventType;
@@ -17,7 +17,7 @@ import java.util.Set;
  * 상태를 바꾼다 — 별도 빈이라 {@code @Transactional}이 Spring 프록시를 정상적으로 타고, self 주입이
  * 필요 없다 (이슈 #175: 자기호출은 AOP 프록시를 우회해 {@code @Transactional}이 조용히 무시된다).
  *
- * <p><b>차선(lane)마다 인스턴스가 하나다</b> — {@link OutboxLaneConfig} 가 «어느 타입을 몇 건씩 얼마 동안
+ * <p><b>차선(lane)마다 인스턴스가 하나다</b> — {@link com.shadowfit.service.dispatch.OutboxLaneConfig} 가 «어느 타입을 몇 건씩 얼마 동안
  * 선점하나» 를 다르게 넣어 두 개를 만든다. 선점 쿼리가 {@code event_type IN (:types)} 로 걸러서
  * 두 차선이 서로의 행을 집지 않는다.
  */

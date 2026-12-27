@@ -1,4 +1,4 @@
-package com.shadowfit.service.exercise;
+package com.shadowfit.service.report;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -84,7 +84,7 @@ public final class ReferenceDepth {
     }
 
     /** 무릎 최솟값으로 판정한다. 값이 없으면(프레임 없음·랜드마크 없음) null. */
-    static String verdict(Double minKneeDeg) {
+    public static String verdict(Double minKneeDeg) {
         if (minKneeDeg == null) return null;
         if (minKneeDeg < STRICT_BELOW_KNEE_DEG) return AdminReferenceSummaryDto.VERDICT_STRICT;
         if (minKneeDeg > LENIENT_ABOVE_KNEE_DEG) return AdminReferenceSummaryDto.VERDICT_LENIENT;
@@ -95,7 +95,7 @@ public final class ReferenceDepth {
      * 프레임 JSON 을 배열로 읽는다. H2(테스트)의 json 컬럼은 문자열을 JSON 문자열 리터럴로 돌려줄 수 있어
      * 한 번 더 푼다({@code AdminExerciseService.summarizeReference} 와 같은 처리). 깨졌으면 null.
      */
-    static JsonNode readArray(String json, ObjectMapper objectMapper) {
+    public static JsonNode readArray(String json, ObjectMapper objectMapper) {
         if (json == null) return null;
         try {
             JsonNode root = objectMapper.readTree(json);

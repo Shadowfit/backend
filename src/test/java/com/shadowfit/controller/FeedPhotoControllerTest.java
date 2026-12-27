@@ -1,8 +1,8 @@
 package com.shadowfit.controller;
 
 import com.shadowfit.global.security.config.JacksonConfig;
-import com.shadowfit.service.group.FeedPhotoStorage;
-import com.shadowfit.service.group.FeedPhotoUrlSigner;
+import com.shadowfit.service.photo.FeedPhotoStorage;
+import com.shadowfit.service.photo.FeedPhotoUrlSigner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

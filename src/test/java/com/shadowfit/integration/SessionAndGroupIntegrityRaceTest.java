@@ -17,6 +17,7 @@ import com.shadowfit.repository.member.*;
 import com.shadowfit.service.exercise.*;
 import com.shadowfit.service.group.*;
 import com.shadowfit.service.member.*;
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import com.shadowfit.support.MySqlContainerSupport;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;

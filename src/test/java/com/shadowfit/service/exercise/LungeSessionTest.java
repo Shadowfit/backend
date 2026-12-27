@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.dto.exercises.VideoRequestDto;
 import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.service.exercise.callback.SessionCompletion;

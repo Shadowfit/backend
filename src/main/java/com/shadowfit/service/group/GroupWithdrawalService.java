@@ -1,5 +1,6 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.global.error.BusinessException;
@@ -12,6 +13,7 @@ import com.shadowfit.model.group.GroupRole;
 import com.shadowfit.repository.group.GroupEventRepository;
 import com.shadowfit.repository.group.GroupMemberRepository;
 import com.shadowfit.repository.group.GroupRepository;
+import com.shadowfit.service.member.GroupDetachment;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Limit;
@@ -45,7 +47,7 @@ import java.util.TreeSet;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class GroupWithdrawalService {
+public class GroupWithdrawalService implements GroupDetachment {
 
     private final GroupRepository groupRepository;
     private final GroupMemberRepository groupMemberRepository;
@@ -58,6 +60,7 @@ public class GroupWithdrawalService {
      *
      * @throws BusinessException {@code OWNER_MUST_TRANSFER_FIRST} — 다른 ACTIVE 멤버가 있는 모임의 그룹장일 때
      */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public List<String> detachMember(Long memberId) {
         return detach(memberId, false);
@@ -67,6 +70,7 @@ public class GroupWithdrawalService {
      * 백업 복원으로 되살아난 탈퇴 회원용 — 다른 ACTIVE 멤버가 있는 모임의 그룹장이면 거절하지 않고 가장 먼저 가입한 멤버에게
      * 넘긴다(2026-12-26 사용자 확정). 본인은 양도까지 마치고 떠났는데 백업이 그 전 상태라 다시 그룹장이 된 것이다.
      */
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public List<String> detachResurrectedMember(Long memberId) {
         return detach(memberId, true);

@@ -1,6 +1,6 @@
 package com.shadowfit.global.observability;
 
-import com.shadowfit.service.group.FeedPhotoBucket;
+import com.shadowfit.service.photo.FeedPhotoBucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

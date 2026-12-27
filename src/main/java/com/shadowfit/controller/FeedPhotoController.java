@@ -1,7 +1,7 @@
 package com.shadowfit.controller;
 
-import com.shadowfit.service.group.FeedPhotoStorage;
-import com.shadowfit.service.group.FeedPhotoUrlSigner;
+import com.shadowfit.service.photo.FeedPhotoStorage;
+import com.shadowfit.service.photo.FeedPhotoUrlSigner;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

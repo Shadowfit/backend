@@ -1,5 +1,6 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;

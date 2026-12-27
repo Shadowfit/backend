@@ -1,4 +1,4 @@
-package com.shadowfit.service.group;
+package com.shadowfit.service.photo;
 
 import com.shadowfit.global.security.config.JacksonConfig;
 import org.junit.jupiter.api.DisplayName;

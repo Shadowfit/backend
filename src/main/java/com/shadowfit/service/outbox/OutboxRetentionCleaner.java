@@ -1,4 +1,4 @@
-package com.shadowfit.service.exercise;
+package com.shadowfit.service.outbox;
 
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.model.outbox.OutboxStatus;

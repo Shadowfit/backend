@@ -1,5 +1,7 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.service.photo.FeedPhotoStorage;
+import com.shadowfit.service.photo.FeedPhotoUrlSigner;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.group.GroupFeedResponseDto;

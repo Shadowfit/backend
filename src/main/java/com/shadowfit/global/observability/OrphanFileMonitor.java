@@ -1,6 +1,6 @@
 package com.shadowfit.global.observability;
 
-import com.shadowfit.service.group.FeedPhotoBucket;
+import com.shadowfit.service.photo.FeedPhotoBucket;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;

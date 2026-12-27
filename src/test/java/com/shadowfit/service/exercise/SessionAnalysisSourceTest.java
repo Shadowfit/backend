@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.grpc.AnalysisSource;
 import com.shadowfit.grpc.SessionCompleteRequest;
 import com.shadowfit.model.exercise.Category;

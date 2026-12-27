@@ -1,4 +1,4 @@
-package com.shadowfit.service.group;
+package com.shadowfit.service.socket;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * broadcast()는 세션마다 전용 스레드로 전송을 넘기므로(#623 — 느린 소비자 격리를 위해
- * {@link com.shadowfit.service.group.GroupSocketRegistry} 클래스 주석 참고) 여기서 확인하는
+ * {@link com.shadowfit.service.socket.GroupSocketRegistry} 클래스 주석 참고) 여기서 확인하는
  * 결과는 전부 비동기적으로 나타난다 — {@code verify(mock, timeout(ms))}로 기다린다.
  */
 @DisplayName("GroupSocketRegistry 테스트")

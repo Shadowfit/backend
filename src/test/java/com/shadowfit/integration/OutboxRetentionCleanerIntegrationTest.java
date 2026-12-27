@@ -4,7 +4,7 @@ import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.model.outbox.OutboxEvent;
 import com.shadowfit.model.outbox.OutboxStatus;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
-import com.shadowfit.service.exercise.OutboxRetentionCleaner;
+import com.shadowfit.service.outbox.OutboxRetentionCleaner;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
