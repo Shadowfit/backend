@@ -128,7 +128,7 @@ public class SessionCompletionTx {
      * <p>AI 콜백과 동시에 돌면 낙관적 락 예외가 난다 — 호출 측이 잡고 양보한다(AI 결과 우선, 기존 계약).
      *
      * <p><b>부르는 곳</b> — 타임아웃 스케줄러({@code timeout-pose-data})와, 종료를 눌렀는데 AI 가 세션을 모른다고 답한
-     * 경우({@code ai-session-missing-pose-data}, {@code ExerciseAnalysisService.stopAnalysis}).
+     * 경우({@code ai-session-missing-pose-data}, {@code AnalysisStopService.stop}).
      *
      * @param source 완료 전이 지표의 source 태그
      * @return 이번 호출이 완료시켰으면 {@code true}, IN_PROGRESS 가 아니거나 기록이 없으면 {@code false}

@@ -41,7 +41,7 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
     Optional<Session> findSessionWithExerciseById(@Param("sessionId") Long sessionId);
 
     // 서킷브레이커 OPEN 시 "이 워커가 물고 있던 세션"을 찾는 선행 조회 — id 와 «기록된» 배정을 한 번에 읽어
-    // 자바에서 워커별로 좁힌다(ExerciseAnalysisService.enqueueReattachForWorker, ai-sticky-routing.md §5-2 ㄴ).
+    // 자바에서 워커별로 좁힌다(ReattachQueue.enqueueForWorker, ai-sticky-routing.md §5-2 ㄴ).
     // 세션마다 배정을 따로 읽으면 진행 중 세션 수만큼 쿼리가 나가고, 그 비용을 서킷 전이 리스너를 부른
     // 요청 스레드가 진다. IN_PROGRESS 세션 수는 동시 운동 인원 규모라 작다(§1-1: DAU 1,000 가정에서
     // 최대 116) — findTimeoutCandidatesByStatus 와 같은 전제로 전체 스캔을 감수한다.

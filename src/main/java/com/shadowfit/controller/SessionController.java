@@ -3,7 +3,7 @@ package com.shadowfit.controller;
 import com.shadowfit.dto.exercises.session.ActiveSessionResponseDto;
 import com.shadowfit.dto.exercises.session.ReattachSessionResponseDto;
 import com.shadowfit.global.security.auth.CustomUserDetails;
-import com.shadowfit.service.exercise.ExerciseAnalysisService;
+import com.shadowfit.service.exercise.SessionReattachService;
 import com.shadowfit.service.exercise.SessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.*;
 public class SessionController {
     private final SessionService sessionService;
     // 재부착은 gRPC 송신이라 분석 서비스 몫 — SessionService 는 순환 의존 때문에 gRPC 의존을 갖지 않는다.
-    private final ExerciseAnalysisService exerciseAnalysisService;
+    private final SessionReattachService sessionReattachService;
 
     @Operation(summary = "진행 중인 세션 조회",
                description = "이 회원의 IN_PROGRESS 세션을 반환. 클라가 앱 재시작 후 sessionId를 복원하는 경로 — "
@@ -49,7 +49,7 @@ public class SessionController {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         return ResponseEntity.ok(
-                exerciseAnalysisService.reattachSession(sessionId, userDetails.getMember().getId()));
+                sessionReattachService.reattachSession(sessionId, userDetails.getMember().getId()));
     }
 
     @Operation(summary = "세션 종료 (사용자 명시 / 목표 달성 자동)",

@@ -45,7 +45,7 @@ public class SecurityConfig {
     // 같은 워커에서 돌아도 그대로 남는다. 즉 전파가 아니라 **오염**이다.
     //
     // 지금 사고가 안 나는 이유는 아무도 안 읽기 때문이다 — SecurityContextHolder 를 쓰는
-    // 곳은 JwtAuthFilter(요청 스레드에서 set)뿐이고, @Async 경로(ExerciseAnalysisService ·
+    // 곳은 JwtAuthFilter(요청 스레드에서 set)뿐이고, @Async 경로(AnalysisRequestSender ·
     // PoseDataCleanupService)는 인증 주체를 보지 않는다. 나중에 비동기에서 신원이 필요해지면
     // 전략을 바꾸는 게 아니라 필요한 값을 인자로 넘기거나 DelegatingSecurityContextExecutor
     // 처럼 **제출 시점에 복사하는** 장치를 쓸 것.

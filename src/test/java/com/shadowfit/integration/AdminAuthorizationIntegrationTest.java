@@ -10,7 +10,7 @@ import com.shadowfit.model.member.Member;
 import com.shadowfit.model.member.UserRole;
 import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.member.MemberRepository;
-import com.shadowfit.service.exercise.ExerciseAnalysisService;
+import com.shadowfit.service.exercise.ReferencePoseExtractor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,7 +50,7 @@ class AdminAuthorizationIntegrationTest {
     @Autowired private MemberRepository memberRepository;
     @Autowired private ExercisesRepository exercisesRepository;
     @Autowired private com.shadowfit.repository.exercise.CategoryRepository categoryRepository;
-    @MockitoBean private ExerciseAnalysisService analysisService; // 실제 gRPC/추출 로직 우회, 권한만 검증
+    @MockitoBean private ReferencePoseExtractor referencePoseExtractor; // 실제 gRPC/추출 로직 우회, 권한만 검증
 
     private Exercise exercise;
     private String userToken;
@@ -109,7 +109,7 @@ class AdminAuthorizationIntegrationTest {
     @Test
     @DisplayName("기준 좌표 추출 — ADMIN 역할이면 통과(202). 값은 파일 경로다 (URL 은 아래 400)")
     void extractReference_adminRole_returns202() throws Exception {
-        doNothing().when(analysisService).extractReferencePoses(anyLong(), anyString());
+        doNothing().when(referencePoseExtractor).extract(anyLong(), anyString());
 
         mockMvc.perform(post("/exercises/" + exercise.getId() + "/reference")
                         .header("Authorization", "Bearer " + adminToken)
@@ -128,8 +128,8 @@ class AdminAuthorizationIntegrationTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("W023"));
         }
-        org.mockito.Mockito.verify(analysisService, org.mockito.Mockito.never())
-                .extractReferencePoses(anyLong(), anyString());
+        org.mockito.Mockito.verify(referencePoseExtractor, org.mockito.Mockito.never())
+                .extract(anyLong(), anyString());
     }
 
     @Test

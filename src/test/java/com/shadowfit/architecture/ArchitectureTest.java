@@ -87,9 +87,13 @@ class ArchitectureTest {
         assertThat(users).containsExactlyInAnyOrder(
                 "service.exercise.AiCallbackMapper",
                 "service.exercise.AiChannelPool",
-                "service.exercise.ExerciseAnalysisService",
+                "service.exercise.AiWorkers",
+                "service.exercise.AnalysisRequestSender",
+                "service.exercise.AnalysisStopService",
                 "service.exercise.ExerciseGrpcService",
-                "service.exercise.ReattachRequestBuilder");
+                "service.exercise.ReattachRequestBuilder",
+                "service.exercise.ReferencePoseExtractor",
+                "service.exercise.SessionReattachService");
     }
 
     /** 두 패키지가 서로 부르는 것만 본다. 셋 이상을 도는 순환은 잡지 못한다. */

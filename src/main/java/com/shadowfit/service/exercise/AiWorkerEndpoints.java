@@ -15,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
  * 폰으로 나가는 값(응답의 {@code aiWorkerIndex}, {@code X-AI-Worker} 헤더)은 이 엔드포인트를 현재 풀에서
  * 찾아 되돌린 인덱스라 프론트·nginx 계약은 그대로다.
  *
- * <p>채널 인덱스 i 는 gRPC 포트 {@code basePort + i} 와 짝이다 ({@code ExerciseAnalysisService.initAiChannelPool}
+ * <p>채널 인덱스 i 는 gRPC 포트 {@code basePort + i} 와 짝이다 ({@code AiChannelPool}
  * 의 규칙과 같다).
  */
 @Slf4j

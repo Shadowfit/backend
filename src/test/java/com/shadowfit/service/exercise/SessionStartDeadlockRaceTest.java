@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 
@@ -34,10 +35,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doNothing;
 
 /**
  * 서로 다른 회원이 동시에 운동을 시작해도 교착이 나지 않는가 — 실 MySQL (#1238).
@@ -59,7 +58,9 @@ class SessionStartDeadlockRaceTest extends MySqlContainerSupport {
     private static final int MEMBERS = 5;
     private static final String EMAIL_LIKE = "start-deadlock-%@test.local";
 
-    @MockitoSpyBean private ExerciseAnalysisService analysisService;
+    @Autowired private ExerciseAnalysisService analysisService;
+    // AI 가 없는 환경이라 그대로 두면 커밋 직후 세션이 FAILED 로 바뀌어 «중복 시작» 판정이 흔들린다.
+    @MockitoBean private AnalysisRequestSender analysisRequestSender;
     @MockitoSpyBean private RecommendationService recommendationService;
     @Autowired private MemberRepository memberRepository;
     @Autowired private ExercisesRepository exercisesRepository;
@@ -78,10 +79,6 @@ class SessionStartDeadlockRaceTest extends MySqlContainerSupport {
                 .expectedDurationMinutes(15)
                 .analysisSupported(true)
                 .build()).getId();
-        // AI 가 없는 환경이라 그대로 두면 커밋 직후 세션이 FAILED 로 바뀌어 «중복 시작» 판정이 흔들린다.
-        // 프록시를 거치면 @Async 로 나가 버리므로 안쪽 객체에 건다.
-        ExerciseAnalysisService target = AopTestUtils.getUltimateTargetObject(analysisService);
-        doNothing().when(target).sendAnalysisRequestToFastApi(any(), any(), any(), any(), any(), any(), any());
     }
 
     @AfterEach

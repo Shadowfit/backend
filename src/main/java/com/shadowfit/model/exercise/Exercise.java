@@ -68,7 +68,7 @@ public class Exercise {
      *
      * <p>예전 페르소나별 4컬럼(beginner/advanced/diet/rehab)은 관리자 API 로 바꿀 수만 있고 읽는 곳이 없었다.
      * 이 한 쌍은 AI({@code AnalyzeRequest}·{@code ReattachRequest})와 앱(세션 시작·재부착·진행 중 세션·리포트
-     * 응답)으로 같이 흐른다 — {@code ExerciseAnalysisService.SessionTargets} 가 그 변환 한 곳이다.
+     * 응답)으로 같이 흐른다 — {@code SessionTargets} 가 그 변환 한 곳이다.
      */
     @Builder.Default
     @Column(name = "sync_good_threshold", nullable = false, precision = 5, scale = 2)

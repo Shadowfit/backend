@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,7 +35,6 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -52,6 +52,7 @@ class SessionRestartRaceTest extends MySqlContainerSupport {
     private static final String EMAIL = "restart-deadlock@test.local";
 
     @MockitoSpyBean private ExerciseAnalysisService analysisService;
+    @MockitoBean private AnalysisRequestSender analysisRequestSender;
     @Autowired private SessionStarter sessionStarter;
     @Autowired private SessionService sessionService;
     @Autowired private MemberRepository memberRepository;
@@ -74,7 +75,6 @@ class SessionRestartRaceTest extends MySqlContainerSupport {
                 .email(EMAIL).username("restartdl").password("x")
                 .selectedPersona(SelectedPersona.BEGINNER).role(UserRole.USER).build()).getId();
         target = AopTestUtils.getUltimateTargetObject(analysisService);
-        doNothing().when(target).sendAnalysisRequestToFastApi(any(), any(), any(), any(), any(), any(), any());
     }
 
     @AfterEach

@@ -64,7 +64,7 @@ class SessionServiceTest {
     @Autowired private com.shadowfit.repository.report.DailyLogRepository dailyLogRepository;
     @Autowired private jakarta.persistence.EntityManager em;
     // endSession 이 더 이상 이걸 부르지 않는다는 것 자체를 검증한다(요청 경로에 외부 호출 없음).
-    @MockitoBean private ExerciseAnalysisService analysisService;
+    @MockitoBean private AnalysisStopService analysisStopService;
     // 발행기가 테스트 도중 돌면서 아웃박스 행을 집어가면 검증이 흔들린다 — 스케줄 실행을 막는다.
     @MockitoBean private OutboxPublisher outboxPublisher;
 
@@ -464,7 +464,7 @@ class SessionServiceTest {
 
             // 이전 설계는 afterCommit 에서 stopAnalysis 를 직접 불렀다. 이제 요청 경로엔 외부 호출이
             // 아예 없다 — 사용자는 AI 응답을 기다리지 않고, 송신 실패가 요청에 영향을 주지도 않는다.
-            verify(analysisService, never()).stopAnalysis(eq(session.getId()), anyBoolean());
+            verify(analysisStopService, never()).stop(eq(session.getId()), anyBoolean());
 
             List<OutboxEvent> events = stopEventsFor(session.getId());
             assertThat(events).hasSize(1);

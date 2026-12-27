@@ -12,12 +12,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * {@code ExerciseAnalysisService.reattachSession} 의 1단계 — 재부착 검증 + gRPC 요청 조립까지의
+ * {@code SessionReattachService.reattachSession} 의 1단계 — 재부착 검증 + gRPC 요청 조립까지의
  * DB 작업 전부를 한 트랜잭션에 가둔다 (이슈 #76). 별도 빈이라 {@code @Transactional} 이 Spring
  * 프록시를 정상적으로 타고, self 주입이 필요 없다 (이슈 #175).
  *
  * <p>이 빈이 반환되는 시점에 트랜잭션이 끝나고 커넥션이 풀로 돌아간다. 호출부
- * {@code ExerciseAnalysisService.reattachSession} 은 그 뒤에 gRPC 를 호출하므로 외부 지연이
+ * {@code SessionReattachService.reattachSession} 은 그 뒤에 gRPC 를 호출하므로 외부 지연이
  * 커넥션 점유로 번지지 않는다.
  */
 @Component
@@ -45,7 +45,7 @@ public class ReattachRequestBuilder {
 
     /**
      * {@link #build(Long, Long)} 의 시스템 트리거 버전 — 회원 소유권 검증 없이 sessionId 만으로
-     * 재부착 요청을 조립한다. {@code ExerciseAnalysisService.reattachFromOutbox}(아웃박스 발행기)가
+     * 재부착 요청을 조립한다. {@code SessionReattachService.reattachFromOutbox}(아웃박스 발행기)가
      * 호출한다(#581).
      */
     @Transactional(readOnly = true)
@@ -89,7 +89,7 @@ public class ReattachRequestBuilder {
 
         // 시작 때와 같은 값을 다시 실어준다(② — AnalyzeRequest 7·8·9 와 동일). AI 는 initial_rep_count 와
         // target_reps_per_set 로 «몇 세트째 몇 번째 rep» 을 역산해 세트 cue 를 잇는다(핸드오프 §2-3).
-        ExerciseAnalysisService.SessionTargets targets = ExerciseAnalysisService.SessionTargets.of(session);
+        SessionTargets targets = SessionTargets.of(session);
 
         ReattachRequest.Builder requestBuilder = ReattachRequest.newBuilder()
                 .setSessionId(sessionId)

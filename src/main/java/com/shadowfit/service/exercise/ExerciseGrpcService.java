@@ -465,7 +465,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
      * <p><b>왜 필요한가</b>(#209): {@code INTERNAL} 은 「내가 아프다」는 뜻이다. 요청이 틀려서
      * 거절한 것까지 그렇게 보고하면 <b>상대는 우리 잘못과 자기 잘못을 구분할 수 없다.</b>
      * 우리는 이 구분이 왜 필요한지 이미 안다 — 우리가 클라이언트일 때 서킷브레이커가
-     * {@code INVALID_ARGUMENT} 를 집계에서 뺀다({@code ExerciseAnalysisService.isClientRejection}).
+     * {@code INVALID_ARGUMENT} 를 집계에서 뺀다({@code AnalysisRequestSender.isClientRejection}).
      * 우리가 서버일 때는 상대가 그 규칙을 쓸 수 없었다. 코드를 안 갈라줬기 때문이다.
      */
     private static io.grpc.Status grpcStatusOf(com.shadowfit.global.error.BusinessException e) {

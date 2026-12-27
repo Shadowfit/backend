@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 세션 재부착 검증 (이슈 #59 2단계).
  *
  * <p>여기서 보는 것은 <b>재부착 허용 판정과 rep 카운트 복원</b>이다 — gRPC 송신
- * ({@code ExerciseAnalysisService.reattachSession})은 AI 서버가 필요해 이 테스트의 범위가 아니다.
+ * ({@code SessionReattachService.reattachSession})은 AI 서버가 필요해 이 테스트의 범위가 아니다.
  * AI 쪽 멱등 가드는 ai-server {@code tests/test_session_reattach.py}.
  *
  * <p>핵심 회귀 대상은 "타임아웃 기준을 지났는데 아직 IN_PROGRESS 인 틈"이다. 스케줄러가 1분마다
