@@ -564,6 +564,9 @@ outbox:
 
 jwt:
   secret: ${JWT_SECRET}
+  # 키를 바꾸는 동안만 함께 받는 키와 그 끝 시각(JwtKeys). 평소에는 비운다. 절차: docs/19-deployment.md §2.2
+  secondary_secret: ${JWT_SECONDARY_SECRET:}
+  secondary_secret_until: ${JWT_SECONDARY_SECRET_UNTIL:}
   # 30분. 24시간에서 줄였다 (이슈 #137, decisions/token-lifecycle.md §3-0-2).
   #
   # ⚠️ **측정값이 아니라 약속(threshold)이다.** 이 프로젝트엔 세션 길이 분포도 SLO 도 사용

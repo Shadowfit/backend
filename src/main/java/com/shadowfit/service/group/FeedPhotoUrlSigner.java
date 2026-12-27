@@ -1,13 +1,14 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.global.security.jwt.JwtKeys;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -32,14 +33,12 @@ public class FeedPhotoUrlSigner {
     static final String PREFIX = "/feed-photos/";
     private static final String HMAC = "HmacSHA256";
 
-    private final SecretKeySpec key;
+    private final JwtKeys jwtKeys;
     private final Clock clock;
     private final ObjectMapper objectMapper;
 
-    /** 키는 JWT 비밀값에서 용도를 섞어 만든다 — 운영에 비밀값을 하나 더 두지 않으면서, 두 서명이 서로 통하지 않게. */
-    public FeedPhotoUrlSigner(@Value("${jwt.secret}") String jwtSecret, Clock clock, ObjectMapper objectMapper) {
-        byte[] derived = hmac(new SecretKeySpec(jwtSecret.getBytes(StandardCharsets.UTF_8), HMAC), "feed-photo-url");
-        this.key = new SecretKeySpec(derived, HMAC);
+    public FeedPhotoUrlSigner(JwtKeys jwtKeys, Clock clock, ObjectMapper objectMapper) {
+        this.jwtKeys = jwtKeys;
         this.clock = clock;
         this.objectMapper = objectMapper;
     }
@@ -51,14 +50,15 @@ public class FeedPhotoUrlSigner {
         }
         long window = WINDOW.toSeconds();
         long exp = (clock.instant().getEpochSecond() / window + 2) * window;
-        return url + "?exp=" + exp + "&sig=" + signature(url.substring(PREFIX.length()), exp);
+        return url + "?exp=" + exp + "&sig=" + signature(jwtKeys.signing(), url.substring(PREFIX.length()), exp);
     }
 
     public boolean isValid(String name, long exp, String sig) {
         return sig != null
                 && clock.instant().getEpochSecond() < exp
-                && MessageDigest.isEqual(signature(name, exp).getBytes(StandardCharsets.UTF_8),
-                        sig.getBytes(StandardCharsets.UTF_8));
+                && jwtKeys.accepted().stream().anyMatch(jwtKey -> MessageDigest.isEqual(
+                        signature(jwtKey, name, exp).getBytes(StandardCharsets.UTF_8),
+                        sig.getBytes(StandardCharsets.UTF_8)));
     }
 
     /** 이벤트 payload(JSON 문자열) 안의 {@code photoUrl} 에 서명한다. 사진이 없거나 JSON 이 깨졌으면 그대로. */
@@ -78,11 +78,13 @@ public class FeedPhotoUrlSigner {
         }
     }
 
-    private String signature(String name, long exp) {
+    /** 키는 JWT 비밀값에서 용도를 섞어 만든다 — 운영에 비밀값을 하나 더 두지 않으면서, 두 서명이 서로 통하지 않게. */
+    private static String signature(SecretKey jwtKey, String name, long exp) {
+        SecretKeySpec key = new SecretKeySpec(hmac(jwtKey, "feed-photo-url"), HMAC);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(hmac(key, name + "\n" + exp));
     }
 
-    private static byte[] hmac(SecretKeySpec key, String text) {
+    private static byte[] hmac(SecretKey key, String text) {
         try {
             Mac mac = Mac.getInstance(HMAC);
             mac.init(key);
