@@ -1,7 +1,7 @@
 package com.shadowfit.service.exercise;
 
-import com.shadowfit.grpc.PoseDataRequest;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Session;
@@ -97,29 +97,28 @@ class ReattachTimeoutRaceTest {
                 .totalReps(0).difficultyLevel(1).build());
     }
 
-    private PoseDataRequest frame(int repNumber, double timestampSec, double syncRate) {
-        return PoseDataRequest.newBuilder()
-                .setRepNumber(repNumber)
-                .setTimestampSec(timestampSec)
-                .setJointCoordinates("{}")
-                .setSyncRate(syncRate)
-                .setFeedbackMessage("ok")
+    private PoseFrame frame(int repNumber, double timestampSec, double syncRate) {
+        return PoseFrame.builder()
+                .repNumber(repNumber)
+                .timestampSec(timestampSec)
+                .jointCoordinates("{}")
+                .syncRate(syncRate)
+                .feedbackMessage("ok")
                 .build();
     }
 
     /** 다운샘플(R=5)을 통과해 최소 1행은 남도록 5프레임 단위로 만든다. */
-    private List<PoseDataRequest> batch(int repNumber, int count) {
+    private List<PoseFrame> batch(int repNumber, int count) {
         return java.util.stream.IntStream.range(0, count)
                 .mapToObj(i -> frame(repNumber, i * 0.33, 70.0))
                 .toList();
     }
 
-    private SessionCompleteRequest complete(Long sessionId, int totalReps) {
-        return SessionCompleteRequest.newBuilder()
-                .setSessionId(sessionId)
-                .setTotalReps(totalReps)
-                .setAvgSyncRate(70.0).setMaxSyncRate(75.0).setMinSyncRate(65.0)
-                .setCaloriesBurned(0.0).setDifficultyLevel(1)
+    private SessionCompletion complete(Long sessionId, int totalReps) {
+        return SessionCompletion.builder()
+                .sessionId(sessionId)
+                .totalReps(totalReps)
+                .avgSyncRate(70.0).maxSyncRate(75.0).minSyncRate(65.0)
                 .build();
     }
 

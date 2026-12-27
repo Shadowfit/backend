@@ -1,6 +1,5 @@
 package com.shadowfit.model.report;
 
-import com.shadowfit.dto.report.record.Mood;
 import com.shadowfit.model.member.Member;
 import jakarta.persistence.*;
 import lombok.*;

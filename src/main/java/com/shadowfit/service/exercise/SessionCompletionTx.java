@@ -35,7 +35,7 @@ import com.shadowfit.service.report.SessionAnalysisCalculator;
 import com.shadowfit.service.report.SquatDepthAnalysisCalculator;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,8 +79,8 @@ public class SessionCompletionTx {
     private final com.shadowfit.service.report.llm.WeeklyReportStore weeklyReportStore;
 
     @Transactional
-    public void applyComplete(SessionCompleteRequest request) {
-        Session session = sessionRepository.findById(request.getSessionId())
+    public void applyComplete(SessionCompletion request) {
+        Session session = sessionRepository.findById(request.sessionId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 
         // 싱크 통계는 AI 가 보낸 값을 쓰지 않고 pose_data 에서 직접 집계한다 (이슈 #75).
@@ -89,9 +89,9 @@ public class SessionCompletionTx {
         // «미인정 시도»(V35) — 싱크 통계와 리포트에 들어가고 세트·횟수에는 안 들어간다. 한 번 읽어 둘 다 쓴다.
         List<RejectedAttemptProjection> rejectedAttempts = rejectedAttemptRepository.findSummariesBySessionId(session.getId());
         SyncStats sync = resolveSyncStats(session, reps, rejectedAttempts,
-                request.getTotalReps(), request.getAvgSyncRate(), request.getMaxSyncRate(), request.getMinSyncRate());
+                request.totalReps(), request.avgSyncRate(), request.maxSyncRate(), request.minSyncRate());
 
-        // 칼로리도 AI 값(request.getCaloriesBurned())을 쓰지 않는다 — AI 는 체중을 몰라 늘 0.0 을 보낸다
+        // 칼로리도 AI 값(calories_burned)을 쓰지 않는다 — AI 는 체중을 몰라 늘 0.0 을 보낸다
         // (exercise_servicer.py «칼로리 계산은 추후»). 체중을 가진 여기서 시작~완료 시각으로 추정하고,
         // 체중이 없으면 null(«측정 안 됨»)이다(CalorieEstimator). 완료 시각을 먼저 정해 두 값이 같은 구간을 보게 한다.
         // 사용자가 누른 종료 시각이 있으면 그것을 지킨다 — 콜백은 재시도로 최대 10분 늦을 수 있어(#799) 현재 시각을 쓰면
@@ -106,7 +106,7 @@ public class SessionCompletionTx {
         // 쿼리를 아낄 수 있지만, 그러면 가드가 두 곳이 되고 엔티티 쪽 분기는 도달 불가능해진다.
         // 재전송은 드물고 그 쿼리는 인덱스 집계 하나라, 가드가 한 곳인 쪽을 택했다.
         boolean transitioned = session.complete(
-                request.getTotalReps(),
+                request.totalReps(),
                 sync,
                 calories,
                 completedAt);
@@ -116,16 +116,16 @@ public class SessionCompletionTx {
 
         // «측정 안 된 이유» (V37). AI 의 판정을 그대로 믿지 않고 **우리가 가진 기록과 맞을 때만** 남긴다 — AI 는 0회라고 했는데
         // pose_data·미인정 시도에 기록이 있으면(재부착·구버전 AI 등) 그 세션은 측정된 것이다. 사유를 남기면 앱이 «측정 안 됨» 으로 칠한다.
-        boolean nothingRecorded = request.getTotalReps() == 0 && reps.isEmpty() && rejectedAttempts.isEmpty();
+        boolean nothingRecorded = request.totalReps() == 0 && reps.isEmpty() && rejectedAttempts.isEmpty();
         session.recordMeasurementStatus(nothingRecorded
-                ? MeasurementStatus.fromProto(request.getMeasurementStatus())
+                ? request.measurementStatus()
                 : null);
 
         // 프레임 입력 방식·관절 모델 (V43, 온디바이스 설계 §6) — 측정 여부와 상관없이 남긴다(어느 입력에서 측정이 안 됐는지도 지표다).
         session.recordAnalysisSource(
-                com.shadowfit.model.exercise.AnalysisSource.fromProto(request.getAnalysisSource()),
-                request.getPoseModel());
-        session.recordJudgementRule(request.getJudgementRule());
+                request.analysisSource(),
+                request.poseModel());
+        session.recordJudgementRule(request.judgementRule());
 
         finishCompletion(session, reps, rejectedAttempts, calories, "ai-callback");
     }

@@ -1,6 +1,6 @@
 package com.shadowfit.service.exercise;
 
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.PoseData;
@@ -97,13 +97,12 @@ class SessionSyncStatsTest {
     }
 
     private void completeWithAiReported(double aiAvgSyncRate) {
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
-                .setSessionId(session.getId())
-                .setTotalReps(3)
-                .setAvgSyncRate(aiAvgSyncRate)
-                .setMaxSyncRate(aiAvgSyncRate)
-                .setMinSyncRate(aiAvgSyncRate)
-                .setCaloriesBurned(10.0)
+        sessionCompletionTx.applyComplete(SessionCompletion.builder()
+                .sessionId(session.getId())
+                .totalReps(3)
+                .avgSyncRate(aiAvgSyncRate)
+                .maxSyncRate(aiAvgSyncRate)
+                .minSyncRate(aiAvgSyncRate)
                 .build());
     }
 

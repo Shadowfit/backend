@@ -5,7 +5,7 @@ import com.shadowfit.dto.login.LoginRequestDto;
 import com.shadowfit.dto.login.ReissueRequestDto;
 import com.shadowfit.global.security.ws.JwtHandshakeInterceptor;
 import com.shadowfit.grpc.ExerciseServiceGrpc;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.grpc.StopRequest;
 import com.shadowfit.grpc.StopResponse;
 import com.shadowfit.model.exercise.*;
@@ -115,9 +115,9 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
                 .endTime(st == Status.COMPLETED ? start.plusMinutes(10) : null).status(st).totalReps(avg == null ? 0 : 10)
                 .avgSyncRate(avg).maxSyncRate(avg).minSyncRate(avg).build());
     }
-    PoseDataRequest rep(int n, double t) {
-        return PoseDataRequest.newBuilder().setRepNumber(n).setTimestampSec(t).setSyncRate(85)
-                .setJointCoordinates("[]").setSmoothedKneeAngle(80).build();
+    PoseFrame rep(int n, double t) {
+        return PoseFrame.builder().repNumber(n).timestampSec(t).syncRate(85)
+                .jointCoordinates("[]").smoothedKneeAngle(80).build();
     }
     WebSocketSession socket(Long groupId, Member m) {
         WebSocketSession ws = Mockito.mock(WebSocketSession.class);

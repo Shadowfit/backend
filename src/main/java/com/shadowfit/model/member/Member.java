@@ -1,7 +1,5 @@
 package com.shadowfit.model.member;
 
-import com.shadowfit.dto.onboarding.OnboardingRequestDto;
-import com.shadowfit.dto.preference.TtsPreferenceUpdateDto;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -114,19 +112,20 @@ public class Member {
         this.onboardingCompleted = true;
     }
 
-    public void updateTtsPreferences(TtsPreferenceUpdateDto dto) {
-        if (dto.ttsEnabled() != null) this.ttsEnabled = dto.ttsEnabled();
-        if (dto.ttsSpeed() != null) this.ttsSpeed = dto.ttsSpeed();
+    /** null 인 값은 바꾸지 않는다(부분 저장). */
+    public void updateTtsPreferences(Boolean ttsEnabled, BigDecimal ttsSpeed) {
+        if (ttsEnabled != null) this.ttsEnabled = ttsEnabled;
+        if (ttsSpeed != null) this.ttsSpeed = ttsSpeed;
     }
 
-    public void updateOnboarding(OnboardingRequestDto dto){
-        if (dto.getSelectedPersona() != null) this.selectedPersona = dto.getSelectedPersona();
-        if (dto.getWorkoutLevel() != null) this.workoutLevel = dto.getWorkoutLevel();
-        if (dto.getHeight() != null) this.height = dto.getHeight();
-        if (dto.getWeight() != null) this.weight = dto.getWeight();
-        if (dto.getPreferredUrl() != null) {
-            this.preferredUrl = dto.getPreferredUrl();
-        }
+    /** null 인 값은 바꾸지 않는다(온보딩은 단계별로 나눠 저장한다). */
+    public void updateOnboarding(SelectedPersona selectedPersona, WorkoutLevel workoutLevel,
+                                 Double height, Double weight, String preferredUrl) {
+        if (selectedPersona != null) this.selectedPersona = selectedPersona;
+        if (workoutLevel != null) this.workoutLevel = workoutLevel;
+        if (height != null) this.height = height;
+        if (weight != null) this.weight = weight;
+        if (preferredUrl != null) this.preferredUrl = preferredUrl;
     }
 
 }

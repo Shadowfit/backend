@@ -1,7 +1,7 @@
 package com.shadowfit.service.exercise;
 
 import com.shadowfit.support.MySqlContainerSupport;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Session;
@@ -233,19 +233,19 @@ class PoseDataOrphanRaceTest extends MySqlContainerSupport {
      * 무릎각만 스쿼트 한 회의 모양(150° → 90° → 150°)으로 움직인다
      * ({@code PoseDataServiceTest} 와 같은 전제, 이슈 #79).
      */
-    private List<PoseDataRequest> oneRep() {
-        List<PoseDataRequest> frames = new ArrayList<>();
+    private List<PoseFrame> oneRep() {
+        List<PoseFrame> frames = new ArrayList<>();
         for (int i = 0; i < FRAME_COUNT; i++) {
             int half = FRAME_COUNT / 2;
             double kneeAngle = i <= half ? 150.0 - (60.0 * i / half)
                                          : 90.0 + (60.0 * (i - half) / half);
-            frames.add(PoseDataRequest.newBuilder()
-                    .setTimestampSec(i * 0.1)
-                    .setJointCoordinates("{}")
-                    .setSyncRate(72.5)
-                    .setRepNumber(1)
-                    .setSmoothedKneeAngle(kneeAngle)
-                    .setFeedbackMessage("ok")
+            frames.add(PoseFrame.builder()
+                    .timestampSec(i * 0.1)
+                    .jointCoordinates("{}")
+                    .syncRate(72.5)
+                    .repNumber(1)
+                    .smoothedKneeAngle(kneeAngle)
+                    .feedbackMessage("ok")
                     .build());
         }
         return frames;

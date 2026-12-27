@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.dto.exercises.VideoRequestDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
@@ -187,8 +188,8 @@ class SessionServiceTest {
             Session sunday = session(week.plusDays(6).atTime(23, 50), Status.IN_PROGRESS);
             summaries(member);
 
-            sessionService.completeSession(com.shadowfit.grpc.SessionCompleteRequest.newBuilder()
-                    .setSessionId(sunday.getId()).setTotalReps(5).build());
+            sessionService.completeSession(SessionCompletion.builder()
+                    .sessionId(sunday.getId()).totalReps(5).build());
 
             assertThat(weeksOf(member)).containsExactly(week.minusWeeks(1), week.plusWeeks(2));
         }

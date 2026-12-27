@@ -4,8 +4,8 @@ import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
 import com.shadowfit.dto.report.detailreport.SessionReportResponseDto;
-import com.shadowfit.grpc.RejectedAttemptRequest;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.RejectedAttemptReport;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.PoseData;
@@ -101,17 +101,17 @@ class RejectedAttemptCompletionTest {
     }
 
     private void saveRejected(int attemptNumber, String reason, double syncRate, double timestampSec) {
-        rejectedAttemptService.save(RejectedAttemptRequest.newBuilder()
-                .setSessionId(session.getId()).setAttemptNumber(attemptNumber).setReason(reason)
-                .setSyncRate(syncRate).setMinKneeAngle(105.0).setTorsoTiltDeg(30.0)
-                .setTimestampSec(timestampSec).setJointCoordinates("[]")
+        rejectedAttemptService.save(RejectedAttemptReport.builder()
+                .sessionId(session.getId()).attemptNumber(attemptNumber).reason(reason)
+                .syncRate(syncRate).minKneeAngle(105.0).torsoTiltDeg(30.0)
+                .timestampSec(timestampSec).jointCoordinates("[]")
                 .build());
     }
 
     private void complete(int aiTotalReps) {
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
-                .setSessionId(session.getId())
-                .setTotalReps(aiTotalReps)
+        sessionCompletionTx.applyComplete(SessionCompletion.builder()
+                .sessionId(session.getId())
+                .totalReps(aiTotalReps)
                 .build());
         sessionRepository.flush();
     }

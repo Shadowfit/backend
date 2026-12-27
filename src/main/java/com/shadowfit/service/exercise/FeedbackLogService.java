@@ -2,8 +2,7 @@ package com.shadowfit.service.exercise;
 
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.FeedbackBatchRequest;
-import com.shadowfit.grpc.FeedbackEvent;
+import com.shadowfit.service.exercise.callback.FeedbackBatch;
 import com.shadowfit.model.exercise.ExerciseFeedbackTemplate;
 import com.shadowfit.model.exercise.FeedbackType;
 import com.shadowfit.model.exercise.Session;
@@ -20,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -67,7 +65,7 @@ public class FeedbackLogService {
      * AI BT-SET retry 멱등성 보장 (BE-13-G). {@code uk_session_rep (session_id, rep_number,
      * feedback_type)} 충돌을 {@code ON DUPLICATE KEY UPDATE} 가 흡수한다.
      *
-     * <p>proto 직접 수신 (D-2). REST endpoint 폐기 후 gRPC ReportFeedbackBatch 단일 채널.
+     * <p>REST endpoint 폐기 후 gRPC ReportFeedbackBatch 단일 채널.
      *
      * <p><b>삽입 건수를 반환값으로 세지 않는다</b>(#219 실측, #193 결정 ③). 운영 URL 의
      * {@code rewriteBatchedStatements=true} 때문에 드라이버가 batch 를 multi-row SQL 로 재작성하고
@@ -80,17 +78,17 @@ public class FeedbackLogService {
      * @return 실제로 새로 저장된 row 수 (중복 흡수된 것은 제외)
      */
     @Transactional
-    public int saveBatch(FeedbackBatchRequest request) {
-        long sessionId = request.getSessionId();
+    public int saveBatch(FeedbackBatch request) {
+        long sessionId = request.sessionId();
         // existsById 가 아니라 findById 다 — 아래 유형 검증이 이 세션의 «운동» 을 알아야 한다.
         // exercise 는 LAZY 라 여기서 getId() 만 읽으면 프록시가 안 깨진다(SELECT 가 안 늘어난다).
         Session session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 
-        List<FeedbackEvent> events = request.getEventsList();
+        List<FeedbackBatch.Event> events = request.events();
         if (events.isEmpty()) {
             log.info("세션 {} 피드백 batch (set_no={}, is_final={}): 빈 events — 스킵",
-                    sessionId, request.getSetNo(), request.getIsFinal());
+                    sessionId, request.setNo(), request.isFinal());
             return 0;
         }
 
@@ -98,20 +96,20 @@ public class FeedbackLogService {
         // proto3 스칼라는 «미설정» 과 0 을 구분하지 못해, 보내는 쪽이 이 필드를 안 채우면 0 이 온다.
         // 그대로 저장하면 그 배치의 모든 이벤트가 uk_session_rep 의 «rep 0» 에서 서로를 중복으로
         // 지우고, 그 유실이 «멱등성이 동작했다» 로 보인다. 입구에서 막는다.
-        for (FeedbackEvent event : events) {
-            if (event.getRepNumber() <= 0) {
+        for (FeedbackBatch.Event event : events) {
+            if (event.repNumber() <= 0) {
                 log.warn("세션 {} 피드백 batch 거부 — rep_number 가 비었다(={}). 보내는 쪽이 필드를 "
-                        + "안 채웠을 가능성이 크다", sessionId, event.getRepNumber());
+                        + "안 채웠을 가능성이 크다", sessionId, event.repNumber());
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
             }
 
             // occurred_at 도 같은 뿌리다 (#288). 다만 이쪽은 **메시지 타입이라 «미설정» 을 물어볼 수
-            // 있다** — proto3 스칼라와 달리 has-bit 이 있다. 안 물어보면 Timestamps.toMillis 가 0 을
-            // 돌려주고 그게 **1970-01-01** 로 저장된다. 컬럼은 NOT NULL 이라 NULL 로 남길 수도 없어,
+            // 있다** — proto3 스칼라와 달리 has-bit 이 있다(AiCallbackMapper 가 null 로 옮긴다). 안 물어보면
+            // Timestamps.toMillis 가 0 을 돌려주고 그게 **1970-01-01** 로 저장된다. 컬럼은 NOT NULL 이라 NULL 로 남길 수도 없어,
             // 「안 보냈다」가 「1970 에 일어났다」로 굳는다. 정렬·표시용 필드라 그 값이 화면에 그대로 나온다.
-            if (!event.hasOccurredAt()) {
+            if (event.occurredAt() == null) {
                 log.warn("세션 {} 피드백 batch 거부 — occurred_at 이 비었다(rep={}). 그대로 저장하면 "
-                        + "1970 으로 굳는다", sessionId, event.getRepNumber());
+                        + "1970 으로 굳는다", sessionId, event.repNumber());
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
             }
 
@@ -120,10 +118,10 @@ public class FeedbackLogService {
             //   · strict mode 면 «Out of range» 로 **INSERT 문 전체**가 죽는다 — 이벤트 하나가 배치를 끌고 나간다
             //   · 비-strict 면 999.99 로 잘려 들어간다 — 더 나쁘다(조용하다)
             // 둘 다 «보내는 쪽이 틀렸다» 인데 증상은 «우리가 아프다» 로 보인다. 입구에서 막는다.
-            double rate = event.getSyncRateAtTrigger();
+            double rate = event.syncRateAtTrigger();
             if (rate < 0.0 || rate > 100.0 || Double.isNaN(rate)) {
                 log.warn("세션 {} 피드백 batch 거부 — sync_rate_at_trigger 가 퍼센트 범위 밖이다(={}, rep={})",
-                        sessionId, rate, event.getRepNumber());
+                        sessionId, rate, event.repNumber());
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
             }
         }
@@ -175,12 +173,12 @@ public class FeedbackLogService {
         // 유형을 여기서 한 번만 파싱해 아래 setValues 가 재사용한다. batchUpdate «안에서» 던지면
         // 이미 시작된 배치 한가운데라 실패 자리가 불필요하게 늦다.
         List<FeedbackType> parsedTypes = new java.util.ArrayList<>(events.size());
-        for (FeedbackEvent event : events) {
+        for (FeedbackBatch.Event event : events) {
             FeedbackType type;
             try {
-                type = FeedbackType.valueOf(event.getFeedbackType());
+                type = FeedbackType.valueOf(event.feedbackType());
             } catch (IllegalArgumentException e) {
-                log.warn("세션 {} 피드백 batch 거부 — 알 수 없는 유형 '{}'", sessionId, event.getFeedbackType());
+                log.warn("세션 {} 피드백 batch 거부 — 알 수 없는 유형 '{}'", sessionId, event.feedbackType());
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
             }
             if (!supported.isEmpty() && !supported.contains(type)) {
@@ -202,11 +200,11 @@ public class FeedbackLogService {
         // 배치 전체가 실패한다 — rewriteBatchedStatements=true 가 배치를 multi-row INSERT 한 문장으로 다시 쓰기 때문이다.
         // H2 에는 이 재작성이 없어서 단위 테스트가 통과시킨다. 지금 AI 는 1건짜리 배치만 보내 운영에선 안 나지만,
         // proto 계약(repeated events)은 여러 건을 받는 것이라 AI 가 배치를 키우는 순간 드러나는 잠복 결함이었다.
-        List<FeedbackEvent> toInsert = new java.util.ArrayList<>(events.size());
+        List<FeedbackBatch.Event> toInsert = new java.util.ArrayList<>(events.size());
         List<FeedbackType> toInsertTypes = new java.util.ArrayList<>(events.size());
         Set<String> seenKeys = new java.util.HashSet<>();
         for (int i = 0; i < events.size(); i++) {
-            if (seenKeys.add(events.get(i).getRepNumber() + ":" + parsedTypes.get(i).name())) {
+            if (seenKeys.add(events.get(i).repNumber() + ":" + parsedTypes.get(i).name())) {
                 toInsert.add(events.get(i));
                 toInsertTypes.add(parsedTypes.get(i));
             }
@@ -224,20 +222,19 @@ public class FeedbackLogService {
             jdbcTemplate.batchUpdate(INSERT_ON_DUPLICATE_SQL, new BatchPreparedStatementSetter() {
                 @Override
                 public void setValues(PreparedStatement ps, int i) throws SQLException {
-                    FeedbackEvent event = toInsert.get(i);
+                    FeedbackBatch.Event event = toInsert.get(i);
 
                     // 유형은 위에서 이미 파싱·검증됐다 (#297). 여기서 다시 valueOf 하면 실패
                     // 자리가 배치 한가운데가 된다.
                     FeedbackType type = toInsertTypes.get(i);
 
                     ps.setLong(1, sessionId);
-                    ps.setInt(2, event.getRepNumber());
+                    ps.setInt(2, event.repNumber());
                     ps.setString(3, type.name());
-                    ps.setDouble(4, event.getSyncRateAtTrigger());
+                    ps.setDouble(4, event.syncRateAtTrigger());
 
-                    // proto Timestamp → java.sql.Timestamp (Asia/Seoul 로컬)
-                    long millis = com.google.protobuf.util.Timestamps.toMillis(event.getOccurredAt());
-                    LocalDateTime occurredAt = Instant.ofEpochMilli(millis).atZone(SEOUL).toLocalDateTime();
+                    // Instant → java.sql.Timestamp (Asia/Seoul 로컬)
+                    LocalDateTime occurredAt = event.occurredAt().atZone(SEOUL).toLocalDateTime();
                     ps.setTimestamp(5, Timestamp.valueOf(occurredAt));
                     ps.setTimestamp(6, Timestamp.valueOf(now));
                 }
@@ -278,7 +275,7 @@ public class FeedbackLogService {
         int skipped = events.size() - inserted;
 
         log.info("세션 {} 피드백 batch (set_no={}, is_final={}): inserted={}, skipped={}",
-                sessionId, request.getSetNo(), request.getIsFinal(), inserted, skipped);
+                sessionId, request.setNo(), request.isFinal(), inserted, skipped);
         return inserted;
     }
 

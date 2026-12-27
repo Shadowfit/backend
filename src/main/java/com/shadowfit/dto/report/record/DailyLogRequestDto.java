@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.record;
 
+import com.shadowfit.model.report.Mood;
 import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.NotNull;
