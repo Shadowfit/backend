@@ -99,7 +99,7 @@ class SessionMeasurementStatusTest {
         assertThat(listed.getMeasurementStatus()).isEqualTo("NO_POSE");
         assertThat(listed.isMeasured()).isFalse();
 
-        SessionReportResponseDto report = SessionReportResponseDto.of(done, new Report());
+        SessionReportResponseDto report = SessionReportResponseDto.of(done, Report.of(done, null));
         assertThat(report.getMeasurementStatus()).isEqualTo("NO_POSE");
     }
 

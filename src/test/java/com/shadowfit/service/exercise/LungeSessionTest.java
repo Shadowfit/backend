@@ -82,6 +82,6 @@ class LungeSessionTest {
                     assertThat(detail.getSetSummary()).contains("1회");
                 });
         assertThat(com.shadowfit.dto.report.detailreport.SessionReportResponseDto
-                .of(session, new com.shadowfit.model.report.Report()).isScoreAvailable()).isFalse();
+                .of(session, com.shadowfit.model.report.Report.of(session, null)).isScoreAvailable()).isFalse();
     }
 }

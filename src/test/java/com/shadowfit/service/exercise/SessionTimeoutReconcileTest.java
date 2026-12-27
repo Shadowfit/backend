@@ -128,7 +128,7 @@ class SessionTimeoutReconcileTest {
         assertThat(reports).as("리포트 선계산").isEqualTo(1);
         assertThat(stopRows(session)).as("AI 메모리의 세션 상태를 지우는 통보").isEqualTo(1);
 
-        assertThat(SessionReportResponseDto.of(after, new Report()).isCompletedWithoutAi()).isTrue();
+        assertThat(SessionReportResponseDto.of(after, Report.of(after, null)).isCompletedWithoutAi()).isTrue();
     }
 
     @Test
