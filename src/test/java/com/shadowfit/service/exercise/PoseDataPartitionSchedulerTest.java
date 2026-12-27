@@ -12,6 +12,7 @@ import java.time.YearMonth;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -38,6 +39,16 @@ class PoseDataPartitionSchedulerTest {
     private PoseDataPartitionScheduler.PartitionInfo partition(String yyyymm, long rows) {
         YearMonth month = YearMonth.parse(yyyymm.substring(0, 4) + "-" + yyyymm.substring(4));
         return new PoseDataPartitionScheduler.PartitionInfo("p" + yyyymm.substring(0, 4) + "_" + yyyymm.substring(4), month, rows);
+    }
+
+    @Test
+    @DisplayName("보존 개월 수가 1보다 작으면 만들지 않는다 — 0 은 지난달, -1 은 이번 달 좌표까지 지운다")
+    void rejectsRetentionBelowOne() {
+        for (int months : new int[]{0, -1}) {
+            assertThatThrownBy(() -> new PoseDataPartitionScheduler(jdbcTemplate, months, 2))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("retention-buffer-months");
+        }
     }
 
     @Test
