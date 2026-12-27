@@ -26,7 +26,8 @@ class FeedPhotoControllerTest {
     Path dir;
 
     private final FeedPhotoUrlSigner signer =
-            new FeedPhotoUrlSigner("test-secret", Clock.systemUTC(), JacksonConfig.createMapper());
+            new FeedPhotoUrlSigner(new com.shadowfit.global.security.jwt.JwtKeys(
+                "test-secret-key-must-be-long-enough-for-hmac-sha256", "", "", java.time.Clock.systemUTC()), Clock.systemUTC(), JacksonConfig.createMapper());
 
     private FeedPhotoController controller() {
         return new FeedPhotoController(new FeedPhotoStorage(dir.toString()), signer);

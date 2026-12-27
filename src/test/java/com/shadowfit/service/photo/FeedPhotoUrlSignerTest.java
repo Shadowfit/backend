@@ -19,7 +19,8 @@ class FeedPhotoUrlSignerTest {
     private static final Instant NOW = Instant.parse("2026-12-24T03:00:00Z");
 
     private static FeedPhotoUrlSigner at(Instant now) {
-        return new FeedPhotoUrlSigner("test-secret", Clock.fixed(now, ZoneOffset.UTC), JacksonConfig.createMapper());
+        return new FeedPhotoUrlSigner(new com.shadowfit.global.security.jwt.JwtKeys(
+                "test-secret-key-must-be-long-enough-for-hmac-sha256", "", "", java.time.Clock.systemUTC()), Clock.fixed(now, ZoneOffset.UTC), JacksonConfig.createMapper());
     }
 
     private static boolean opens(String url, String name, Instant when) {
@@ -69,5 +70,24 @@ class FeedPhotoUrlSignerTest {
         }
         assertThat(signer.signPayload("{\"caption\":\"안녕\",\"photoUrl\":\"/feed-photos/" + NAME + "\"}"))
                 .contains("\"caption\":\"안녕\"").contains(NAME + "?exp=");
+    }
+
+    @Test
+    @DisplayName("JWT 키를 바꿔도 옛 키로 서명한 주소는 보조 키가 끝날 때까지 열린다")
+    void survivesKeyRotation() {
+        String oldKey = "old-signing-key-for-rotation-test-0123456789-abcdef";
+        String newKey = "new-signing-key-for-rotation-test-0123456789-abcdef";
+        String until = NOW.plusSeconds(3600).toString();
+        var q = UriComponentsBuilder.fromUriString(signer(oldKey, "", "", NOW).sign("/feed-photos/" + NAME)).build().getQueryParams();
+        long exp = Long.parseLong(q.getFirst("exp"));
+
+        assertThat(signer(newKey, oldKey, until, NOW).isValid(NAME, exp, q.getFirst("sig"))).isTrue();
+        assertThat(signer(newKey, oldKey, until, NOW.plusSeconds(3600)).isValid(NAME, exp, q.getFirst("sig"))).isFalse();
+    }
+
+    private static FeedPhotoUrlSigner signer(String key, String secondary, String until, Instant now) {
+        Clock clock = Clock.fixed(now, ZoneOffset.UTC);
+        return new FeedPhotoUrlSigner(new com.shadowfit.global.security.jwt.JwtKeys(key, secondary, until, clock),
+                clock, JacksonConfig.createMapper());
     }
 }
