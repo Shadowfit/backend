@@ -17,10 +17,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 
@@ -41,8 +44,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-@DisplayName("관리자 권한(@PreAuthorize) 통합테스트")
+@Import(AdminAuthorizationIntegrationTest.UnguardedAdminController.class)
+@DisplayName("관리자 권한(@PreAuthorize·경로 규칙) 통합테스트")
 class AdminAuthorizationIntegrationTest {
+
+    /** {@code @PreAuthorize} 를 빠뜨린 관리자 컨트롤러 — SecurityConfig 의 경로 규칙만 남은 상태를 만든다. */
+    @RestController
+    static class UnguardedAdminController {
+        @GetMapping("/admin/test-unguarded")
+        String unguarded() {
+            return "ok";
+        }
+    }
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
@@ -69,6 +82,17 @@ class AdminAuthorizationIntegrationTest {
 
         userToken = jwtUtil.createAccessToken(CustomUserInfoDto.builder().email(user.getEmail()).role(user.getRole()).build());
         adminToken = jwtUtil.createAccessToken(CustomUserInfoDto.builder().email(admin.getEmail()).role(admin.getRole()).build());
+    }
+
+    @Test
+    @DisplayName("@PreAuthorize 를 빠뜨린 /admin 경로 — 비로그인 401, USER 403, ADMIN 200")
+    void unguardedAdminPath_isBlockedByPathRule() throws Exception {
+        mockMvc.perform(get("/admin/test-unguarded")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/admin/test-unguarded").header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("A002"));
+        mockMvc.perform(get("/admin/test-unguarded").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
     }
 
     @Test
