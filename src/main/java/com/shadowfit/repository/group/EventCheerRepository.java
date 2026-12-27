@@ -37,4 +37,8 @@ public interface EventCheerRepository extends JpaRepository<EventCheer, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from EventCheer c where c.id = :id")
     Optional<EventCheer> findByIdForUpdate(@Param("id") Long id);
+
+    /** 관리자 신고 목록 — 글과 모임 이름까지 한 번에 읽는다(응원마다 따로 읽지 않는다, #1365). */
+    @Query("select c from EventCheer c join fetch c.event e join fetch e.group where c.id in :ids")
+    List<EventCheer> findAllWithGroupByIdIn(@Param("ids") Collection<Long> ids);
 }
