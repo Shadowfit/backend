@@ -1,7 +1,7 @@
 package com.shadowfit.repository.report;
 
 import com.shadowfit.dto.report.record.DailyLogRequestDto;
-import com.shadowfit.dto.report.record.Mood;
+import com.shadowfit.model.report.Mood;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;

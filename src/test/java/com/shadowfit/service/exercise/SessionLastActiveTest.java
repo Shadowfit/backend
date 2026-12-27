@@ -1,6 +1,6 @@
 package com.shadowfit.service.exercise;
 
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Session;
@@ -81,11 +81,11 @@ class SessionLastActiveTest {
     }
 
     /** 다운샘플(R=5)을 통과해 최소 1행은 남도록 만든다. */
-    private List<PoseDataRequest> batch() {
+    private List<PoseFrame> batch() {
         return java.util.stream.IntStream.range(0, 10)
-                .mapToObj(i -> PoseDataRequest.newBuilder()
-                        .setRepNumber(1).setTimestampSec(i * 0.33)
-                        .setJointCoordinates("{}").setSyncRate(70.0).setFeedbackMessage("ok")
+                .mapToObj(i -> PoseFrame.builder()
+                        .repNumber(1).timestampSec(i * 0.33)
+                        .jointCoordinates("{}").syncRate(70.0).feedbackMessage("ok")
                         .build())
                 .toList();
     }

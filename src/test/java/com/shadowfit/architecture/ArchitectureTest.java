@@ -44,18 +44,13 @@ class ArchitectureTest {
     @Test
     @DisplayName("엔티티(model)는 바깥 계층을 모른다")
     void model() {
-        assertThat(violations("model", "dto", "repository", "service", "controller")).containsExactlyInAnyOrder(
-                "model.member.Member -> dto.onboarding.OnboardingRequestDto",
-                "model.member.Member -> dto.preference.TtsPreferenceUpdateDto",
-                "model.report.DailyLog -> dto.report.record.Mood");
+        assertThat(violations("model", "dto", "repository", "service", "controller")).isEmpty();
     }
 
     @Test
     @DisplayName("응답·요청(dto)은 서비스와 저장소를 모른다")
     void dto() {
-        assertThat(violations("dto", "repository", "service", "controller")).containsExactlyInAnyOrder(
-                "dto.group.GroupEventResponseDto -> service.group.FeedPhotoUrlSigner",
-                "dto.group.GroupFeedResponseDto -> service.group.FeedPhotoUrlSigner");
+        assertThat(violations("dto", "repository", "service", "controller")).isEmpty();
     }
 
     /** 조회 결과를 DTO 로 바로 받는 쿼리가 있어 repository → dto 는 막지 않는다. */
@@ -75,9 +70,26 @@ class ArchitectureTest {
     @Test
     @DisplayName("컨트롤러(controller)는 저장소를 직접 부르지 않는다")
     void controller() {
-        assertThat(violations("controller", "repository")).containsExactlyInAnyOrder(
-                "controller.GroupController -> repository.group.GroupEventRepository",
-                "controller.GroupController -> repository.moderation.ContentReportRepository");
+        assertThat(violations("controller", "repository")).isEmpty();
+    }
+
+    /** proto 가 바뀌어도 저장·완료 로직은 안 바뀌게 한다 — AI 와 직접 통신하는 클래스만 gRPC 생성 타입을 쓴다. */
+    @Test
+    @DisplayName("gRPC 생성 타입은 통신 클래스만 안다")
+    void grpcTypes() {
+        Set<String> users = new TreeSet<>();
+        for (JavaClass c : classes) {
+            if (!in(c, "grpc") && c.getDirectDependenciesFromSelf().stream()
+                    .anyMatch(d -> in(d.getTargetClass().getBaseComponentType(), "grpc"))) {
+                users.add(name(c));
+            }
+        }
+        assertThat(users).containsExactlyInAnyOrder(
+                "service.exercise.AiCallbackMapper",
+                "service.exercise.AiChannelPool",
+                "service.exercise.ExerciseAnalysisService",
+                "service.exercise.ExerciseGrpcService",
+                "service.exercise.ReattachRequestBuilder");
     }
 
     /** 두 패키지가 서로 부르는 것만 본다. 셋 이상을 도는 순환은 잡지 못한다. */

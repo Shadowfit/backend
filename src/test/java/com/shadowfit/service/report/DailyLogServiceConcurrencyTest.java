@@ -1,7 +1,7 @@
 package com.shadowfit.service.report;
 
 import com.shadowfit.dto.report.record.DailyLogRequestDto;
-import com.shadowfit.dto.report.record.Mood;
+import com.shadowfit.model.report.Mood;
 import com.shadowfit.model.member.Member;
 import com.shadowfit.model.member.SelectedPersona;
 import com.shadowfit.model.member.UserRole;

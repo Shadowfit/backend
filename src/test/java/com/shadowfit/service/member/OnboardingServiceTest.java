@@ -105,7 +105,7 @@ class OnboardingServiceTest {
     @DisplayName("readOnboarding — 존재하면 현재 값 그대로 반환")
     void readOnboarding_success() {
         Member member = freshMember();
-        member.updateOnboarding(OnboardingRequestDto.builder().height(170.0).build());
+        member.updateOnboarding(null, null, 170.0, null, null);
         when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
 
         OnboardingDto result = service.readOnboarding(EMAIL);

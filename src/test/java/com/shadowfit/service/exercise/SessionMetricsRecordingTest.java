@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.dto.exercises.VideoRequestDto;
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.grpc.AnalyzeRequest;
@@ -484,7 +485,7 @@ SessionMetricsRecordingTest {
                     .doNothing()
                     .when(sessionCompletionTx).applyComplete(any());
 
-            service.completeSession(com.shadowfit.grpc.SessionCompleteRequest.newBuilder().setSessionId(1L).build());
+            service.completeSession(SessionCompletion.builder().sessionId(1L).build());
 
             assertThat(conflicts("ai-callback", "retry")).isEqualTo(1.0);
             assertThat(conflicts("ai-callback", "exhausted")).isZero();
@@ -497,7 +498,7 @@ SessionMetricsRecordingTest {
                     .when(sessionCompletionTx).applyComplete(any());
 
             assertThatThrownBy(() -> service.completeSession(
-                    com.shadowfit.grpc.SessionCompleteRequest.newBuilder().setSessionId(2L).build()))
+                    SessionCompletion.builder().sessionId(2L).build()))
                     .isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
             assertThat(conflicts("ai-callback", "retry")).isEqualTo(2.0);

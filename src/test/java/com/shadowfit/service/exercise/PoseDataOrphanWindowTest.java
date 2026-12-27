@@ -2,7 +2,7 @@ package com.shadowfit.service.exercise;
 
 import com.shadowfit.support.MySqlContainerSupport;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Session;
@@ -257,19 +257,19 @@ class PoseDataOrphanWindowTest extends MySqlContainerSupport {
         }
     }
 
-    private List<PoseDataRequest> oneRep(int repNumber) {
-        List<PoseDataRequest> frames = new ArrayList<>();
+    private List<PoseFrame> oneRep(int repNumber) {
+        List<PoseFrame> frames = new ArrayList<>();
         int half = FRAMES_PER_BATCH / 2;
         for (int i = 0; i < FRAMES_PER_BATCH; i++) {
             double kneeAngle = i <= half ? 150.0 - (60.0 * i / half)
                                          : 90.0 + (60.0 * (i - half) / half);
-            frames.add(PoseDataRequest.newBuilder()
-                    .setTimestampSec(i * 0.1)
-                    .setJointCoordinates(JOINT_COORDINATES)
-                    .setSyncRate(72.5)
-                    .setRepNumber(repNumber + 1)
-                    .setSmoothedKneeAngle(kneeAngle)
-                    .setFeedbackMessage("ok")
+            frames.add(PoseFrame.builder()
+                    .timestampSec(i * 0.1)
+                    .jointCoordinates(JOINT_COORDINATES)
+                    .syncRate(72.5)
+                    .repNumber(repNumber + 1)
+                    .smoothedKneeAngle(kneeAngle)
+                    .feedbackMessage("ok")
                     .build());
         }
         return frames;

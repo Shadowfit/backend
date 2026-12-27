@@ -1,6 +1,6 @@
 package com.shadowfit.integration;
 
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
@@ -229,9 +229,9 @@ class SessionCompletedFeedOutboxIntegrationTest {
     }
 
     private void complete(Session session) {
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
-                .setSessionId(session.getId()).setTotalReps(3).setAvgSyncRate(80).setMaxSyncRate(90)
-                .setMinSyncRate(70).setCaloriesBurned(10.0).build());
+        sessionCompletionTx.applyComplete(SessionCompletion.builder()
+                .sessionId(session.getId()).totalReps(3).avgSyncRate(80).maxSyncRate(90)
+                .minSyncRate(70).build());
     }
 
     private List<GroupEvent> eventsOf(Group g) {

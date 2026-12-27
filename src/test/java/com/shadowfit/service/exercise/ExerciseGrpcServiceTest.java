@@ -245,7 +245,7 @@ class ExerciseGrpcServiceTest {
         FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
         StreamObserver<FeedbackBatchResponse> obs = mock(StreamObserver.class);
-        when(feedbackLogService.saveBatch(request)).thenReturn(3);
+        when(feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request))).thenReturn(3);
 
         grpcService.reportFeedbackBatch(request, obs);
 
@@ -261,7 +261,7 @@ class ExerciseGrpcServiceTest {
         FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
         StreamObserver<FeedbackBatchResponse> obs = mock(StreamObserver.class);
-        when(feedbackLogService.saveBatch(request)).thenThrow(new BusinessException(ErrorCode.INVALID_INPUT_VALUE));
+        when(feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request))).thenThrow(new BusinessException(ErrorCode.INVALID_INPUT_VALUE));
 
         grpcService.reportFeedbackBatch(request, obs);
 
@@ -283,7 +283,7 @@ class ExerciseGrpcServiceTest {
         FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
         StreamObserver<FeedbackBatchResponse> obs = mock(StreamObserver.class);
-        when(feedbackLogService.saveBatch(request)).thenThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND));
+        when(feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request))).thenThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 
         grpcService.reportFeedbackBatch(request, obs);
 
@@ -301,7 +301,7 @@ class ExerciseGrpcServiceTest {
         FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
         StreamObserver<FeedbackBatchResponse> obs = mock(StreamObserver.class);
-        when(feedbackLogService.saveBatch(request)).thenThrow(new RuntimeException("boom"));
+        when(feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request))).thenThrow(new RuntimeException("boom"));
 
         grpcService.reportFeedbackBatch(request, obs);
 
@@ -337,7 +337,7 @@ class ExerciseGrpcServiceTest {
         @SuppressWarnings("unchecked")
         StreamObserver<RejectedAttemptResponse> obs = mock(StreamObserver.class);
         RejectedAttemptRequest request = rejectedAttempt();
-        when(rejectedAttemptService.save(request)).thenReturn(false); // 중복·종료 세션 — 그래도 성공이다
+        when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenReturn(false); // 중복·종료 세션 — 그래도 성공이다
 
         grpcService.saveRejectedAttempt(request, obs);
 
@@ -346,18 +346,18 @@ class ExerciseGrpcServiceTest {
         verify(obs).onCompleted();
         verify(obs, never()).onError(any());
         assertThat(captor.getValue().getSuccess()).isTrue();
-        verify(rejectedAttemptService).save(request);
+        verify(rejectedAttemptService).save(AiCallbackMapper.toRejectedAttempt(request));
     }
 
     @Test
     @DisplayName("saveRejectedAttempt — 형식·범위 위반은 INVALID_ARGUMENT (AI 가 재전송하지 않는다)")
     void saveRejectedAttempt_invalid_mapsToInvalidArgument() {
         RejectedAttemptRequest request = rejectedAttempt();
-        when(rejectedAttemptService.save(request)).thenThrow(new BusinessException(ErrorCode.INVALID_INPUT_VALUE));
+        when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenThrow(new BusinessException(ErrorCode.INVALID_INPUT_VALUE));
         assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
 
         RejectedAttemptRequest outOfRange = rejectedAttempt().toBuilder().setSyncRate(150.0).build();
-        when(rejectedAttemptService.save(outOfRange)).thenThrow(new BusinessException(ErrorCode.DATA_INTEGRITY_VIOLATION));
+        when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(outOfRange))).thenThrow(new BusinessException(ErrorCode.DATA_INTEGRITY_VIOLATION));
         Status status = saveRejectedAttemptExpectingError(outOfRange);
         assertThat(status.getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
         assertThat(status.getDescription()).startsWith(ErrorCode.DATA_INTEGRITY_VIOLATION.name());
@@ -367,7 +367,7 @@ class ExerciseGrpcServiceTest {
     @DisplayName("saveRejectedAttempt — 세션 소멸은 NOT_FOUND")
     void saveRejectedAttempt_sessionNotFound_mapsToNotFound() {
         RejectedAttemptRequest request = rejectedAttempt();
-        when(rejectedAttemptService.save(request)).thenThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND));
+        when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 
         assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.NOT_FOUND);
     }
@@ -376,7 +376,7 @@ class ExerciseGrpcServiceTest {
     @DisplayName("saveRejectedAttempt — 잠금 경합에 진 것은 ABORTED (다시 던지면 대개 성공)")
     void saveRejectedAttempt_lockConflict_mapsToAborted() {
         RejectedAttemptRequest request = rejectedAttempt();
-        when(rejectedAttemptService.save(request)).thenThrow(new CannotAcquireLockException("lock wait timeout"));
+        when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenThrow(new CannotAcquireLockException("lock wait timeout"));
 
         assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.ABORTED);
     }
@@ -385,7 +385,7 @@ class ExerciseGrpcServiceTest {
     @DisplayName("saveRejectedAttempt — 예상 못한 예외만 INTERNAL")
     void saveRejectedAttempt_unexpected_mapsToInternal() {
         RejectedAttemptRequest request = rejectedAttempt();
-        when(rejectedAttemptService.save(request)).thenThrow(new IllegalStateException("커넥션 풀이 죽었다"));
+        when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenThrow(new IllegalStateException("커넥션 풀이 죽었다"));
 
         assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.INTERNAL);
     }

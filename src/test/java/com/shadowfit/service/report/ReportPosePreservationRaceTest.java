@@ -3,8 +3,8 @@ package com.shadowfit.service.report;
 import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
 import com.shadowfit.dto.report.detailreport.SessionReportResponseDto;
-import com.shadowfit.grpc.PoseDataRequest;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
@@ -189,9 +189,8 @@ class ReportPosePreservationRaceTest extends MySqlContainerSupport {
         Long sessionId = session.getId();
         poseDataService.savePoseDataBatch(sessionId, frames(1, 15, 80.0, 0.11));
         poseDataService.savePoseDataBatch(sessionId, frames(2, 10, 75.0, 0.22));
-        sessionService.completeSession(SessionCompleteRequest.newBuilder().setSessionId(sessionId)
-                .setTotalReps(2).setAvgSyncRate(77.5).setMaxSyncRate(80).setMinSyncRate(75)
-                .setCaloriesBurned(0.0).setDifficultyLevel(1).build());
+        sessionService.completeSession(SessionCompletion.builder().sessionId(sessionId)
+                .totalReps(2).avgSyncRate(77.5).maxSyncRate(80).minSyncRate(75).build());
         return reportRepository.findBySessionId(sessionId).orElseThrow();
     }
 
@@ -215,13 +214,13 @@ class ReportPosePreservationRaceTest extends MySqlContainerSupport {
                 .status(Status.IN_PROGRESS).totalReps(0).difficultyLevel(1).build());
     }
 
-    private List<PoseDataRequest> frames(int repNumber, int count, double syncRate, double x) {
-        List<PoseDataRequest> frames = new ArrayList<>();
+    private List<PoseFrame> frames(int repNumber, int count, double syncRate, double x) {
+        List<PoseFrame> frames = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            frames.add(PoseDataRequest.newBuilder().setRepNumber(repNumber)
-                    .setTimestampSec(repNumber * 10 + i * 0.1)
-                    .setJointCoordinates("[{\"index\":11,\"x\":" + (x + i * 0.001) + ",\"y\":0.5,\"z\":0.0,\"visibility\":1.0}]")
-                    .setSyncRate(syncRate).setFeedbackMessage("자세 양호").build());
+            frames.add(PoseFrame.builder().repNumber(repNumber)
+                    .timestampSec(repNumber * 10 + i * 0.1)
+                    .jointCoordinates("[{\"index\":11,\"x\":" + (x + i * 0.001) + ",\"y\":0.5,\"z\":0.0,\"visibility\":1.0}]")
+                    .syncRate(syncRate).feedbackMessage("자세 양호").build());
         }
         return frames;
     }

@@ -100,7 +100,8 @@ public class GroupEventService {
 
     private void broadcast(GroupEvent event) {
         try {
-            String json = objectMapper.writeValueAsString(GroupEventResponseDto.from(event, photoUrls));
+            String json = objectMapper.writeValueAsString(
+                    GroupEventResponseDto.from(event, photoUrls.signPayload(event.getPayload())));
             groupSocketRegistry.broadcast(event.getGroup().getId(), json);
         } catch (JacksonException e) {
             log.warn("그룹 이벤트 직렬화 실패 (groupId={}, seq={})", event.getGroup().getId(), event.getSeq(), e);

@@ -26,7 +26,7 @@ public class PreferenceService {
     public TtsPreferenceDto updateTtsPreferences(String email, TtsPreferenceUpdateDto dto) {
         Member member = memberRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        member.updateTtsPreferences(dto);
+        member.updateTtsPreferences(dto.ttsEnabled(), dto.ttsSpeed());
         return TtsPreferenceDto.fromEntity(member);
     }
 }

@@ -61,11 +61,11 @@ class SessionCaloriesCompletionTest {
     }
 
     private void complete(Session session, double aiCalories) {
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
+        sessionCompletionTx.applyComplete(AiCallbackMapper.toCompletion(SessionCompleteRequest.newBuilder()
                 .setSessionId(session.getId())
                 .setTotalReps(5)
                 .setCaloriesBurned(aiCalories)
-                .build());
+                .build()));
         sessionRepository.flush();
     }
 

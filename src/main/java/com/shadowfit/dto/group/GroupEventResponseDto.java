@@ -1,7 +1,6 @@
 package com.shadowfit.dto.group;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import com.shadowfit.model.group.GroupEvent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -40,13 +39,14 @@ public class GroupEventResponseDto {
     @Schema(description = "발생 시각", requiredMode = Schema.RequiredMode.REQUIRED)
     private LocalDateTime occurredAt;
 
-    public static GroupEventResponseDto from(GroupEvent event, FeedPhotoUrlSigner photoUrls) {
+    /** @param signedPayload 사진 주소에 서명을 붙인 payload — {@code event.getPayload()} 를 그대로 넘기면 사진이 403 이 된다 */
+    public static GroupEventResponseDto from(GroupEvent event, String signedPayload) {
         return GroupEventResponseDto.builder()
                 .seq(event.getSeq())
                 .groupId(event.getGroup().getId())
                 .type(event.getEventType())
                 .senderId(event.getSender() != null ? event.getSender().getId() : null)
-                .payload(photoUrls.signPayload(event.getPayload()))
+                .payload(signedPayload)
                 .occurredAt(event.getCreatedAt())
                 .build();
     }

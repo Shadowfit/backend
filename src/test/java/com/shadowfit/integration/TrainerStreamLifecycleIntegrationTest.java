@@ -2,7 +2,7 @@ package com.shadowfit.integration;
 
 import com.shadowfit.dto.login.CustomUserInfoDto;
 import com.shadowfit.global.security.jwt.JwtUtil;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.coaching.TrainerAssignment;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
@@ -180,14 +180,14 @@ class TrainerStreamLifecycleIntegrationTest {
         assertThat(content).contains("무릎이 안쪽으로 모입니다");
     }
 
-    private PoseDataRequest frame(int repNumber, String feedbackMessage) {
-        return PoseDataRequest.newBuilder()
-                .setTimestampSec(0.0)
-                .setJointCoordinates("{}")
-                .setSyncRate(72.5)
-                .setRepNumber(repNumber)
-                .setSmoothedKneeAngle(90.0)
-                .setFeedbackMessage(feedbackMessage)
+    private PoseFrame frame(int repNumber, String feedbackMessage) {
+        return PoseFrame.builder()
+                .timestampSec(0.0)
+                .jointCoordinates("{}")
+                .syncRate(72.5)
+                .repNumber(repNumber)
+                .smoothedKneeAngle(90.0)
+                .feedbackMessage(feedbackMessage)
                 .build();
     }
 }

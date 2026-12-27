@@ -1,10 +1,8 @@
 package com.shadowfit.service.exercise;
 
-import com.google.protobuf.util.Timestamps;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.FeedbackBatchRequest;
-import com.shadowfit.grpc.FeedbackEvent;
+import com.shadowfit.service.exercise.callback.FeedbackBatch;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
@@ -100,7 +98,7 @@ class FeedbackLogFkRaceTest extends MySqlContainerSupport {
     @Test
     @DisplayName("재작성 배치에서도 삽입 건수가 맞다 — 재전송은 0 으로 센다")
     void insertedCount_isCorrectUnderRewrittenBatch() {
-        FeedbackBatchRequest request = batch(session.getId(), 1, 2);
+        FeedbackBatch request = batch(session.getId(), 1, 2);
 
         int first = feedbackLogService.saveBatch(request);
         int resent = feedbackLogService.saveBatch(request);
@@ -134,7 +132,7 @@ class FeedbackLogFkRaceTest extends MySqlContainerSupport {
     @Test
     @DisplayName("배치 안 중복이 있는 배치를 재전송해도 0 으로 센다")
     void duplicateWithinOneBatch_resendIsIdempotent() {
-        FeedbackBatchRequest request = batch(session.getId(), 1, 2, 1);
+        FeedbackBatch request = batch(session.getId(), 1, 2, 1);
 
         feedbackLogService.saveBatch(request);
         int resent = feedbackLogService.saveBatch(request);
@@ -148,15 +146,15 @@ class FeedbackLogFkRaceTest extends MySqlContainerSupport {
                 "SELECT COUNT(*) FROM session_feedback_logs WHERE session_id = ?", Integer.class, session.getId());
     }
 
-    private static FeedbackBatchRequest batch(long sessionId, int... reps) {
-        FeedbackBatchRequest.Builder builder = FeedbackBatchRequest.newBuilder()
-                .setSessionId(sessionId).setSetNo(1).setIsFinal(false);
+    private static FeedbackBatch batch(long sessionId, int... reps) {
+        FeedbackBatch.FeedbackBatchBuilder builder = FeedbackBatch.builder()
+                .sessionId(sessionId).setNo(1).isFinal(false);
         for (int rep : reps) {
-            builder.addEvents(FeedbackEvent.newBuilder()
-                    .setFeedbackType("KNEE_OUT")
-                    .setRepNumber(rep)
-                    .setSyncRateAtTrigger(55.0)
-                    .setOccurredAt(Timestamps.fromMillis(System.currentTimeMillis())));
+            builder.event(FeedbackBatch.Event.builder()
+                    .feedbackType("KNEE_OUT")
+                    .repNumber(rep)
+                    .syncRateAtTrigger(55.0)
+                    .occurredAt(java.time.Instant.now()).build());
         }
         return builder.build();
     }

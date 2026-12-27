@@ -66,7 +66,8 @@ class SessionAnalysisSourceTest {
     }
 
     private Session complete(Session session, SessionCompleteRequest.Builder request) {
-        sessionCompletionTx.applyComplete(request.setSessionId(session.getId()).build());
+        sessionCompletionTx.applyComplete(
+                AiCallbackMapper.toCompletion(request.setSessionId(session.getId()).build()));
         sessionRepository.flush();
         return sessionRepository.findById(session.getId()).orElseThrow();
     }
