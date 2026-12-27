@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * AI 워커로 가는 gRPC 채널 풀 — 채널의 생성·종료와 «어느 워커로 보내나» 를 맡는다 (#637).
  *
- * <p>예전엔 {@link ExerciseAnalysisService} 가 이걸 같이 들고 있어서, 세션 흐름만 시험하려 해도 private 필드
+ * <p>예전엔 ExerciseAnalysisService 가 이걸 같이 들고 있어서, 세션 흐름만 시험하려 해도 private 필드
  * 다섯 개(스텁 목록 둘·풀 크기·주소·토큰)를 리플렉션으로 바꿔 넣어야 했다. 지금은 이 빈 하나를 갈아 끼운다 —
  * 시험은 {@link #ofStubs} 로 가짜 스텁을 담은 풀을 만든다.
  *

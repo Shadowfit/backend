@@ -1,5 +1,7 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.service.photo.FeedPhotoStorage;
+import com.shadowfit.service.photo.FeedPhotoUrlSigner;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.group.GroupFeedResponseDto;
@@ -93,7 +95,8 @@ public class GroupShareService {
             zero.put(k, 0L);
         }
         return GroupFeedResponseDto.Item.of(event,
-                ReactionSummaryDto.builder().reactions(zero).myReactions(List.of()).build(), List.of(), photoUrls);
+                ReactionSummaryDto.builder().reactions(zero).myReactions(List.of()).build(), List.of(),
+                photoUrls.signPayload(event.getPayload()));
     }
 
     /** 이 세션을 이미 올린 내 모임들 — 공유 화면이 그 모임을 «공유됨» 으로 잠근다. */

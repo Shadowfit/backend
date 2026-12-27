@@ -5,7 +5,7 @@ import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.observability.CallCancellation;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.SessionMetrics;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.ExerciseReference;
 import com.shadowfit.model.exercise.Session;
@@ -104,12 +104,12 @@ public class PoseDataService {
      * 분기와 기각된 대안: docs/decisions/r276-lock-root-cause-fix.md
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void savePoseDataBatch(Long sessionId, List<com.shadowfit.grpc.PoseDataRequest> grpcList) {
-        if (grpcList == null || grpcList.isEmpty()) return;
+    public void savePoseDataBatch(Long sessionId, List<PoseFrame> frames) {
+        if (frames == null || frames.isEmpty()) return;
 
         // 형식·범위 검증(BE-11) — 세션 조회보다 먼저다. 소유권과 무관한 순수 데이터 검증이라
         // DB를 안 만지고도 판정 가능하고, 어차피 거부할 배치라면 세션 조회조차 낭비다.
-        poseDataValidationGate.validate(sessionId, grpcList);
+        poseDataValidationGate.validate(sessionId, frames);
 
         // §3.3.2 실험 전용 — 콜백이 동기 blocking이므로(ai-load-budget.md §4.4) 여기서 지연시키면
         // 그만큼 AI worker 스레드가 이 gRPC 응답을 기다리는 시간이 늘어난다. 기본값 0이면 무동작.
@@ -149,7 +149,7 @@ public class PoseDataService {
         if (session.getStatus() != Status.IN_PROGRESS) {
             sessionMetrics.poseBatchRejected(session.getStatus().name());
             log.warn("세션 {} : {} 상태에 도착한 pose 배치 {}건을 버린다 (#187 (b))",
-                    sessionId, session.getStatus(), grpcList.size());
+                    sessionId, session.getStatus(), frames.size());
             return;
         }
 
@@ -175,33 +175,33 @@ public class PoseDataService {
         // batchUpdate 부터는 아니다. gRPC 밖 호출에서는 이 검사가 아무 일도 하지 않는다.
         CallCancellation.abortIfAbandoned("pose 배치 저장 (session=" + sessionId + ")");
 
-        List<PoseDataRequest> downsampled = downsample(grpcList, downsampleWindow);
+        List<PoseFrame> downsampled = downsample(frames, downsampleWindow);
 
         jdbcTemplate.batchUpdate(INSERT_POSE_SQL, new BatchPreparedStatementSetter() {
             @Override
             public void setValues(PreparedStatement ps, int i) throws SQLException {
-                PoseDataRequest grpc = downsampled.get(i);
+                PoseFrame frame = downsampled.get(i);
                 ps.setLong(1, sessionId);
                 // proto3 라 구버전 AI(rep_number 미전송)에서는 0 이 들어온다 — 컬럼 DEFAULT 와 같은 값이라
                 // 배포 순서를 맞추지 않아도 깨지지 않는다. 0 은 "미상"이고, MAX 를 취해도 카운트가 늘지 않는다.
-                ps.setInt(2, grpc.getRepNumber());
-                ps.setDouble(3, grpc.getTimestampSec());
-                ps.setString(4, grpc.getJointCoordinates());
+                ps.setInt(2, frame.repNumber());
+                ps.setDouble(3, frame.timestampSec());
+                ps.setString(4, frame.jointCoordinates());
                 if (ExerciseAnalysisCapabilities.isCountOnly(session)) {
                     ps.setNull(5, java.sql.Types.DECIMAL);
                 } else {
-                    ps.setDouble(5, grpc.getSyncRate());
+                    ps.setDouble(5, frame.syncRate());
                 }
                 // 구버전 AI 는 이 필드를 안 보내 0(미상)이 들어온다 — rep_number 와 같은 방식이라
                 // 배포 순서를 맞추지 않아도 깨지지 않는다. 스쿼트 무릎각은 0 이 될 수 없으므로
                 // 유효값과 구분되고, 대표 프레임 선택에서 후보에서 빠진다.
-                ps.setDouble(6, grpc.getSmoothedKneeAngle());
-                ps.setString(7, grpc.getFeedbackMessage());
+                ps.setDouble(6, frame.smoothedKneeAngle());
+                ps.setString(7, frame.feedbackMessage());
                 ps.setObject(8, sessionAnchor);
                 // proto3 는 "안 보냄"을 빈 문자열로 표현한다 — 스쿼트 프레임과 구버전 AI가 전부
                 // 여기 해당한다. 빈 문자열을 그대로 저장하면 "런지인데 판정 전"과 "이 개념 자체가
                 // 없음"이 안 갈리므로 NULL로 접는다(PoseData.leadLeg 주석과 같은 이유).
-                String leadLeg = grpc.getLeadLeg();
+                String leadLeg = frame.leadLeg();
                 if (leadLeg == null || leadLeg.isBlank()) {
                     ps.setNull(9, java.sql.Types.VARCHAR);
                 } else {
@@ -211,11 +211,11 @@ public class PoseDataService {
                 // 없다 — proto3 미전송 구버전 AI도 그냥 0.0이 들어오고, 이는 TrunkLeanAnalysis
                 // Calculator가 "체간 자세 완벽"과 구분 없이 그대로 채점에 반영한다(감수한 왜곡,
                 // proto 필드 주석 참고).
-                ps.setDouble(10, grpc.getTorsoTiltDeg());
+                ps.setDouble(10, frame.torsoTiltDeg());
                 // stagger_ratio는 런지 전용 — torso_tilt_deg와 같은 이유로 0.0을 그대로 저장한다
                 // (LungeStepLengthAnalysisCalculator가 런지 세션만 채점하므로 스쿼트 행의 0은
                 // 소비되지 않는다).
-                ps.setDouble(11, grpc.getStaggerRatio());
+                ps.setDouble(11, frame.staggerRatio());
             }
 
             @Override
@@ -244,10 +244,10 @@ public class PoseDataService {
 
         // 수신/저장 행수를 분포로 남겨 실측 다운샘플 비율(R≈5)이 운영 중에도 유지되는지 관측한다.
         // 로그는 배치 1건씩만 보여주지만 지표는 "지난 1시간 평균 몇 프레임이 몇 행이 됐나"에 답한다.
-        sessionMetrics.poseBatch(grpcList.size(), downsampled.size());
+        sessionMetrics.poseBatch(frames.size(), downsampled.size());
 
         log.info("세션 {} : 포즈 데이터 {}개 수신 → {}개로 다운샘플 후 저장 성공",
-                sessionId, grpcList.size(), downsampled.size());
+                sessionId, frames.size(), downsampled.size());
     }
 
     /**
@@ -280,19 +280,19 @@ public class PoseDataService {
      * 안에서 {@code feedback_message}가 채워진 첫 프레임을 쓴다 — 구조화된 분류
      * ({@code FeedbackType})가 아니라 자유 텍스트인 이유는 {@link TrainerRepEventDto} 참고.
      */
-    private void registerTrainerRelay(Session session, List<PoseDataRequest> downsampled) {
+    private void registerTrainerRelay(Session session, List<PoseFrame> downsampled) {
         if (downsampled.isEmpty() || !TransactionSynchronizationManager.isSynchronizationActive()) {
             return;
         }
-        PoseDataRequest representative = downsampled.get(0);
+        PoseFrame representative = downsampled.get(0);
         String message = downsampled.stream()
-                .map(PoseDataRequest::getFeedbackMessage)
+                .map(PoseFrame::feedbackMessage)
                 .filter(m -> m != null && !m.isBlank())
                 .findFirst()
                 .orElse(null);
         TrainerRepEventDto event = new TrainerRepEventDto(
-                representative.getRepNumber(),
-                ExerciseAnalysisCapabilities.isCountOnly(session) ? null : representative.getSyncRate(),
+                representative.repNumber(),
+                ExerciseAnalysisCapabilities.isCountOnly(session) ? null : representative.syncRate(),
                 message != null, message);
         Long userId = session.getMember().getId();
 
@@ -332,14 +332,14 @@ public class PoseDataService {
      * 아니라 <b>"고를 근거가 없어서"</b> 로 명시한다. 유효값과 0 이 섞인 window 에서 0 이 이기면
      * 실제로 가장 깊은 프레임이 밀려나므로, 섞임을 방지하는 것이기도 하다.
      */
-    private List<PoseDataRequest> downsample(List<PoseDataRequest> frames, int window) {
+    private List<PoseFrame> downsample(List<PoseFrame> frames, int window) {
         // 🔴 0 이면 아래 `start += window` 가 **무한 루프**다 — 스레드가 매달리고 힙이 찬다.
         //    설정으로 뺀 값(#207 아님, P2 측정용)이라 오타 하나가 그 상태를 만들 수 있어
         //    조용히 고치지 않고 즉시 터뜨린다. 잘못된 설정은 첫 요청에서 드러나야 한다.
         if (window < 1) {
             throw new IllegalArgumentException("pose-data.downsample-window 는 1 이상이어야 한다: " + window);
         }
-        List<PoseDataRequest> result = new java.util.ArrayList<>();
+        List<PoseFrame> result = new java.util.ArrayList<>();
         for (int start = 0; start < frames.size(); start += window) {
             int end = Math.min(start + window, frames.size());
             result.add(pickDeepest(frames, start, end));
@@ -357,14 +357,14 @@ public class PoseDataService {
      * 있어 같은 입력이면 항상 같은 프레임이 나온다 — 바닥에서 잠깐 멈춰 같은 각도가 이어질 때
      * 내려간 직후 프레임이 남는다.
      */
-    private PoseDataRequest pickDeepest(List<PoseDataRequest> frames, int start, int end) {
-        PoseDataRequest deepest = null;
+    private PoseFrame pickDeepest(List<PoseFrame> frames, int start, int end) {
+        PoseFrame deepest = null;
         for (int i = start; i < end; i++) {
-            PoseDataRequest candidate = frames.get(i);
-            if (candidate.getSmoothedKneeAngle() <= 0.0) {
+            PoseFrame candidate = frames.get(i);
+            if (candidate.smoothedKneeAngle() <= 0.0) {
                 continue; // 미상 — 유효한 무릎각이 아니다
             }
-            if (deepest == null || candidate.getSmoothedKneeAngle() < deepest.getSmoothedKneeAngle()) {
+            if (deepest == null || candidate.smoothedKneeAngle() < deepest.smoothedKneeAngle()) {
                 deepest = candidate;
             }
         }
@@ -396,7 +396,7 @@ public class PoseDataService {
             @CacheEvict(cacheNames = "exerciseReferences", key = "#exerciseId"),
             @CacheEvict(cacheNames = "exercises", key = "#exerciseId")
     })
-    public void saveReferencePoses(Long exerciseId, List<com.shadowfit.grpc.PoseDataRequest> grpcList, String errorMessage) {
+    public void saveReferencePoses(Long exerciseId, List<PoseFrame> frames, String errorMessage) {
         Exercise exercise = exercisesRepository.findByIdForUpdate(exerciseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.EXERCISE_NOT_FOUND));
 
@@ -405,17 +405,17 @@ public class PoseDataService {
             log.warn("운동 ID {} : AI 기준 좌표 추출 실패 — 기존 기준 좌표 유지 (사유: {})", exerciseId, errorMessage);
             return;
         }
-        if (grpcList == null || grpcList.isEmpty()) {
+        if (frames == null || frames.isEmpty()) {
             exercise.markReferenceFailed(REFERENCE_EMPTY_MESSAGE);
             log.warn("운동 ID {} : AI 가 기준 좌표 0개를 보냄 — 기존 기준 좌표 유지", exerciseId);
             return;
         }
 
-        List<ExerciseReference> referenceEntities = grpcList.stream()
-                .map(grpc -> ExerciseReference.builder()
+        List<ExerciseReference> referenceEntities = frames.stream()
+                .map(frame -> ExerciseReference.builder()
                         .exercise(exercise)
-                        .timestampSec(grpc.getTimestampSec())
-                        .jointCoordinates(grpc.getJointCoordinates())
+                        .timestampSec(frame.timestampSec())
+                        .jointCoordinates(frame.jointCoordinates())
                         .build())
                 .collect(Collectors.toList());
 

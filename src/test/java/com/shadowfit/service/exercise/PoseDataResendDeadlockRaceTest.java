@@ -1,6 +1,6 @@
 package com.shadowfit.service.exercise;
 
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
@@ -84,7 +84,7 @@ class PoseDataResendDeadlockRaceTest extends MySqlContainerSupport {
     @DisplayName("서로 다른 세션의 중복 재전송이 동시에 겹쳐도 데드락이 나지 않고, 멱등은 유지된다")
     void concurrentDuplicateResendsDoNotDeadlock() throws Exception {
         seedSessions();
-        List<PoseDataRequest> batch = frames();
+        List<PoseFrame> batch = frames();
 
         ExecutorService pool = Executors.newFixedThreadPool(SESSIONS);
         CountDownLatch start = new CountDownLatch(1);
@@ -147,16 +147,16 @@ class PoseDataResendDeadlockRaceTest extends MySqlContainerSupport {
         }
     }
 
-    private List<PoseDataRequest> frames() {
-        List<PoseDataRequest> frames = new ArrayList<>();
+    private List<PoseFrame> frames() {
+        List<PoseFrame> frames = new ArrayList<>();
         for (int i = 0; i < FRAME_COUNT; i++) {
-            frames.add(PoseDataRequest.newBuilder()
-                    .setTimestampSec(i * 0.1)
-                    .setJointCoordinates("{}")
-                    .setSyncRate(72.5)
-                    .setRepNumber(1)
-                    .setSmoothedKneeAngle(120.0)
-                    .setFeedbackMessage("ok")
+            frames.add(PoseFrame.builder()
+                    .timestampSec(i * 0.1)
+                    .jointCoordinates("{}")
+                    .syncRate(72.5)
+                    .repNumber(1)
+                    .smoothedKneeAngle(120.0)
+                    .feedbackMessage("ok")
                     .build());
         }
         return frames;

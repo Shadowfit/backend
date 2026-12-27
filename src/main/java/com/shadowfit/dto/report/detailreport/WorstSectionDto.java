@@ -28,8 +28,8 @@ public class WorstSectionDto {
     /**
      * 대표 프레임의 {@code pose_data.id} (P5 Tier 0, 32-deferred-items.md). {@code jointCoordinates}
      * 를 여기 바로 담지 않고 PK만 남기는 이유 — 이 DTO는 {@code SessionAnalysisCalculator.calculate}
-     * 가 만들어 {@code session_reports.detailed_analysis} 에 그대로 직렬화된다({@code SessionCompletionTx
-     * .precomputeReport}). 좌표(약 2.6KB)를 여기 채우면 그 무게가 <b>리포트 행</b>에 실려, 리포트를 읽는
+     * 가 만들어 {@code session_reports.detailed_analysis} 에 그대로 직렬화된다({@code SessionReportWriter
+     * .write}). 좌표(약 2.6KB)를 여기 채우면 그 무게가 <b>리포트 행</b>에 실려, 리포트를 읽는
      * 모든 경로(주간 집계의 {@code JSON_TABLE} 포함)가 같이 진다 — 그래서 여기엔 PK 하나만 둔다.
      *
      * <p>좌표 자체는 완료 시점에 {@code session_report_poses} 로 복사된다(V45,

@@ -5,7 +5,7 @@ import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.CallCancellation;
 import com.shadowfit.global.observability.SessionMetrics;
-import com.shadowfit.grpc.RejectedAttemptRequest;
+import com.shadowfit.service.exercise.callback.RejectedAttemptReport;
 import com.shadowfit.model.exercise.RejectedAttemptReason;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.Status;
@@ -69,12 +69,12 @@ public class RejectedAttemptService {
      *                           세션 없음({@code SESSION_NOT_FOUND} → NOT_FOUND)
      */
     @Transactional
-    public boolean save(RejectedAttemptRequest request) {
-        long sessionId = request.getSessionId();
+    public boolean save(RejectedAttemptReport request) {
+        long sessionId = request.sessionId();
         // 형식·범위 검증이 세션 조회보다 먼저다 — 어차피 거절할 요청이면 DB 를 만질 이유가 없다(PoseDataValidationGate 와 같은 순서).
         RejectedAttemptReason reason = validate(request);
-        Double minKneeAngle = request.getMinKneeAngle() == 0.0 ? null : request.getMinKneeAngle();
-        String jointCoordinates = request.getJointCoordinates().isBlank() ? null : request.getJointCoordinates();
+        Double minKneeAngle = request.minKneeAngle() == 0.0 ? null : request.minKneeAngle();
+        String jointCoordinates = request.jointCoordinates().isBlank() ? null : request.jointCoordinates();
 
         Session session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SESSION_NOT_FOUND));
@@ -82,18 +82,18 @@ public class RejectedAttemptService {
         if (session.getStatus() != Status.IN_PROGRESS) {
             sessionMetrics.rejectedAttempt("dropped");
             log.warn("세션 {} : {} 상태에 도착한 미인정 시도 #{} 를 버린다 (pose 배치와 같은 규칙, #187 (b))",
-                    sessionId, session.getStatus(), request.getAttemptNumber());
+                    sessionId, session.getStatus(), request.attemptNumber());
             return false;
         }
         if (ExerciseAnalysisCapabilities.isCountOnly(session)) {
             sessionMetrics.rejectedAttempt("dropped");
             log.warn("세션 {} : 횟수만 세는 종목이라 미인정 시도 #{} 를 저장하지 않는다 — 점수가 없는 종목이다",
-                    sessionId, request.getAttemptNumber());
+                    sessionId, request.attemptNumber());
             return false;
         }
-        if (rejectedAttemptRepository.existsBySessionIdAndAttemptNo(sessionId, request.getAttemptNumber())) {
+        if (rejectedAttemptRepository.existsBySessionIdAndAttemptNo(sessionId, request.attemptNumber())) {
             sessionMetrics.rejectedAttempt("duplicate");
-            log.info("세션 {} : 미인정 시도 #{} 재전송 — 이미 저장돼 있어 그대로 둔다", sessionId, request.getAttemptNumber());
+            log.info("세션 {} : 미인정 시도 #{} 재전송 — 이미 저장돼 있어 그대로 둔다", sessionId, request.attemptNumber());
             return false;
         }
 
@@ -115,24 +115,24 @@ public class RejectedAttemptService {
                 "UPDATE exercise_sessions SET last_active_at = ? WHERE id = ? AND status = 'IN_PROGRESS'", now, sessionId);
         if (touched == 0) {
             sessionMetrics.rejectedAttempt("dropped");
-            log.warn("세션 {} : 미인정 시도 #{} 저장 직전에 세션이 끝났다 — 버린다", sessionId, request.getAttemptNumber());
+            log.warn("세션 {} : 미인정 시도 #{} 저장 직전에 세션이 끝났다 — 버린다", sessionId, request.attemptNumber());
             return false;
         }
 
         jdbcTemplate.update(INSERT_SQL,
                 sessionId,
-                request.getAttemptNumber(),
+                request.attemptNumber(),
                 reason.name(),
-                request.getSyncRate(),
+                request.syncRate(),
                 minKneeAngle,
-                request.getTorsoTiltDeg(),
-                request.getTimestampSec(),
+                request.torsoTiltDeg(),
+                request.timestampSec(),
                 jointCoordinates,
                 now);
 
         sessionMetrics.rejectedAttempt("stored");
         log.info("세션 {} : 미인정 시도 #{} 저장 (사유 {}, 싱크로율 {}, 무릎 {})",
-                sessionId, request.getAttemptNumber(), reason, request.getSyncRate(), minKneeAngle);
+                sessionId, request.attemptNumber(), reason, request.syncRate(), minKneeAngle);
         return true;
     }
 
@@ -143,34 +143,34 @@ public class RejectedAttemptService {
      * 그대로 받으면 그 세션의 모든 시도가 «0번» 에서 서로를 중복으로 지운다({@code FeedbackLogService} 의 rep_number 와 같은 이유).
      * {@code min_knee_angle} 의 0 은 «미상» 이라 거절하지 않고 NULL 로 접는다(스쿼트 무릎각은 0 이 될 수 없다).
      */
-    private RejectedAttemptReason validate(RejectedAttemptRequest request) {
-        long sessionId = request.getSessionId();
-        if (request.getAttemptNumber() <= 0) {
+    private RejectedAttemptReason validate(RejectedAttemptReport request) {
+        long sessionId = request.sessionId();
+        if (request.attemptNumber() <= 0) {
             throw invalid(sessionId, ErrorCode.INVALID_INPUT_VALUE,
-                    "attempt_number 가 비었다(=" + request.getAttemptNumber() + ") — 보내는 쪽이 필드를 안 채웠을 가능성이 크다");
+                    "attempt_number 가 비었다(=" + request.attemptNumber() + ") — 보내는 쪽이 필드를 안 채웠을 가능성이 크다");
         }
         RejectedAttemptReason reason;
         try {
-            reason = RejectedAttemptReason.valueOf(request.getReason());
+            reason = RejectedAttemptReason.valueOf(request.reason());
         } catch (IllegalArgumentException e) {
-            throw invalid(sessionId, ErrorCode.INVALID_INPUT_VALUE, "알 수 없는 사유 '" + request.getReason() + "'");
+            throw invalid(sessionId, ErrorCode.INVALID_INPUT_VALUE, "알 수 없는 사유 '" + request.reason() + "'");
         }
-        if (!inRange(request.getSyncRate(), 0.0, 100.0)) {
-            throw invalid(sessionId, ErrorCode.DATA_INTEGRITY_VIOLATION, "sync_rate=" + request.getSyncRate() + " 범위 [0,100] 밖");
+        if (!inRange(request.syncRate(), 0.0, 100.0)) {
+            throw invalid(sessionId, ErrorCode.DATA_INTEGRITY_VIOLATION, "sync_rate=" + request.syncRate() + " 범위 [0,100] 밖");
         }
-        if (!inRange(request.getTimestampSec(), 0.0, MAX_TIMESTAMP_SEC)) {
+        if (!inRange(request.timestampSec(), 0.0, MAX_TIMESTAMP_SEC)) {
             throw invalid(sessionId, ErrorCode.DATA_INTEGRITY_VIOLATION,
-                    "timestamp_sec=" + request.getTimestampSec() + " 범위 [0," + MAX_TIMESTAMP_SEC + "] 밖");
+                    "timestamp_sec=" + request.timestampSec() + " 범위 [0," + MAX_TIMESTAMP_SEC + "] 밖");
         }
-        if (!inRange(request.getMinKneeAngle(), 0.0, 180.0)) {
-            throw invalid(sessionId, ErrorCode.DATA_INTEGRITY_VIOLATION, "min_knee_angle=" + request.getMinKneeAngle() + " 범위 [0,180] 밖");
+        if (!inRange(request.minKneeAngle(), 0.0, 180.0)) {
+            throw invalid(sessionId, ErrorCode.DATA_INTEGRITY_VIOLATION, "min_knee_angle=" + request.minKneeAngle() + " 범위 [0,180] 밖");
         }
-        if (!inRange(request.getTorsoTiltDeg(), 0.0, 180.0)) {
-            throw invalid(sessionId, ErrorCode.DATA_INTEGRITY_VIOLATION, "torso_tilt_deg=" + request.getTorsoTiltDeg() + " 범위 [0,180] 밖");
+        if (!inRange(request.torsoTiltDeg(), 0.0, 180.0)) {
+            throw invalid(sessionId, ErrorCode.DATA_INTEGRITY_VIOLATION, "torso_tilt_deg=" + request.torsoTiltDeg() + " 범위 [0,180] 밖");
         }
         // 컬럼이 JSON 이라 깨진 문자열은 MySQL 이 INSERT 에서 거절한다 — 그건 «우리가 아프다»(INTERNAL)로 보여 AI 가 재전송한다.
         // 보내는 쪽 잘못이므로 입구에서 INVALID_ARGUMENT 로 가른다.
-        String joints = request.getJointCoordinates();
+        String joints = request.jointCoordinates();
         if (!joints.isBlank()) {
             try {
                 objectMapper.readTree(joints);

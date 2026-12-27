@@ -1,5 +1,6 @@
 package com.shadowfit.service.report;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.PoseFrameProjection;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
@@ -72,9 +73,11 @@ class ReportServiceTest {
         MockitoAnnotations.openMocks(this);
         // 실제 JSON 직렬화/역직렬화 동작이 검증 대상이라 ObjectMapper는 모킹하지 않고 실사용
         reportService = new ReportService(reportRepository, sessionRepository, poseDataRepository,
-                sessionAnalysisCalculator, squatDepthAnalysisCalculator, lungeDepthAnalysisCalculator,
-                squatTrunkLeanAnalysisCalculator, lungeTrunkLeanAnalysisCalculator,
-                lungeStepLengthAnalysisCalculator, JacksonConfig.createMapper(), sessionSetRepository, rejectedAttemptRepository,
+                // 진짜를 쓴다 — 조회 경로가 어떤 계산기에 무엇을 넘기는지까지 이 테스트가 본다
+                new SessionAnalyzer(poseDataRepository, sessionAnalysisCalculator, squatDepthAnalysisCalculator,
+                        lungeDepthAnalysisCalculator, squatTrunkLeanAnalysisCalculator,
+                        lungeTrunkLeanAnalysisCalculator, lungeStepLengthAnalysisCalculator),
+                JacksonConfig.createMapper(), sessionSetRepository, rejectedAttemptRepository,
                 reportPoseRepository);
 
         Member member = Member.builder().id(MEMBER_ID).email("t@t.com").username("u").password("p").build();
@@ -92,9 +95,7 @@ class ReportServiceTest {
                 .caloriesBurned(new BigDecimal("50.0"))
                 .build();
 
-        report = new Report();
-        report.setMember(member);
-        report.setSession(session);
+        report = Report.of(session, null);
 
         when(sessionRepository.findSessionWithExerciseByIdAndMemberId(SESSION_ID, MEMBER_ID))
                 .thenReturn(Optional.of(session));
@@ -139,7 +140,7 @@ class ReportServiceTest {
                 new RepSyncRateDto(1, 80.0, "00:12"),
                 new RepSyncRateDto(2, 75.0, "01:15")
         ), null, null, null, null, null);
-        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(stored));
+        ReflectionTestUtils.setField(report, "detailedAnalysis", JacksonConfig.createMapper().writeValueAsString(stored));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
@@ -171,7 +172,7 @@ class ReportServiceTest {
                 .thenReturn(Optional.of(customSession));
         SessionDetailedAnalysis stored = new SessionDetailedAnalysis(null,
                 List.of(new RepSyncRateDto(1, 70.0, "00:05")), null, null, null, null, null);
-        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(stored));
+        ReflectionTestUtils.setField(report, "detailedAnalysis", JacksonConfig.createMapper().writeValueAsString(stored));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
@@ -190,7 +191,7 @@ class ReportServiceTest {
         legacy.setExerciseName("스쿼트");
         legacy.setTimeStamp("01:15");
         legacy.setReason("싱크로율 40% · KNEE_OUT");
-        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(legacy));
+        ReflectionTestUtils.setField(report, "detailedAnalysis", JacksonConfig.createMapper().writeValueAsString(legacy));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         List<PoseFrameProjection> frames = List.of(new PoseFrameProjection(1L, 0.0, 50.0, 1, 100.0, null, null, null));
@@ -211,7 +212,7 @@ class ReportServiceTest {
     @Test
     @DisplayName("detailed_analysis가 비어있으면(precompute 이전 리포트) pose_data로 하위호환 재계산")
     void blankAnalysis_fallsBackToPoseDataRecompute() {
-        report.setDetailedAnalysis(null); // 시드 데이터처럼 precompute 이전 상태
+        ReflectionTestUtils.setField(report, "detailedAnalysis", null); // 시드 데이터처럼 precompute 이전 상태
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
         List<PoseFrameProjection> frames = List.of(new PoseFrameProjection(1L, 0.0, 50.0, 1, 100.0, null, null, null));
         when(poseDataRepository.findFramesBySessionId(eq(SESSION_ID), any())).thenReturn(frames);
@@ -228,7 +229,7 @@ class ReportServiceTest {
     @Test
     @DisplayName("detailed_analysis가 깨진 JSON이면 예외 대신 pose_data 재계산으로 안전하게 대체")
     void malformedAnalysis_fallsBackGracefully() {
-        report.setDetailedAnalysis("{이건 JSON이 아님");
+        ReflectionTestUtils.setField(report, "detailedAnalysis", "{이건 JSON이 아님");
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
         List<PoseFrameProjection> frames = List.of(new PoseFrameProjection(1L, 0.0, 50.0, 1, 100.0, null, null, null));
         when(poseDataRepository.findFramesBySessionId(eq(SESSION_ID), any())).thenReturn(frames);
@@ -248,7 +249,7 @@ class ReportServiceTest {
     @Test
     @DisplayName("이전 동일 운동 세션이 있으면 comparisonWithPrevious 채워짐")
     void previousSessionPresent_fillsComparison() {
-        report.setDetailedAnalysis(null);
+        ReflectionTestUtils.setField(report, "detailedAnalysis", null);
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
         when(poseDataRepository.findFramesBySessionId(eq(SESSION_ID), any())).thenReturn(List.of());
 
@@ -286,7 +287,7 @@ class ReportServiceTest {
     }
 
     private void givenPreviousSession(Session last) {
-        report.setDetailedAnalysis(null);
+        ReflectionTestUtils.setField(report, "detailedAnalysis", null);
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
         when(poseDataRepository.findFramesBySessionId(eq(SESSION_ID), any())).thenReturn(List.of());
         when(sessionRepository.findFirstByMemberIdAndExerciseIdAndStatusAndStartTimeBeforeOrderByStartTimeDesc(
@@ -342,7 +343,7 @@ class ReportServiceTest {
     @Test
     @DisplayName("caloriesBurned 는 kcal 정수 반올림 — 10.11 → 10, 10.50 → 11 (caloriesDiff 의 반올림과 맞춘다)")
     void caloriesBurned_roundedHalfUp() {
-        report.setDetailedAnalysis(null);
+        ReflectionTestUtils.setField(report, "detailedAnalysis", null);
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
         when(poseDataRepository.findFramesBySessionId(eq(SESSION_ID), any())).thenReturn(List.of());
         for (String[] c : new String[][]{{"10.11", "10"}, {"10.50", "11"}}) {
@@ -365,7 +366,7 @@ class ReportServiceTest {
     @DisplayName("targetKneeDeg 가 생기기 전에 저장된 리포트는 그대로 읽힌다 — 재계산 없이 targetKneeDeg 만 null")
     void legacyStoredSquatDepth_readsAsIs_withNullTarget() throws Exception {
         // 옛 «100도 이하 만점» 규칙으로 precompute 돼 저장된 모양 그대로 (targetKneeDeg 필드 없음)
-        report.setDetailedAnalysis("{\"worstSection\":null,"
+        ReflectionTestUtils.setField(report, "detailedAnalysis", "{\"worstSection\":null,"
                 + "\"repTrend\":[{\"repNumber\":1,\"syncRate\":63.5,\"timeStamp\":\"00:05\"}],"
                 + "\"squatDepthAnalysis\":{\"depthMode\":\"FULL\",\"depthScore\":100,\"depthGrade\":\"EXCELLENT\","
                 + "\"repDepths\":[{\"repNumber\":1,\"minKneeAngle\":85.0,\"depthScore\":100,\"timeStamp\":\"00:05\"}],"
@@ -397,7 +398,7 @@ class ReportServiceTest {
         depth.setTargetKneeDeg(76.2);
         SessionDetailedAnalysis stored = new SessionDetailedAnalysis(null,
                 List.of(new RepSyncRateDto(1, 63.5, "00:05")), depth, null, null, null, null);
-        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(stored));
+        ReflectionTestUtils.setField(report, "detailedAnalysis", JacksonConfig.createMapper().writeValueAsString(stored));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
@@ -416,7 +417,7 @@ class ReportServiceTest {
     @Test
     @DisplayName("미인정 기록 이전에 저장된 리포트 — rejectedReps 0·빈 맵, 옛 점은 counted=true·attemptNumber null")
     void legacyStoredReport_readsWithoutRejectedFields() throws Exception {
-        report.setDetailedAnalysis("{\"worstSection\":null,"
+        ReflectionTestUtils.setField(report, "detailedAnalysis", "{\"worstSection\":null,"
                 + "\"repTrend\":[{\"repNumber\":1,\"syncRate\":80.0,\"timeStamp\":\"00:05\"},"
                 + "{\"repNumber\":2,\"syncRate\":70.0,\"timeStamp\":\"00:11\"}],"
                 + "\"squatDepthAnalysis\":{\"depthMode\":\"FULL\",\"depthScore\":64,\"depthGrade\":\"FAIR\","
@@ -468,7 +469,7 @@ class ReportServiceTest {
                 List.of(RepSyncRateDto.counted(1, 88.0, "00:05", 5.2),
                         RepSyncRateDto.rejected(1, 41.5, "00:09", 9.4, "DEPTH_NOT_CONFIRMED")),
                 depth, null, null, null, null, 1, Map.of("DEPTH_NOT_CONFIRMED", 1));
-        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(stored));
+        ReflectionTestUtils.setField(report, "detailedAnalysis", JacksonConfig.createMapper().writeValueAsString(stored));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
 
         SessionReportResponseDto result = reportService.getSessionReport(SESSION_ID, MEMBER_ID);
@@ -496,7 +497,7 @@ class ReportServiceTest {
     @Test
     @DisplayName("precompute 이전 리포트 재계산에도 미인정 시도가 섞인다 — 같은 조립")
     void recompute_includesRejectedAttempts() {
-        report.setDetailedAnalysis(null);
+        ReflectionTestUtils.setField(report, "detailedAnalysis", null);
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));
         List<PoseFrameProjection> frames = List.of(new PoseFrameProjection(1L, 0.0, 50.0, 1, 100.0, null, null, null));
         when(poseDataRepository.findFramesBySessionId(eq(SESSION_ID), any())).thenReturn(frames);
@@ -526,8 +527,8 @@ class ReportServiceTest {
         WorstSectionDto precomputed = new WorstSectionDto();
         precomputed.setRepNumber(2);
         precomputed.setPoseDataId(POSE_DATA_ID);
-        report.setId(REPORT_ID);
-        report.setDetailedAnalysis(JacksonConfig.createMapper().writeValueAsString(
+        ReflectionTestUtils.setField(report, "id", REPORT_ID);
+        ReflectionTestUtils.setField(report, "detailedAnalysis", JacksonConfig.createMapper().writeValueAsString(
                 new SessionDetailedAnalysis(precomputed, List.of(new RepSyncRateDto(2, 75.0, "01:15")),
                         null, null, null, null, null)));
         when(reportRepository.findBySessionId(SESSION_ID)).thenReturn(Optional.of(report));

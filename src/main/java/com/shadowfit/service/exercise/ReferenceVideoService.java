@@ -33,7 +33,7 @@ public class ReferenceVideoService {
 
     private final ExercisesRepository exercisesRepository;
     private final AdminExerciseService adminExerciseService;
-    private final ExerciseAnalysisService exerciseAnalysisService;
+    private final ReferencePoseExtractor referencePoseExtractor;
     private final ReferenceVideoStorage storage;
 
     public AdminExerciseDetailDto upload(Long exerciseId, MultipartFile file) {
@@ -43,8 +43,8 @@ public class ReferenceVideoService {
             throw new BusinessException(ErrorCode.EXERCISE_NOT_FOUND);
         }
 
-        // 1. 서킷 — 라우팅 키는 extractReferencePoses 와 같은 exerciseId 여야 같은 채널을 본다.
-        if (!exerciseAnalysisService.isAiReachable(exerciseId)) {
+        // 1. 서킷 — 라우팅 키는 추출 요청과 같은 exerciseId 여야 같은 채널을 본다.
+        if (!referencePoseExtractor.isAiReachable(exerciseId)) {
             log.warn("AI 서킷 OPEN — 기준 영상 업로드 거부 (exerciseId={})", exerciseId);
             throw new BusinessException(ErrorCode.REFERENCE_EXTRACTION_UNAVAILABLE);
         }
@@ -55,7 +55,7 @@ public class ReferenceVideoService {
         // 3. 트랜잭션 + 4. 커밋 뒤
         try {
             return adminExerciseService.attachReferenceVideo(exerciseId, relative, previous -> {
-                exerciseAnalysisService.extractReferencePoses(exerciseId, storage.aiPath(relative));
+                referencePoseExtractor.extract(exerciseId, storage.aiPath(relative));
                 if (previous != null && !previous.equals(relative)) {
                     storage.deleteQuietly(previous);
                 }

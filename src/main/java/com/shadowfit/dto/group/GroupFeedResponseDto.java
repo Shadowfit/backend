@@ -1,7 +1,6 @@
 package com.shadowfit.dto.group;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.shadowfit.service.group.FeedPhotoUrlSigner;
 import com.shadowfit.model.group.GroupEvent;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
@@ -64,15 +63,16 @@ public class GroupFeedResponseDto {
         @Schema(description = "응원 한마디 — 오래된 순, 회원당 하나", requiredMode = Schema.RequiredMode.REQUIRED)
         private List<EventCheerDto> cheers;
 
+        /** @param signedPayload 사진 주소에 서명을 붙인 payload — {@code event.getPayload()} 를 그대로 넘기면 사진이 403 이 된다 */
         public static Item of(GroupEvent event, ReactionSummaryDto summary, List<EventCheerDto> cheers,
-                              FeedPhotoUrlSigner photoUrls) {
+                              String signedPayload) {
             return Item.builder()
                     .id(event.getId())
                     .seq(event.getSeq())
                     .groupId(event.getGroup().getId())
                     .type(event.getEventType())
                     .senderId(event.getSender() != null ? event.getSender().getId() : null)
-                    .payload(photoUrls.signPayload(event.getPayload()))
+                    .payload(signedPayload)
                     .occurredAt(event.getCreatedAt())
                     .reactionSummary(summary)
                     .cheers(cheers == null ? List.of() : cheers)

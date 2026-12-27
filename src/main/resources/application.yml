@@ -208,7 +208,7 @@ spring:
       mail.smtp.writetimeout: 10000
 
   # @Async 풀(applicationTaskExecutor) 상한 — 문서 38 D6, 2026-12-02 결정.
-  # 지금 이 풀을 쓰는 것은 «운동 시작 → AI 에 분석 시작 알리기»(sendAnalysisRequestToFastApi) 하나다.
+  # 지금 이 풀을 쓰는 것은 «운동 시작 → AI 에 분석 시작 알리기»(AnalysisRequestSender) 하나다.
   # Boot 기본값은 큐 상한이 없어(Integer.MAX_VALUE) AI 가 느려지면 작업이 메모리에 무한히 쌓였다.
   # 큐가 차면 거절하지 않고 **그 요청을 처리하던 스레드가 직접 보낸다**(CallerRuns, AsyncConfig) — 유실 없이 시작 응답만
   # 느려지고, 그 느려짐이 클라이언트 쪽 역압이 된다. 큐 길이·caller-runs 횟수는 지표로 나간다.
@@ -463,7 +463,7 @@ management:
 # 버티도록(load-test-strategy.md §9.2 OPEN 항목, production-signal-checklist.md §2-3 재확인).
 #
 # 🔴 "instances.aiServer" 하나였던 것을 "configs.default"로 바꿨다(#556,
-# docs/decisions/circuit-breaker-worker-aggregation.md). ExerciseAnalysisService 가 이제
+# docs/decisions/circuit-breaker-worker-aggregation.md). AiWorkers 가 이제
 # "aiServer-0"·"aiServer-1"·"aiServer-2"(워커별)를 요청한다 — 이름을 여기 하드코딩하지
 # 않고 default 설정으로 두면, AI_WORKER_COUNT 가 바뀌어도(ai-channel-pool-hardening.md
 # §2-2 가 지적한 하드코딩 이원화와 같은 함정) 이 설정을 안 늘려도 새 워커가 같은 값을 받는다.
@@ -487,7 +487,7 @@ resilience4j:
       expoPush:
         baseConfig: default
         # 우리 요청이 틀린 것(4xx·규격 밖 응답)은 상대의 건강 신호가 아니다 —
-        # ExerciseAnalysisService.isClientRejection 과 같은 판단.
+        # AnalysisRequestSender.isClientRejection 과 같은 판단.
         ignoreExceptions:
           - com.shadowfit.service.notification.push.ExpoPushRejectedException
       # Spring→Gemini HTTP (report-generation-llm.md §14). default 상속 — 이유는 expoPush 와 같다: 상대가 죽어 있을 때
@@ -508,7 +508,7 @@ push:
     access-token: ${EXPO_ACCESS_TOKEN:}
     # 연결·읽기 타임아웃. 측정값이 아니라 **제약에서 온 값**이다: 아웃박스 lease 60s 안에서
     # 서킷이 OPEN 되기 전(슬라이딩 윈도 10건)까지의 실패 10 × 5s = 50s 가 들어와야 한다.
-    # 5s 는 그 제약을 만족하는 기존 값(ExerciseAnalysisService.GRPC_CALL_TIMEOUT_SECONDS)이라
+    # 5s 는 그 제약을 만족하는 기존 값(AiChannelPool.CALL_TIMEOUT_SECONDS)이라
     # 새 숫자를 만들지 않았다. Expo 응답 시간 분포는 실측이 없다 — 실기기 테스트 때 outbox_lag 로 본다.
     timeout-seconds: 5
 

@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.grpc.AnalysisSource;
 import com.shadowfit.grpc.SessionCompleteRequest;
 import com.shadowfit.model.exercise.Category;
@@ -66,7 +67,8 @@ class SessionAnalysisSourceTest {
     }
 
     private Session complete(Session session, SessionCompleteRequest.Builder request) {
-        sessionCompletionTx.applyComplete(request.setSessionId(session.getId()).build());
+        sessionCompletionTx.applyComplete(
+                AiCallbackMapper.toCompletion(request.setSessionId(session.getId()).build()));
         sessionRepository.flush();
         return sessionRepository.findById(session.getId()).orElseThrow();
     }

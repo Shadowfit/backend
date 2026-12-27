@@ -5,7 +5,7 @@ import com.shadowfit.dto.admin.AdminMemberSuspendRequestDto;
 import com.shadowfit.model.member.UserRole;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.notification.PushTokenRepository;
-import com.shadowfit.service.group.GroupSocketRegistry;
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import java.time.temporal.ChronoUnit;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -25,10 +25,11 @@ import com.shadowfit.model.moderation.ModerationStatus;
 import com.shadowfit.model.moderation.ReportReason;
 import com.shadowfit.model.moderation.ReportStatus;
 import com.shadowfit.model.moderation.ReportTargetType;
+import com.shadowfit.repository.group.EventCheerRepository;
+import com.shadowfit.repository.group.GroupEventRepository;
 import com.shadowfit.repository.moderation.ContentReportRepository;
 import com.shadowfit.repository.moderation.ModerationActionRepository;
-import com.shadowfit.service.group.FeedPhotoUrlSigner;
-import com.shadowfit.service.member.AdminMemberService;
+import com.shadowfit.service.photo.FeedPhotoUrlSigner;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,8 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.time.Clock;
 
 /**
@@ -55,11 +58,16 @@ import java.time.Clock;
 @RequiredArgsConstructor
 public class AdminModerationService {
 
+    public static final int MAX_PAGE_SIZE = 100;
+    public static final int DEFAULT_PAGE_SIZE = 20;
+
     private final EntityManager em;
     private final ContentReportRepository reportRepository;
     private final ModerationActionRepository actionRepository;
     private final ObjectMapper objectMapper;
     private final MemberRepository memberRepository;
+    private final GroupEventRepository groupEventRepository;
+    private final EventCheerRepository eventCheerRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PushTokenRepository pushTokenRepository;
     private final GroupSocketRegistry groupSocketRegistry;
@@ -69,7 +77,7 @@ public class AdminModerationService {
     /** 신고된 대상 목록 — 첫 신고가 오래된 것부터(오래 기다린 것을 먼저 본다). {@code type} 이 null 이면 전부. */
     @Transactional(readOnly = true)
     public PageResponse<AdminReportTargetDto> targets(ReportStatus status, ReportTargetType type, int page, int size) {
-        int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
+        int safeSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
         int safePage = PageResponse.safePage(page, safeSize);
         String where = " WHERE status = :status" + (type == null ? "" : " AND target_type = :type");
 
@@ -111,11 +119,18 @@ public class AdminModerationService {
             }
         }
 
+        // 줄마다 따로 읽으면 쿼리가 대상 수만큼 늘어난다(#1365) — 작성자와 대상을 종류별로 한 번에 읽는다.
+        Map<Long, Member> owners = byId(rows.stream().map(r -> ((Number) r[2]).longValue()).distinct().toList(),
+                memberRepository::findAllById, Member::getId);
+        Map<Long, GroupEvent> posts = byId(idsByType.getOrDefault(ReportTargetType.FEED_POST, List.of()),
+                groupEventRepository::findAllWithGroupByIdIn, GroupEvent::getId);
+        Map<Long, EventCheer> cheers = byId(cheerIds, eventCheerRepository::findAllWithGroupByIdIn, EventCheer::getId);
+
         List<AdminReportTargetDto> items = rows.stream().map(r -> {
             ReportTargetType t = ReportTargetType.valueOf((String) r[0]);
             long id = ((Number) r[1]).longValue();
-            Member owner = em.find(Member.class, ((Number) r[2]).longValue());
-            return describe(t, id, owner, t == ReportTargetType.CHEER ? reportedTexts.getOrDefault(id, List.of()) : List.of(),
+            Member owner = owners.get(((Number) r[2]).longValue());
+            return describe(t, id, owner, posts.get(id), cheers.get(id), t == ReportTargetType.CHEER ? reportedTexts.getOrDefault(id, List.of()) : List.of(),
                     ((Number) r[3]).longValue(),
                     reasons.getOrDefault(t + ":" + id, Map.of()), toTime(r[4]), toTime(r[5]));
         }).toList();
@@ -210,7 +225,7 @@ public class AdminModerationService {
 
     @Transactional(readOnly = true)
     public PageResponse<ModerationActionDto> actions(ReportTargetType type, Long targetId, int page, int size) {
-        int safeSize = size <= 0 ? AdminMemberService.DEFAULT_PAGE_SIZE : Math.min(size, AdminMemberService.MAX_PAGE_SIZE);
+        int safeSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
         int safePage = PageResponse.safePage(page, safeSize);
         var found = actionRepository.search(type, targetId, PageRequest.of(safePage, safeSize));
         return PageResponse.of(found.map(ModerationActionDto::from).getContent(), safePage, safeSize, found.getTotalElements());
@@ -238,14 +253,19 @@ public class AdminModerationService {
         log.info("관리자 검수 조치 — {} {} {}", action, type, targetId); // 누가: MDC actor(member_id)와 위 기록. 이메일은 로그에 안 남긴다
     }
 
-    private AdminReportTargetDto describe(ReportTargetType t, long id, Member owner, List<String> reportedTexts, long count,
+    /** id 로 한 번에 읽어 찾기 쉽게 묶는다. 이미 지워진 대상은 빠진다. id 가 없으면 쿼리를 보내지 않는다. */
+    private static <T> Map<Long, T> byId(List<Long> ids, Function<List<Long>, List<T>> load, Function<T, Long> idOf) {
+        return ids.isEmpty() ? Map.of() : load.apply(ids).stream().collect(Collectors.toMap(idOf, Function.identity()));
+    }
+
+    private AdminReportTargetDto describe(ReportTargetType t, long id, Member owner, GroupEvent e, EventCheer c,
+                                          List<String> reportedTexts, long count,
                                           Map<ReportReason, Long> reasons, LocalDateTime first, LocalDateTime last) {
         Long ownerId = owner == null ? null : owner.getId();
         String ownerName = owner == null ? null : owner.getUsername();
         LocalDateTime suspended = owner == null ? null : owner.getSuspendedUntil();
         return switch (t) {
             case FEED_POST -> {
-                GroupEvent e = em.find(GroupEvent.class, id);
                 if (e == null) {
                     yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, reportedTexts, null, null, count, reasons, first, last);
                 }
@@ -254,7 +274,6 @@ public class AdminModerationService {
                         text(p, "caption"), reportedTexts, photoUrls.sign(text(p, "photoUrl")), e.getModerationStatus(), count, reasons, first, last);
             }
             case CHEER -> {
-                EventCheer c = em.find(EventCheer.class, id);
                 if (c == null) {
                     yield new AdminReportTargetDto(t, id, false, ownerId, ownerName, suspended, null, null, null, reportedTexts, null, null, count, reasons, first, last);
                 }

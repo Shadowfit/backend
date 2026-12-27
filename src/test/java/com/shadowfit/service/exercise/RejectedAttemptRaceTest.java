@@ -3,9 +3,9 @@ package com.shadowfit.service.exercise;
 import com.shadowfit.dto.report.detailreport.RepDepthDto;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionReportResponseDto;
-import com.shadowfit.grpc.PoseDataRequest;
-import com.shadowfit.grpc.RejectedAttemptRequest;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
+import com.shadowfit.service.exercise.callback.RejectedAttemptReport;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.Status;
@@ -84,12 +84,12 @@ class RejectedAttemptRaceTest extends MySqlContainerSupport {
         jdbcTemplate.update("DELETE FROM users WHERE id = ?", member.getId());
     }
 
-    private RejectedAttemptRequest.Builder attempt(int attemptNumber) {
-        return RejectedAttemptRequest.newBuilder()
-                .setSessionId(session.getId()).setAttemptNumber(attemptNumber)
-                .setReason("DEPTH_NOT_CONFIRMED").setSyncRate(42.0)
-                .setMinKneeAngle(104.5).setTorsoTiltDeg(31.0).setTimestampSec(6.0)
-                .setJointCoordinates("[{\"index\":25,\"x\":0.5,\"y\":0.5,\"z\":0.0,\"visibility\":1.0}]");
+    private RejectedAttemptReport.RejectedAttemptReportBuilder attempt(int attemptNumber) {
+        return RejectedAttemptReport.builder()
+                .sessionId(session.getId()).attemptNumber(attemptNumber)
+                .reason("DEPTH_NOT_CONFIRMED").syncRate(42.0)
+                .minKneeAngle(104.5).torsoTiltDeg(31.0).timestampSec(6.0)
+                .jointCoordinates("[{\"index\":25,\"x\":0.5,\"y\":0.5,\"z\":0.0,\"visibility\":1.0}]");
     }
 
     private int rowCount() {
@@ -122,7 +122,7 @@ class RejectedAttemptRaceTest extends MySqlContainerSupport {
     void idempotentInsert_jsonColumn() {
         assertThat(rejectedAttemptService.save(attempt(1).build())).isTrue();
         assertThat(rejectedAttemptService.save(attempt(1).build())).isFalse();
-        assertThat(rejectedAttemptService.save(attempt(2).setMinKneeAngle(0.0).build())).isTrue();
+        assertThat(rejectedAttemptService.save(attempt(2).minKneeAngle(0.0).build())).isTrue();
 
         assertThat(rowCount()).isEqualTo(2);
         Map<String, Object> first = jdbcTemplate.queryForMap(
@@ -174,13 +174,13 @@ class RejectedAttemptRaceTest extends MySqlContainerSupport {
 
     /** rep 하나 = AI 배치 하나(프레임 5장 → 다운샘플 후 가장 깊은 1행). */
     private void sendRep(int repNumber, double syncRate, double startSec, double bottomKnee) {
-        List<PoseDataRequest> frames = new ArrayList<>();
+        List<PoseFrame> frames = new ArrayList<>();
         double[] knees = {160.0, 120.0, bottomKnee, 120.0, 160.0};
         for (int i = 0; i < knees.length; i++) {
-            frames.add(PoseDataRequest.newBuilder()
-                    .setRepNumber(repNumber).setTimestampSec(startSec + i * 0.3)
-                    .setJointCoordinates("[{\"index\":25,\"x\":0.5,\"y\":0.5}]")
-                    .setSyncRate(syncRate).setSmoothedKneeAngle(knees[i]).setTorsoTiltDeg(30.0)
+            frames.add(PoseFrame.builder()
+                    .repNumber(repNumber).timestampSec(startSec + i * 0.3)
+                    .jointCoordinates("[{\"index\":25,\"x\":0.5,\"y\":0.5}]")
+                    .syncRate(syncRate).smoothedKneeAngle(knees[i]).torsoTiltDeg(30.0)
                     .build());
         }
         poseDataService.savePoseDataBatch(session.getId(), frames);
@@ -190,11 +190,11 @@ class RejectedAttemptRaceTest extends MySqlContainerSupport {
     @DisplayName("완료 → precompute JSON(JSON 컬럼) → 리포트 — 평균은 모든 시도, 횟수는 인정 반복, 깊이에 counted=false 행")
     void completionAndReport_endToEnd() {
         sendRep(1, 82.0, 1.0, 80.0);
-        rejectedAttemptService.save(attempt(1).setSyncRate(42.0).setTimestampSec(4.0).build());
+        rejectedAttemptService.save(attempt(1).syncRate(42.0).timestampSec(4.0).build());
         sendRep(2, 88.0, 7.0, 78.0);
 
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
-                .setSessionId(session.getId()).setTotalReps(2).build());
+        sessionCompletionTx.applyComplete(SessionCompletion.builder()
+                .sessionId(session.getId()).totalReps(2).build());
 
         Map<String, Object> stats = jdbcTemplate.queryForMap(
                 "SELECT total_reps, avg_sync_rate, max_sync_rate, min_sync_rate FROM exercise_sessions WHERE id = ?",

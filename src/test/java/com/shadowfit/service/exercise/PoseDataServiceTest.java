@@ -2,7 +2,7 @@ package com.shadowfit.service.exercise;
 
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.ExerciseReference;
@@ -69,23 +69,23 @@ class PoseDataServiceTest {
                 .status(Status.IN_PROGRESS).totalReps(0).difficultyLevel(1).build());
     }
 
-    private PoseDataRequest frame(double timestampSec, double syncRate) {
+    private PoseFrame frame(double timestampSec, double syncRate) {
         return frame(timestampSec, syncRate, 0, 0.0);
     }
 
-    private PoseDataRequest frame(double timestampSec, double syncRate, int repNumber) {
+    private PoseFrame frame(double timestampSec, double syncRate, int repNumber) {
         return frame(timestampSec, syncRate, repNumber, 0.0);
     }
 
-    private PoseDataRequest frame(
+    private PoseFrame frame(
             double timestampSec, double syncRate, int repNumber, double smoothedKneeAngle) {
-        return PoseDataRequest.newBuilder()
-                .setTimestampSec(timestampSec)
-                .setJointCoordinates("{}")
-                .setSyncRate(syncRate)
-                .setRepNumber(repNumber)
-                .setSmoothedKneeAngle(smoothedKneeAngle)
-                .setFeedbackMessage("ok")
+        return PoseFrame.builder()
+                .timestampSec(timestampSec)
+                .jointCoordinates("{}")
+                .syncRate(syncRate)
+                .repNumber(repNumber)
+                .smoothedKneeAngle(smoothedKneeAngle)
+                .feedbackMessage("ok")
                 .build();
     }
 
@@ -103,8 +103,8 @@ class PoseDataServiceTest {
      * 어느 프레임을 남길지가 여기서 갈린다(§4-ㄹ). 상수로 채우면 선택 로직이 동률로 퇴화해
      * 검증되지 않으므로 그렇게 하지 않는다.
      */
-    private List<PoseDataRequest> realisticBatch(int repNumber, int frameCount, double syncRate) {
-        List<PoseDataRequest> frames = new java.util.ArrayList<>();
+    private List<PoseFrame> realisticBatch(int repNumber, int frameCount, double syncRate) {
+        List<PoseFrame> frames = new java.util.ArrayList<>();
         for (int i = 0; i < frameCount; i++) {
             // 앞 절반은 내려가고 뒤 절반은 올라온다 — V 자 궤적의 꼭짓점이 바닥이다.
             int fromBottom = Math.abs(i - frameCount / 2);
@@ -166,7 +166,7 @@ class PoseDataServiceTest {
     void savePoseDataBatch_downsampleFallsBackWhenAngleUnknown() {
         // proto3 라 구버전 AI 는 이 필드를 보내지 않는다. 고를 근거가 없으면 균등 샘플링으로
         // 떨어지므로 배포 순서를 맞추지 않아도 동작이 깨지지 않는다.
-        List<PoseDataRequest> legacy = new java.util.ArrayList<>();
+        List<PoseFrame> legacy = new java.util.ArrayList<>();
         for (int i = 0; i < 7; i++) {
             legacy.add(frame(i / 10.0, 65.0, 1)); // smoothedKneeAngle = 0.0
         }
@@ -205,8 +205,8 @@ class PoseDataServiceTest {
      * 않도록</b> 오프셋을 준다 — 여러 rep 을 이어 붙여 비교하는 아래 두 테스트에서 행을
      * 시각으로 식별해야 하기 때문이다.
      */
-    private List<PoseDataRequest> repFrames(int repNumber, int frameCount, double syncRate, double tOffset) {
-        List<PoseDataRequest> frames = new java.util.ArrayList<>();
+    private List<PoseFrame> repFrames(int repNumber, int frameCount, double syncRate, double tOffset) {
+        List<PoseFrame> frames = new java.util.ArrayList<>();
         for (int i = 0; i < frameCount; i++) {
             int fromBottom = Math.abs(i - frameCount / 2);
             frames.add(frame(tOffset + i / 10.0, syncRate, repNumber, 90.0 + fromBottom * 5.0));
@@ -251,7 +251,7 @@ class PoseDataServiceTest {
         clearRows();
 
         // B: ㄱ안 — 5 rep 을 한 요청으로(= 커밋 1회)
-        List<PoseDataRequest> merged = new java.util.ArrayList<>();
+        List<PoseFrame> merged = new java.util.ArrayList<>();
         for (int r = 0; r < repCount; r++) {
             merged.addAll(repFrames(r + 1, framesPerRep, 70.0, r * 10.0));
         }
@@ -289,7 +289,7 @@ class PoseDataServiceTest {
 
         clearRows();
 
-        List<PoseDataRequest> merged = new java.util.ArrayList<>();
+        List<PoseFrame> merged = new java.util.ArrayList<>();
         for (int r = 0; r < repCount; r++) {
             merged.addAll(repFrames(r + 1, framesPerRep, 70.0, r * 10.0));
         }
@@ -450,7 +450,7 @@ class PoseDataServiceTest {
     @Test
     @DisplayName("멱등 — 같은 배치를 두 번 보내도 행 수가 그대로다")
     void savePoseDataBatch_resend_isIdempotent() {
-        List<PoseDataRequest> batch = realisticBatch(1, 10, 70.0);
+        List<PoseFrame> batch = realisticBatch(1, 10, 70.0);
 
         poseDataService.savePoseDataBatch(session.getId(), batch);
         Integer afterFirst = jdbcTemplate.queryForObject(

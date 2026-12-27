@@ -1,6 +1,8 @@
 package com.shadowfit.service.group;
 
+import com.shadowfit.service.photo.FeedPhotoUrlSigner;
 import com.shadowfit.dto.group.EventCheerDto;
+import com.shadowfit.dto.group.GroupEventResponseDto;
 import com.shadowfit.dto.group.GroupFeedResponseDto;
 import com.shadowfit.dto.group.ReactionSummaryDto;
 import com.shadowfit.model.group.EventCheer;
@@ -77,10 +79,26 @@ public class GroupFeedService {
         Map<Long, List<EventCheerDto>> cheers = cheersOf(events, memberId, hidden);
 
         List<GroupFeedResponseDto.Item> items = events.stream()
-                .map(e -> GroupFeedResponseDto.Item.of(e, summaries.get(e.getId()), cheers.get(e.getId()), photoUrls))
+                .map(e -> GroupFeedResponseDto.Item.of(e, summaries.get(e.getId()), cheers.get(e.getId()),
+                        photoUrls.signPayload(e.getPayload())))
                 .toList();
         Long next = items.size() == safeSize ? items.get(items.size() - 1).getSeq() : null;
         return GroupFeedResponseDto.builder().items(items).nextBeforeSeq(next).build();
+    }
+
+    /** 재연결 백필 — {@code afterSeq} 뒤에 온 이벤트를 seq 오름차순으로 전부. */
+    @Transactional(readOnly = true)
+    public List<GroupEventResponseDto> eventsAfter(Long groupId, Long memberId, Long afterSeq) {
+        groupService.assertActiveMember(groupId, memberId);
+        // 차단 관계인 사람의 글은 빼고 준다(문서 40 R3) — 피드와 같은 규칙. 실시간 WS 이벤트는 앱이 거른다.
+        // 숨김·삭제된 글과 내가 신고한 글도 뺀다(문서 40 R2) — 피드와 같은 규칙.
+        return groupEventRepository.findVisibleAfter(groupId, afterSeq,
+                        com.shadowfit.service.member.MemberBlockService.forNotIn(
+                                memberBlockService.hiddenMemberIds(memberId)),
+                        com.shadowfit.service.member.MemberBlockService.forNotIn(reportedBy(memberId,
+                                com.shadowfit.model.moderation.ReportTargetType.FEED_POST))).stream()
+                .map(e -> GroupEventResponseDto.from(e, photoUrls.signPayload(e.getPayload())))
+                .toList();
     }
 
     /** 있으면 그대로, 없으면 만든다 — 어느 쪽이든 갱신된 요약(§4-5 ④). */

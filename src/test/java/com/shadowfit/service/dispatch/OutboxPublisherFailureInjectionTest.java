@@ -1,0 +1,589 @@
+package com.shadowfit.service.dispatch;
+
+import com.shadowfit.service.outbox.OutboxEventStore;
+import com.shadowfit.service.exercise.AnalysisStopService;
+import com.shadowfit.service.exercise.SessionReattachService;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.shadowfit.model.outbox.DispatchOutcome;
+import com.shadowfit.model.outbox.OutboxEvent;
+import com.shadowfit.model.outbox.OutboxStatus;
+import com.shadowfit.repository.outbox.OutboxEventRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 아웃박스 발행기 <b>실패 주입</b> 테스트 — 송신이 실패하거나 발행기가 도중에 죽는 상황에서
+ * 행이 어떤 상태로 남는지를 고정한다.
+ *
+ * <p>[왜 이 테스트가 필요한가] 아웃박스의 보장(유실 0 · 선점 만료 회수 · 중복 배달 시 상태
+ * 오염 방지)은 지금까지 <b>{@code OutboxPublisher} 의 주석에 설계로만</b> 있었다. 기존
+ * {@code OutboxEventRepositoryTest} 는 상태 전이 쿼리의 소유권 조건(CAS)만 검증하므로,
+ * <b>그 쿼리를 언제 어떤 순서로 부르는지</b>는 아무도 고정하고 있지 않았다. 리팩터링이 이
+ * 보장을 조용히 깨도 초록불이 뜬다({@code 28-remaining-work-plan.md} §2-7 «가»).
+ *
+ * <p>[어떻게 실패를 주입하나] 실패는 {@code stopAnalysis} 가 무엇을 돌려주느냐(또는 던지느냐)로
+ * 표현된다. AI 를 실제로 멈출 필요가 없다 — 발행기 입장에서 «AI 가 죽었다» 는 곧
+ * {@link DispatchOutcome#RETRY} 이고, «세션을 잃었다» 는 {@link DispatchOutcome#TERMINAL_FAILED}
+ * 이며, 송신이 던진 예외는 RETRY 와 같이 센다(#759). «발행기가 송신 뒤 상태를 못 적었다» 는
+ * 결과 기록 단계가 예외로 빠지는 것이다.
+ *
+ * <p>[H2 로 되는 이유] 선점 쿼리의 {@code FOR UPDATE SKIP LOCKED} 를 H2 가 <b>받는다</b>(2026-08-20
+ * 확인). 그래서 {@code dispatchPending()} 을 통째로 돌릴 수 있다. 다만 H2 가 <i>문법을 받는 것</i>과
+ * <i>MySQL 과 같은 행 잠금 의미를 갖는 것</i>은 다른 문제라, <b>발행기를 둘 이상 띄웠을 때 정말
+ * 서로 다른 행을 집는가</b>는 여기서 검증하지 않는다 — 그건 실 MySQL 이 필요하고 §2-7 «다» 로
+ * 열려 있다. 이 테스트가 고정하는 것은 <b>단일 발행기의 실패 처리 로직</b>이다.
+ *
+ * <p>[스케줄러를 끄는 이유] {@code scheduling.enabled=false} 로 자동 tick 을 막는다. 안 그러면
+ * 배경 tick 이 우리가 심어둔 행을 먼저 집어 가 단언이 흔들린다.
+ */
+@SpringBootTest
+@TestPropertySource(properties = {
+        "scheduling.enabled=false",
+        // 이 테스트는 gRPC 를 안 쓴다. 서버를 띄우면 컨텍스트가 무거워지고, 같은 JVM 에서
+        // 도는 «타이밍으로 판정하는» 테스트(GrpcServerDeadlineProbeTest 는 클라이언트가
+        // 포기한 뒤 저장이 완주하는지를 잰다)의 여유를 갉아먹는다. 실제로 그 판정이
+        // 흔들렸다 — 필요 없는 것은 안 띄운다.
+        "spring.grpc.server.enabled=false",
+        "outbox.publisher.max-retry=3",
+        "outbox.publisher.lock-timeout-seconds=60",
+        "outbox.publisher.batch-size=20"
+})
+@DisplayName("아웃박스 발행기 실패 주입 테스트")
+class OutboxPublisherFailureInjectionTest {
+
+    private static final long SESSION_ID = 4242L;
+    /** 이 발행기가 아닌 누군가 — 회수해 간 다른 인스턴스를 흉내낼 때 쓴다. */
+    private static final String OTHER_PUBLISHER = "pub-other";
+
+    @Autowired private OutboxPublisher publisher;
+    @Autowired private OutboxEventRepository outboxRepository;
+    @Autowired private PlatformTransactionManager transactionManager;
+
+    /**
+     * 결과 기록 단계 실패 주입용. 스파이라 평소엔 진짜 저장소 그대로 돈다 — 기록 실패를 심는 테스트만 stub 한다.
+     * 기본 차선 저장소를 이름으로 집는다(주간 리포트 차선 저장소도 같은 타입이다).
+     */
+    @MockitoSpyBean(name = "outboxEventStore") private OutboxEventStore outboxEventStore;
+
+    /**
+     * 발행기와 <b>같은 프로퍼티를 같은 기본값으로</b> 읽는다. 한도를 테스트에 상수로 박으면
+     * 설정이 바뀔 때 테스트가 «한도 초과» 가 아닌 상황을 재게 된다 — 실제로 한 번 그렇게 샜다.
+     */
+    @Value("${outbox.publisher.max-retry:10}") private int maxRetry;
+
+    /** 실패 주입 지점. 발행기가 보는 «바깥 세계» 는 이 한 메서드뿐이다. */
+    @MockitoBean private AnalysisStopService analysisStopService;
+    @MockitoBean private SessionReattachService sessionReattachService;
+
+    @BeforeEach
+    void clean() {
+        // @Transactional 을 안 건다 — 발행기의 상태 전이가 REQUIRES_NEW 라 별도 트랜잭션에서
+        // 커밋되고, 테스트 트랜잭션으로 감싸면 우리가 심은 행이 그쪽에서 안 보인다.
+        outboxRepository.deleteAll();
+    }
+
+    // ---------------------------------------------------------------------
+    // 행 심기 — 상태를 «만들어» 두고 발행기가 그것을 어떻게 다루는지 본다
+    // ---------------------------------------------------------------------
+
+    private OutboxEvent pending() {
+        return outboxRepository.saveAndFlush(OutboxEvent.stopAnalysis(SESSION_ID, "cid-test"));
+    }
+
+    private OutboxEvent pendingWithRetryCount(int retryCount) {
+        OutboxEvent e = OutboxEvent.stopAnalysis(SESSION_ID, "cid-test");
+        ReflectionTestUtils.setField(e, "retryCount", retryCount);
+        return outboxRepository.saveAndFlush(e);
+    }
+
+    /** 선점된 채 lease 가 만료된 행 — 이전 발행기가 송신 도중 죽고 남긴 모양. */
+    private OutboxEvent staleProcessing() {
+        OutboxEvent e = OutboxEvent.stopAnalysis(SESSION_ID, "cid-test");
+        ReflectionTestUtils.setField(e, "status", OutboxStatus.PROCESSING);
+        ReflectionTestUtils.setField(e, "lockedBy", "pub-dead");
+        ReflectionTestUtils.setField(e, "lockExpiresAt", LocalDateTime.now().minusSeconds(1));
+        return outboxRepository.saveAndFlush(e);
+    }
+
+    private OutboxEvent reload(OutboxEvent e) {
+        return outboxRepository.findById(e.getId()).orElseThrow();
+    }
+
+    @Nested
+    @DisplayName("이벤트 타입별 라우팅")
+    class EventTypeRouting {
+
+        /**
+         * dispatchOne 의 event-type switch(#581) 가 REATTACH_ANALYSIS 를
+         * {@code sessionReattachService.reattachFromOutbox} 로 보내는지만 본다 — 백오프·회수 등
+         * 나머지 발행기 동작은 이벤트 타입과 무관해 {@code WhenSendFails} 등 다른 Nested 가
+         * STOP_ANALYSIS 로 이미 고정했다.
+         */
+        @Test
+        @DisplayName("REATTACH_ANALYSIS 행은 reattachFromOutbox 로 라우팅된다")
+        void reattachAnalysis_routesToReattachFromOutbox() {
+            when(sessionReattachService.reattachFromOutbox(SESSION_ID)).thenReturn(DispatchOutcome.SENT);
+            OutboxEvent seeded = outboxRepository.saveAndFlush(
+                    OutboxEvent.reattachAnalysis(SESSION_ID, "cid-test"));
+
+            publisher.dispatchPending();
+
+            verify(sessionReattachService).reattachFromOutbox(SESSION_ID);
+            assertThat(reload(seeded).getStatus()).isEqualTo(OutboxStatus.SENT);
+        }
+    }
+
+    @Nested
+    @DisplayName("송신이 실패했을 때")
+    class WhenSendFails {
+
+        @Test
+        @DisplayName("RETRY 는 PENDING 으로 되돌리고 백오프를 걸어 다음 tick 이 즉시 다시 집지 않게 한다")
+        void retry_reschedulesWithBackoff() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+            OutboxEvent seeded = pending();
+
+            publisher.dispatchPending();
+
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus()).isEqualTo(OutboxStatus.PENDING);
+            assertThat(after.getRetryCount()).isEqualTo(1);
+            assertThat(after.getNextRetryAt())
+                    .as("백오프가 걸려야 다음 tick 이 즉시 다시 집지 않는다")
+                    .isAfter(LocalDateTime.now());
+            // 소유권 흔적이 지워져야 회수 대상으로도 안 잡힌다
+            assertThat(after.getLockedBy()).isNull();
+            assertThat(after.getLockExpiresAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("백오프가 걸린 행은 바로 다음 tick 에 안 집힌다 — 재시도 폭주 방지")
+        void backoff_actuallyDelaysNextPickup() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+            pending();
+
+            publisher.dispatchPending();   // 1회차 — 여기서 백오프가 걸린다
+            publisher.dispatchPending();   // 2회차 — 백오프 안이라 건너뛰어야 한다
+
+            verify(analysisStopService, org.mockito.Mockito.times(1)).stop(eq(SESSION_ID), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("백오프는 시도 횟수에 따라 2배씩 는다 (1s → 2s → 4s)")
+        void backoff_doubles() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+
+            // retryCount=0 이면 이번이 1번째 시도 → 1s, 1이면 2번째 → 2s, 2면 3번째 → 4s.
+            // 절대 시각이 아니라 «심은 시각으로부터의 간격» 으로 본다 — 벽시계에 의존하지 않으려는 것.
+            assertThat(backoffSecondsFor(0)).isEqualTo(1);
+            assertThat(backoffSecondsFor(1)).isEqualTo(2);
+            assertThat(backoffSecondsFor(2)).isEqualTo(4);
+        }
+
+        private long backoffSecondsFor(int retryCount) {
+            outboxRepository.deleteAll();
+            OutboxEvent seeded = pendingWithRetryCount(retryCount);
+            LocalDateTime before = LocalDateTime.now();
+
+            publisher.dispatchPending();
+
+            LocalDateTime nextAt = reload(seeded).getNextRetryAt();
+            // 초 단위로 반올림 — 실행에 걸린 밀리초가 경계를 흔들지 않게 한다
+            return Math.round(Duration.between(before, nextAt).toMillis() / 1000.0);
+        }
+
+        @Test
+        @DisplayName("재시도 한도를 넘기면 독 메시지로 보고 터미널 FAILED 로 종결한다")
+        void retryCapExceeded_goesTerminal() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+            // 이번 시도가 «한도 + 1» 번째가 되도록 심는다 (attempts = retryCount + 1)
+            OutboxEvent seeded = pendingWithRetryCount(maxRetry);
+
+            publisher.dispatchPending();
+
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus())
+                    .as("한도를 넘긴 행은 PENDING 으로 되돌아가면 안 된다 — 영원히 폴링을 먹는다")
+                    .isEqualTo(OutboxStatus.FAILED);
+            assertThat(after.getLockedBy()).isNull();
+        }
+
+        @Test
+        @DisplayName("TERMINAL_FAILED 는 한도와 무관하게 즉시 종결한다 — 재시도가 원리상 무의미하다")
+        void terminalFailure_skipsRetryEntirely() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
+                    .thenReturn(DispatchOutcome.TERMINAL_FAILED);
+            OutboxEvent seeded = pending();
+
+            publisher.dispatchPending();
+
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus()).isEqualTo(OutboxStatus.FAILED);
+            assertThat(after.getRetryCount())
+                    .as("재시도를 한 번도 쓰지 않아야 한다")
+                    .isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("송신(dispatch)이 예외를 던졌을 때 — #759")
+    class WhenDispatchThrows {
+
+        /**
+         * 예전 계약은 «예외가 나도 행은 PROCESSING 으로 남아 회수를 기다린다» 였다. 회수(claimStale)는 retryCount 를
+         * 안 올려서 영구 예외가 lease 주기마다 영원히 재처리됐다(#759). 이제 dispatch() 의 예외는 RETRY 와 같은 길이다.
+         */
+        @Test
+        @DisplayName("예외는 RETRY 로 센다 — PENDING 으로 되돌리고 retryCount 를 올리며 백오프를 건다")
+        void exception_countsAsRetry() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
+                    .thenThrow(new RuntimeException("송신 중 프로세스 이상"));
+            OutboxEvent seeded = pending();
+
+            publisher.dispatchPending();
+
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus()).isEqualTo(OutboxStatus.PENDING);
+            assertThat(after.getRetryCount())
+                    .as("회수 경로와 달리 한 번의 실패로 세어져야 한도에 걸린다")
+                    .isEqualTo(1);
+            assertThat(after.getNextRetryAt())
+                    .as("백오프가 걸려야 다음 tick 이 즉시 다시 집지 않는다")
+                    .isAfter(LocalDateTime.now());
+            assertThat(after.getLockedBy()).isNull();
+            assertThat(after.getLockExpiresAt()).isNull();
+            assertThat(after.getLastError())
+                    .as("관리자 화면이 «왜 실패했나» 를 보여 줄 수 있게 원인을 남긴다(문서 38 D2)")
+                    .isEqualTo("RuntimeException: 송신 중 프로세스 이상");
+        }
+
+        @Test
+        @DisplayName("영구 예외는 시도마다 retryCount 를 올리다 한도를 넘기면 FAILED 로 닫힌다 — 무한 재처리 없음")
+        void permanentException_endsFailedAfterMaxRetry() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
+                    .thenThrow(new NullPointerException("잘못된 페이로드 흉내"));
+            OutboxEvent seeded = pending();
+
+            // 시도 1..maxRetry 는 재시도로 세고, maxRetry+1 번째에서 닫힌다.
+            for (int attempt = 1; attempt <= maxRetry; attempt++) {
+                publisher.dispatchPending();
+                OutboxEvent after = reload(seeded);
+                assertThat(after.getStatus()).isEqualTo(OutboxStatus.PENDING);
+                assertThat(after.getRetryCount()).isEqualTo(attempt);
+                // 백오프를 기다리는 대신 당겨 둔다 — 여기서 재는 건 «세는가» 이지 «언제» 가 아니다.
+                ReflectionTestUtils.setField(after, "nextRetryAt", LocalDateTime.now().minusSeconds(1));
+                outboxRepository.saveAndFlush(after);
+            }
+            publisher.dispatchPending();
+
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus()).isEqualTo(OutboxStatus.FAILED);
+            assertThat(after.getLockedBy()).isNull();
+            verify(analysisStopService, times(maxRetry + 1)).stop(eq(SESSION_ID), anyBoolean());
+
+            // 닫힌 행은 더 안 집힌다
+            publisher.dispatchPending();
+            verify(analysisStopService, times(maxRetry + 1)).stop(eq(SESSION_ID), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("한 행이 터져도 같은 배치의 나머지는 계속 나간다")
+        void oneRowFailure_doesNotStopTheBatch() {
+            OutboxEvent first = pending();
+            OutboxEvent boom = outboxRepository.saveAndFlush(OutboxEvent.stopAnalysis(9999L, "cid-boom"));
+            OutboxEvent last = pending();
+
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(9999L), anyBoolean()))
+                    .thenThrow(new RuntimeException("이 행만 터진다"));
+
+            publisher.dispatchPending();
+
+            assertThat(reload(first).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(last).getStatus())
+                    .as("터진 행보다 뒤에 있어도 처리돼야 한다")
+                    .isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(boom).getStatus()).isEqualTo(OutboxStatus.PENDING);
+            assertThat(reload(boom).getRetryCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("tick 하나가 통째로 죽어도 예외가 밖으로 새지 않는다 — 스케줄러가 작업을 영구 중단시킨다")
+        void tickSwallowsExceptions() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
+                    .thenThrow(new RuntimeException("무엇이든"));
+            pending();
+
+            // 예외가 새면 여기서 테스트가 실패한다
+            publisher.dispatchPending();
+        }
+    }
+
+    @Nested
+    @DisplayName("결과 기록 단계가 예외를 던졌을 때 — 발행기가 송신 뒤 상태를 못 적은 것과 같다")
+    class WhenRecordingFails {
+
+        /** 결과 기록은 DB 쓰기다 — 여기가 터지면 retryCount 도 못 올린다. 기존 계약(회수 대기)을 그대로 둔다. */
+        @Test
+        @DisplayName("SENT 기록이 터지면 행은 유실되지 않고 PROCESSING 으로 남아 회수를 기다린다")
+        void recordSentThrows_leavesRowRecoverable() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            doThrow(new RuntimeException("DB 쓰기 실패 흉내"))
+                    .when(outboxEventStore).recordSentBatch(any(), anyString(), any());
+            OutboxEvent seeded = pending();
+
+            publisher.dispatchPending();
+
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus())
+                    .as("PENDING 으로 되돌리면 «송신됐는지 모르는 행» 을 즉시 다시 보내게 된다")
+                    .isEqualTo(OutboxStatus.PROCESSING);
+            assertThat(after.getRetryCount()).isZero();
+            assertThat(after.getLockExpiresAt())
+                    .as("만료 시각이 있어야 회수될 수 있다")
+                    .isNotNull();
+        }
+
+        @Test
+        @DisplayName("dispatch 예외 뒤 재시도 기록마저 터지면 옛 길로 떨어진다 — PROCESSING 으로 남아 회수, 행은 안 잃는다")
+        void exceptionThenRecordRetryThrows_fallsBackToReclaim() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
+                    .thenThrow(new RuntimeException("송신 예외"));
+            doThrow(new RuntimeException("DB 쓰기 실패 흉내"))
+                    .when(outboxEventStore).recordRetry(anyLong(), anyString(), any(), any());
+            OutboxEvent seeded = pending();
+
+            publisher.dispatchPending();
+
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus()).isEqualTo(OutboxStatus.PROCESSING);
+            assertThat(after.getLockExpiresAt()).isNotNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("종료 알림의 «보냄» 을 모아 적을 때 (#573)")
+    class WhenRecordingInBatch {
+
+        private OutboxEvent stop(long sessionId) {
+            return outboxRepository.saveAndFlush(OutboxEvent.stopAnalysis(sessionId, "cid-test"));
+        }
+
+        @Test
+        @DisplayName("한 배치의 종료 알림은 커밋 한 번으로 적고, 재시도할 행은 섞이지 않는다")
+        void stops_areRecordedOnce_andRetryStaysOut() {
+            OutboxEvent a = stop(1L);
+            OutboxEvent failing = stop(2L);
+            OutboxEvent b = stop(3L);
+            when(analysisStopService.stop(anyLong(), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(2L), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+
+            publisher.dispatchPending();
+
+            verify(outboxEventStore, org.mockito.Mockito.times(1)).recordSentBatch(any(), anyString(), any());
+            verify(outboxEventStore, never()).recordSent(anyLong(), anyString(), any());
+            assertThat(reload(a).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(b).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(failing).getStatus()).isEqualTo(OutboxStatus.PENDING);
+        }
+
+        @Test
+        @DisplayName("종료 알림이 아니면 행마다 바로 적는다 — 푸시 중복을 늘리지 않으려는 구분")
+        void otherTypes_areRecordedPerRow() {
+            when(sessionReattachService.reattachFromOutbox(SESSION_ID)).thenReturn(DispatchOutcome.SENT);
+            outboxRepository.saveAndFlush(OutboxEvent.reattachAnalysis(SESSION_ID, "cid-test"));
+
+            publisher.dispatchPending();
+
+            verify(outboxEventStore).recordSent(anyLong(), anyString(), any());
+            verify(outboxEventStore, never()).recordSentBatch(any(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("모으는 사이 남이 회수한 행은 덮지 않고, 나머지는 적는다")
+        void rowTakenByOther_isNotOverwritten() {
+            OutboxEvent taken = stop(1L);
+            OutboxEvent mine = stop(2L);
+            when(analysisStopService.stop(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(2L), anyBoolean())).thenAnswer(inv -> {
+                new TransactionTemplate(transactionManager).executeWithoutResult(tx -> outboxRepository.markProcessing(
+                        java.util.List.of(taken.getId()), OTHER_PUBLISHER, LocalDateTime.now().plusMinutes(1)));
+                return DispatchOutcome.SENT;
+            });
+
+            publisher.dispatchPending();
+
+            assertThat(reload(mine).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(taken).getStatus()).isEqualTo(OutboxStatus.PROCESSING);
+            assertThat(reload(taken).getLockedBy()).isEqualTo(OTHER_PUBLISHER);
+        }
+
+        @Test
+        @DisplayName("lease 의 절반을 넘기면 배치 끝을 안 기다리고 적는다 — 느린 날 앞쪽 행을 잃지 않는다")
+        void slowBatch_flushesEarly() {
+            OutboxEvent first = stop(1L);
+            stop(2L);
+            java.util.concurrent.atomic.AtomicLong slept = new java.util.concurrent.atomic.AtomicLong();
+            org.mockito.Mockito.doAnswer(inv -> LocalDateTime.now().plusSeconds(slept.get()))
+                    .when(outboxEventStore).now();
+            when(analysisStopService.stop(eq(1L), anyBoolean())).thenAnswer(inv -> {
+                slept.set(31); // lease 60초의 절반을 막 넘김
+                return DispatchOutcome.SENT;
+            });
+            java.util.concurrent.atomic.AtomicReference<OutboxStatus> seen = new java.util.concurrent.atomic.AtomicReference<>();
+            when(analysisStopService.stop(eq(2L), anyBoolean())).thenAnswer(inv -> {
+                seen.set(reload(first).getStatus());
+                return DispatchOutcome.SENT;
+            });
+
+            publisher.dispatchPending();
+
+            assertThat(seen.get()).isEqualTo(OutboxStatus.SENT);
+        }
+
+        @Test
+        @DisplayName("배치 도중 정상 종료되면 이미 보낸 행은 적고, 안 보낸 행만 반납한다")
+        void shutdownMidBatch_recordsDeliveredFirst() {
+            OutboxEvent delivered = stop(1L);
+            OutboxEvent notYet = stop(2L);
+            when(analysisStopService.stop(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(2L), anyBoolean())).thenAnswer(inv -> {
+                ReflectionTestUtils.invokeMethod(publisher, "releaseLeaseOnShutdown");
+                return DispatchOutcome.RETRY;
+            });
+
+            publisher.dispatchPending();
+
+            assertThat(reload(delivered).getStatus()).isEqualTo(OutboxStatus.SENT);
+            assertThat(reload(notYet).getStatus()).isEqualTo(OutboxStatus.PENDING);
+        }
+    }
+
+    @Nested
+    @DisplayName("선점이 만료된 행을 회수할 때")
+    class WhenReclaimingStaleLease {
+
+        @Test
+        @DisplayName("만료된 PROCESSING 을 회수해 다시 보낸다")
+        void staleLease_isReclaimed() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            OutboxEvent seeded = staleProcessing();
+
+            publisher.dispatchPending();
+
+            assertThat(reload(seeded).getStatus()).isEqualTo(OutboxStatus.SENT);
+        }
+
+        @Test
+        @DisplayName("아직 살아 있는 lease 는 건드리지 않는다 — 남이 송신 중인 행을 가로채면 불필요한 중복이 난다")
+        void liveLease_isLeftAlone() {
+            OutboxEvent e = OutboxEvent.stopAnalysis(SESSION_ID, "cid-test");
+            ReflectionTestUtils.setField(e, "status", OutboxStatus.PROCESSING);
+            ReflectionTestUtils.setField(e, "lockedBy", OTHER_PUBLISHER);
+            ReflectionTestUtils.setField(e, "lockExpiresAt", LocalDateTime.now().plusMinutes(5));
+            OutboxEvent seeded = outboxRepository.saveAndFlush(e);
+
+            publisher.dispatchPending();
+
+            verify(analysisStopService, never()).stop(eq(SESSION_ID), anyBoolean());
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus()).isEqualTo(OutboxStatus.PROCESSING);
+            assertThat(after.getLockedBy()).isEqualTo(OTHER_PUBLISHER);
+        }
+
+        /**
+         * 이슈 #152 회귀 고정.
+         *
+         * <p>회수분은 «이미 한 번 나갔을 수 있는» 행이라, AI 가 {@code success=false} 로 답해도
+         * 그것이 «세션을 잃었다» 가 아니라 «첫 송신이 이미 처리했다» 일 수 있다. 그 구분을
+         * 수신부가 하려면 <b>발행기가 회수분임을 알려줘야</b> 한다. 이 플래그가 빠지면 진행
+         * 중인 세션이 FAILED 로 걷어내진다 — 고쳐진 지점이라 여기서 못박는다.
+         */
+        @Test
+        @DisplayName("회수분은 possiblyRedelivered=true 로 보낸다 (#152)")
+        void reclaimed_isMarkedAsPossiblyRedelivered() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
+                    .thenReturn(DispatchOutcome.TERMINAL_FAILED);
+            staleProcessing();
+
+            publisher.dispatchPending();
+
+            verify(analysisStopService).stop(SESSION_ID, true);
+        }
+
+        @Test
+        @DisplayName("신규분은 possiblyRedelivered=false 로 보낸다 — 회수분과 섞이면 진짜 유실을 못 본다")
+        void freshRow_isNotMarkedAsRedelivered() {
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            pending();
+
+            publisher.dispatchPending();
+
+            verify(analysisStopService).stop(SESSION_ID, false);
+        }
+    }
+
+    @Nested
+    @DisplayName("송신 중에 소유권을 잃었을 때")
+    class WhenLeaseLost {
+
+        /**
+         * 발행기는 트랜잭션 <b>밖</b>에서 송신하므로 그 사이 lease 가 만료되면 다른 발행기가
+         * 같은 행을 회수해 간다. 그때 원래 발행기가 결과를 쓰면 새 소유자의 진행을 덮어쓴다.
+         *
+         * <p>송신 도중 다른 발행기가 가로채는 상황을 «송신 부수효과» 로 만든다 — 실제로 두
+         * 발행기를 띄우지 않고도 같은 조건이 된다.
+         */
+        @Test
+        @DisplayName("결과를 쓰지 않고 물러난다 — 새 소유자의 상태를 덮어쓰지 않는다")
+        void doesNotOverwriteNewOwner() {
+            OutboxEvent seeded = pending();
+
+            doAnswer(invocation -> {
+                // 송신하는 «동안» 다른 발행기가 회수해 갔다.
+                // 트랜잭션으로 감싸는 이유: @Modifying 쿼리는 트랜잭션이 없으면 던진다. 여기서
+                // 던지면 dispatchBatch 가 그것을 «행 처리 실패» 로 잡아버려, 정작 재려던
+                // 소유권 상실 경로가 아니라 예외 경로를 테스트하게 된다.
+                new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                        outboxRepository.markProcessing(
+                                List.of(seeded.getId()), OTHER_PUBLISHER, LocalDateTime.now().plusMinutes(5)));
+                return DispatchOutcome.SENT;
+            }).when(analysisStopService).stop(eq(SESSION_ID), anyBoolean());
+
+            publisher.dispatchPending();
+
+            OutboxEvent after = reload(seeded);
+            assertThat(after.getStatus())
+                    .as("새 소유자가 아직 송신 중인데 SENT 로 덮으면 그쪽 진행이 망가진다")
+                    .isEqualTo(OutboxStatus.PROCESSING);
+            assertThat(after.getLockedBy()).isEqualTo(OTHER_PUBLISHER);
+        }
+    }
+}

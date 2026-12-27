@@ -15,6 +15,7 @@ import com.shadowfit.repository.group.GroupRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -66,6 +67,9 @@ public class GroupInvitationService {
                 .toList();
     }
 
+    // READ COMMITTED — 기본이면 초대를 읽을 때 스냅숏이 고정돼, 모임 잠금을 기다리는 동안 커밋된 «먼저 누른 수락» 을 admit 이 못 보고
+    // 또 INSERT 해 500 이 난다(2026-12-27, StaleReadAfterLockRaceTest).
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void accept(Long invitationId, Long inviteeId) {
         GroupInvitation invitation = getRespondableInvitation(invitationId, inviteeId);
 

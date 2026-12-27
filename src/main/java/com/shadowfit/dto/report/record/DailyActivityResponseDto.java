@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.record;
 
+import com.shadowfit.model.report.Mood;
 import com.shadowfit.dto.report.detailreport.ExerciseSessionDto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;

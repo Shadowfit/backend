@@ -1,6 +1,5 @@
 package com.shadowfit.model.report;
 
-import com.shadowfit.dto.report.record.Mood;
 import com.shadowfit.model.member.Member;
 import jakarta.persistence.*;
 import lombok.*;
@@ -15,7 +14,6 @@ import java.time.LocalDate;
 @Table(name = "daily_logs", uniqueConstraints = {
         @UniqueConstraint(columnNames = {"member_id", "log_date"})})
 @Getter
-@Setter
 @Builder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor

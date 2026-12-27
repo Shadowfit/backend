@@ -3,7 +3,7 @@ package com.shadowfit.service.notification;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.notification.NotificationDto;
-import com.shadowfit.service.group.GroupSocketRegistry;
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

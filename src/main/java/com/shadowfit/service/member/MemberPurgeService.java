@@ -8,7 +8,7 @@ import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.outbox.OutboxEvent;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.service.exercise.PoseDataCleanupService;
-import com.shadowfit.service.group.FeedPhotoStorage;
+import com.shadowfit.service.photo.FeedPhotoStorage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

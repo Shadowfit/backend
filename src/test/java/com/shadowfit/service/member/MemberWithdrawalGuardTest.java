@@ -1,7 +1,7 @@
 package com.shadowfit.service.member;
 
 import com.shadowfit.global.error.BusinessException;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
@@ -207,10 +207,10 @@ class MemberWithdrawalGuardTest {
         Long sessionId = startedSession();   // startTime = 5분 전
 
         poseDataService.savePoseDataBatch(sessionId, List.of(
-                PoseDataRequest.newBuilder()
-                        .setTimestampSec(0.1).setJointCoordinates("{}")
-                        .setSyncRate(70.0).setRepNumber(1)
-                        .setSmoothedKneeAngle(120.0).setFeedbackMessage("ok")
+                PoseFrame.builder()
+                        .timestampSec(0.1).jointCoordinates("{}")
+                        .syncRate(70.0).repNumber(1)
+                        .smoothedKneeAngle(120.0).feedbackMessage("ok")
                         .build()));
 
         assertThatThrownBy(() -> memberService.deleteAccount(member.getEmail()))

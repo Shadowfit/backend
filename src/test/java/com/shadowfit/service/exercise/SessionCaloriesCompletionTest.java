@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.grpc.SessionCompleteRequest;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
@@ -61,11 +62,11 @@ class SessionCaloriesCompletionTest {
     }
 
     private void complete(Session session, double aiCalories) {
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
+        sessionCompletionTx.applyComplete(AiCallbackMapper.toCompletion(SessionCompleteRequest.newBuilder()
                 .setSessionId(session.getId())
                 .setTotalReps(5)
                 .setCaloriesBurned(aiCalories)
-                .build());
+                .build()));
         sessionRepository.flush();
     }
 

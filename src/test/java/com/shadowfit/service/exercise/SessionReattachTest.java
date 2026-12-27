@@ -2,7 +2,7 @@ package com.shadowfit.service.exercise;
 
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Session;
@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 세션 재부착 검증 (이슈 #59 2단계).
  *
  * <p>여기서 보는 것은 <b>재부착 허용 판정과 rep 카운트 복원</b>이다 — gRPC 송신
- * ({@code ExerciseAnalysisService.reattachSession})은 AI 서버가 필요해 이 테스트의 범위가 아니다.
+ * ({@code SessionReattachService.reattachSession})은 AI 서버가 필요해 이 테스트의 범위가 아니다.
  * AI 쪽 멱등 가드는 ai-server {@code tests/test_session_reattach.py}.
  *
  * <p>핵심 회귀 대상은 "타임아웃 기준을 지났는데 아직 IN_PROGRESS 인 틈"이다. 스케줄러가 1분마다
@@ -106,13 +106,13 @@ class SessionReattachTest {
         return session(owner, LocalDateTime.now(), Status.IN_PROGRESS, null);
     }
 
-    private PoseDataRequest frame(int repNumber, double timestampSec, double syncRate) {
-        return PoseDataRequest.newBuilder()
-                .setRepNumber(repNumber)
-                .setTimestampSec(timestampSec)
-                .setJointCoordinates("{}")
-                .setSyncRate(syncRate)
-                .setFeedbackMessage("ok")
+    private PoseFrame frame(int repNumber, double timestampSec, double syncRate) {
+        return PoseFrame.builder()
+                .repNumber(repNumber)
+                .timestampSec(timestampSec)
+                .jointCoordinates("{}")
+                .syncRate(syncRate)
+                .feedbackMessage("ok")
                 .build();
     }
 
@@ -281,9 +281,9 @@ class SessionReattachTest {
             // proto3 라 미전송 필드는 0 이고 컬럼 DEFAULT 도 0 이다. 배포 순서를 맞추지 않아도 된다.
             Session s = inProgressSession();
             poseDataService.savePoseDataBatch(s.getId(), List.of(
-                    PoseDataRequest.newBuilder()
-                            .setTimestampSec(0.1).setJointCoordinates("{}")
-                            .setSyncRate(70.0).setFeedbackMessage("ok").build()));
+                    PoseFrame.builder()
+                            .timestampSec(0.1).jointCoordinates("{}")
+                            .syncRate(70.0).feedbackMessage("ok").build()));
 
             assertThat(poseDataRepository.findMaxRepNumberBySessionId(s.getId(), s.getStartTime())).isZero();
         }

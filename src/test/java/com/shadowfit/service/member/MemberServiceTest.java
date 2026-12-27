@@ -63,7 +63,7 @@ class MemberServiceTest {
     @Mock private MemberPurgeService memberPurgeService;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private com.shadowfit.repository.notification.PushTokenRepository pushTokenRepository;
-    @Mock private com.shadowfit.service.group.GroupWithdrawalService groupWithdrawalService;
+    @Mock private GroupDetachment groupDetachment;
     @Mock private ConsentService consentService;
     @Mock private com.shadowfit.repository.member.MemberErasureRepository memberErasureRepository;
 
@@ -88,7 +88,7 @@ class MemberServiceTest {
                 sessionRepository, memberPurgeService, passwordEncoder,
                 new com.shadowfit.global.security.jwt.RefreshTokenHasher(),
                 new LoginAttemptLimiter(new AuthRateLimitProperties()), pushTokenRepository,
-                groupWithdrawalService, consentService, new com.shadowfit.service.moderation.ProfanityFilter(), java.time.Clock.systemDefaultZone(), memberErasureRepository);
+                groupDetachment, consentService, new com.shadowfit.service.moderation.ProfanityFilter(), java.time.Clock.systemDefaultZone(), memberErasureRepository);
     }
 
     @Nested
@@ -392,7 +392,7 @@ class MemberServiceTest {
             // MemberWithdrawalGuardTest(실제 DB) 몫이고, 여기 관심사는 삭제 이벤트 적재다.
             when(memberRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(member));
             when(sessionRepository.findIdsByMemberId(1L)).thenReturn(List.of(101L, 102L));
-            when(groupWithdrawalService.detachMember(1L)).thenReturn(List.of("a.jpg"));
+            when(groupDetachment.detachMember(1L)).thenReturn(List.of("a.jpg"));
 
             memberService.deleteAccount(EMAIL);
 

@@ -10,7 +10,6 @@ import com.shadowfit.model.exercise.RejectedAttemptReason;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.SquatDepthMode;
 import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
-import com.shadowfit.service.exercise.ReferenceDepth;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

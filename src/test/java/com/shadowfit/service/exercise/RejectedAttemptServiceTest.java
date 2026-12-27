@@ -1,8 +1,9 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.RejectedAttemptRequest;
+import com.shadowfit.service.exercise.callback.RejectedAttemptReport;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.RejectedAttempt;
@@ -68,16 +69,16 @@ class RejectedAttemptServiceTest {
                 .status(Status.IN_PROGRESS).build());
     }
 
-    private RejectedAttemptRequest.Builder attempt(int attemptNumber) {
-        return RejectedAttemptRequest.newBuilder()
-                .setSessionId(session.getId())
-                .setAttemptNumber(attemptNumber)
-                .setReason("DEPTH_NOT_CONFIRMED")
-                .setSyncRate(46.5)
-                .setMinKneeAngle(101.5)
-                .setTorsoTiltDeg(28.0)
-                .setTimestampSec(12.4)
-                .setJointCoordinates("[{\"index\":25,\"x\":0.5,\"y\":0.5}]");
+    private RejectedAttemptReport.RejectedAttemptReportBuilder attempt(int attemptNumber) {
+        return RejectedAttemptReport.builder()
+                .sessionId(session.getId())
+                .attemptNumber(attemptNumber)
+                .reason("DEPTH_NOT_CONFIRMED")
+                .syncRate(46.5)
+                .minKneeAngle(101.5)
+                .torsoTiltDeg(28.0)
+                .timestampSec(12.4)
+                .jointCoordinates("[{\"index\":25,\"x\":0.5,\"y\":0.5}]");
     }
 
     private List<RejectedAttempt> stored() {
@@ -113,7 +114,7 @@ class RejectedAttemptServiceTest {
     void idempotent() {
         assertThat(rejectedAttemptService.save(attempt(1).build())).isTrue();
         // 재전송 — 값이 달라도(재채점 등) 첫 저장을 보존한다
-        assertThat(rejectedAttemptService.save(attempt(1).setSyncRate(10.0).build())).isFalse();
+        assertThat(rejectedAttemptService.save(attempt(1).syncRate(10.0).build())).isFalse();
         assertThat(rejectedAttemptService.save(attempt(2).build())).isTrue();
 
         assertThat(stored()).extracting(RejectedAttempt::getAttemptNo).containsExactlyInAnyOrder(1, 2);
@@ -125,7 +126,7 @@ class RejectedAttemptServiceTest {
     @Test
     @DisplayName("무릎각 0(proto3 미전송)은 «미상» 이라 NULL, 좌표가 비면 NULL")
     void zeroKneeAndBlankJoints_storedAsNull() {
-        rejectedAttemptService.save(attempt(1).setMinKneeAngle(0.0).setJointCoordinates("").build());
+        rejectedAttemptService.save(attempt(1).minKneeAngle(0.0).jointCoordinates("").build());
 
         RejectedAttempt row = stored().get(0);
         assertThat(row.getMinKneeAngle()).isNull();
@@ -135,7 +136,7 @@ class RejectedAttemptServiceTest {
     @Test
     @DisplayName("SPLIT_STANCE 도 받는다")
     void splitStance() {
-        rejectedAttemptService.save(attempt(1).setReason("SPLIT_STANCE").build());
+        rejectedAttemptService.save(attempt(1).reason("SPLIT_STANCE").build());
 
         assertThat(stored().get(0).getReason()).isEqualTo(RejectedAttemptReason.SPLIT_STANCE);
     }
@@ -146,10 +147,10 @@ class RejectedAttemptServiceTest {
         assertThatThrownBy(() -> rejectedAttemptService.save(attempt(0).build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
-        assertThatThrownBy(() -> rejectedAttemptService.save(attempt(1).setReason("TOO_FAST").build()))
+        assertThatThrownBy(() -> rejectedAttemptService.save(attempt(1).reason("TOO_FAST").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
-        assertThatThrownBy(() -> rejectedAttemptService.save(attempt(1).setReason("").build()))
+        assertThatThrownBy(() -> rejectedAttemptService.save(attempt(1).reason("").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_INPUT_VALUE);
 
@@ -159,17 +160,17 @@ class RejectedAttemptServiceTest {
     @Test
     @DisplayName("범위 위반(싱크로율·시각·각도·좌표 JSON)은 DATA_INTEGRITY_VIOLATION — 행이 안 생긴다")
     void outOfRange_rejected() {
-        List<RejectedAttemptRequest> bad = List.of(
-                attempt(1).setSyncRate(100.5).build(),
-                attempt(1).setSyncRate(-1.0).build(),
-                attempt(1).setSyncRate(Double.NaN).build(),
-                attempt(1).setTimestampSec(-0.1).build(),
-                attempt(1).setTimestampSec(PoseDataValidationGate.MAX_TIMESTAMP_SEC + 0.5).build(),
-                attempt(1).setMinKneeAngle(-5.0).build(),
-                attempt(1).setMinKneeAngle(181.0).build(),
-                attempt(1).setTorsoTiltDeg(-1.0).build(),
-                attempt(1).setJointCoordinates("{이건 JSON 이 아님").build());
-        for (RejectedAttemptRequest request : bad) {
+        List<RejectedAttemptReport> bad = List.of(
+                attempt(1).syncRate(100.5).build(),
+                attempt(1).syncRate(-1.0).build(),
+                attempt(1).syncRate(Double.NaN).build(),
+                attempt(1).timestampSec(-0.1).build(),
+                attempt(1).timestampSec(PoseDataValidationGate.MAX_TIMESTAMP_SEC + 0.5).build(),
+                attempt(1).minKneeAngle(-5.0).build(),
+                attempt(1).minKneeAngle(181.0).build(),
+                attempt(1).torsoTiltDeg(-1.0).build(),
+                attempt(1).jointCoordinates("{이건 JSON 이 아님").build());
+        for (RejectedAttemptReport request : bad) {
             assertThatThrownBy(() -> rejectedAttemptService.save(request))
                     .as(request.toString())
                     .isInstanceOf(BusinessException.class)
@@ -181,14 +182,14 @@ class RejectedAttemptServiceTest {
     @Test
     @DisplayName("경계값(싱크로율 0·100, 시각 0)은 받는다")
     void boundaries_accepted() {
-        assertThat(rejectedAttemptService.save(attempt(1).setSyncRate(0.0).setTimestampSec(0.0).build())).isTrue();
-        assertThat(rejectedAttemptService.save(attempt(2).setSyncRate(100.0).build())).isTrue();
+        assertThat(rejectedAttemptService.save(attempt(1).syncRate(0.0).timestampSec(0.0).build())).isTrue();
+        assertThat(rejectedAttemptService.save(attempt(2).syncRate(100.0).build())).isTrue();
     }
 
     @Test
     @DisplayName("세션이 없으면 SESSION_NOT_FOUND")
     void unknownSession() {
-        assertThatThrownBy(() -> rejectedAttemptService.save(attempt(1).setSessionId(987654L).build()))
+        assertThatThrownBy(() -> rejectedAttemptService.save(attempt(1).sessionId(987654L).build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.SESSION_NOT_FOUND);
     }
@@ -202,7 +203,7 @@ class RejectedAttemptServiceTest {
                     .startTime(LocalDateTime.now().minusMinutes(3))
                     .status(ended).build());
 
-            boolean saved = rejectedAttemptService.save(attempt(1).setSessionId(endedSession.getId()).build());
+            boolean saved = rejectedAttemptService.save(attempt(1).sessionId(endedSession.getId()).build());
 
             assertThat(saved).as(ended.name()).isFalse();
             assertThat(rejectedAttemptRepository.countBySessionId(endedSession.getId())).as(ended.name()).isZero();
@@ -233,7 +234,7 @@ class RejectedAttemptServiceTest {
                 .startTime(LocalDateTime.now().minusMinutes(3))
                 .status(Status.IN_PROGRESS).build());
 
-        boolean saved = rejectedAttemptService.save(attempt(1).setSessionId(countOnlySession.getId()).build());
+        boolean saved = rejectedAttemptService.save(attempt(1).sessionId(countOnlySession.getId()).build());
 
         assertThat(saved).isFalse();
         assertThat(rejectedAttemptRepository.countBySessionId(countOnlySession.getId())).isZero();

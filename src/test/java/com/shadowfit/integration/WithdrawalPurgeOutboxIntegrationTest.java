@@ -14,7 +14,7 @@ import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
-import com.shadowfit.service.exercise.OutboxPublisher;
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.member.MemberService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

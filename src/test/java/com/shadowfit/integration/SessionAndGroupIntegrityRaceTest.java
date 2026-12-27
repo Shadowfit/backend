@@ -5,7 +5,7 @@ import com.shadowfit.dto.login.LoginRequestDto;
 import com.shadowfit.dto.login.ReissueRequestDto;
 import com.shadowfit.global.security.ws.JwtHandshakeInterceptor;
 import com.shadowfit.grpc.ExerciseServiceGrpc;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.grpc.StopRequest;
 import com.shadowfit.grpc.StopResponse;
 import com.shadowfit.model.exercise.*;
@@ -17,6 +17,7 @@ import com.shadowfit.repository.member.*;
 import com.shadowfit.service.exercise.*;
 import com.shadowfit.service.group.*;
 import com.shadowfit.service.member.*;
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import com.shadowfit.support.MySqlContainerSupport;
 import io.grpc.Server;
 import io.grpc.ServerBuilder;
@@ -83,7 +84,7 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
     @Autowired GroupRepository groupRepository;
     @Autowired SessionRepository sessions;
     @Autowired ExercisesRepository exercises;
-    @Autowired ExerciseAnalysisService analysis;
+    @Autowired AnalysisStopService analysisStop;
     @Autowired SessionService sessionService;
     @Autowired PoseDataService poseDataService;
     @Autowired JdbcTemplate jdbc;
@@ -115,9 +116,9 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
                 .endTime(st == Status.COMPLETED ? start.plusMinutes(10) : null).status(st).totalReps(avg == null ? 0 : 10)
                 .avgSyncRate(avg).maxSyncRate(avg).minSyncRate(avg).build());
     }
-    PoseDataRequest rep(int n, double t) {
-        return PoseDataRequest.newBuilder().setRepNumber(n).setTimestampSec(t).setSyncRate(85)
-                .setJointCoordinates("[]").setSmoothedKneeAngle(80).build();
+    PoseFrame rep(int n, double t) {
+        return PoseFrame.builder().repNumber(n).timestampSec(t).syncRate(85)
+                .jointCoordinates("[]").smoothedKneeAngle(80).build();
     }
     WebSocketSession socket(Long groupId, Member m) {
         WebSocketSession ws = Mockito.mock(WebSocketSession.class);
@@ -212,7 +213,7 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
         poseDataService.savePoseDataBatch(s.getId(), List.of(rep(1, 10), rep(1, 11)));
         poseDataService.savePoseDataBatch(s.getId(), List.of(rep(2, 14), rep(2, 15)));
         sessionService.endSession(s.getId(), m.getId());
-        analysis.stopAnalysis(s.getId(), false);
+        analysisStop.stop(s.getId(), false);
         assertThat(sessions.findById(s.getId()).orElseThrow().getStatus()).as("회차 2개가 DB 에 있다").isEqualTo(Status.COMPLETED);
     }
 

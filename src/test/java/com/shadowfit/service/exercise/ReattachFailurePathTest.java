@@ -10,12 +10,9 @@ import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.member.Member;
 import com.shadowfit.model.member.SelectedPersona;
 import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
-import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.exercise.PoseDataRepository;
 import com.shadowfit.repository.exercise.RejectedAttemptRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
-import com.shadowfit.repository.member.MemberRepository;
-import com.shadowfit.repository.outbox.OutboxEventRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.grpc.Status.Code;
@@ -46,24 +43,21 @@ import static org.mockito.Mockito.when;
  * 무슨 일이 일어나는가.
  *
  * <p>핵심 회귀 대상은 <b>"재부착 실패로 세션을 FAILED 로 만들지 않는다"</b>이다. 시작 경로
- * ({@code sendAnalysisRequestToFastApi})는 정반대로 즉시 FAILED 처리하므로, 나중에 누군가
+ * ({@code AnalysisRequestSender})는 정반대로 즉시 FAILED 처리하므로, 나중에 누군가
  * 두 경로를 "일관되게" 맞추려다 이 차이를 지울 수 있다. 그러면 되살릴 수 있었던 rep 을
  * 재부착 기능이 스스로 없애게 된다.
  */
 @DisplayName("재부착 실패 경로 테스트")
 class ReattachFailurePathTest {
     @Mock private SessionRepository sessionRepository;
-    @Mock private ExercisesRepository exercisesRepository;
-    @Mock private MemberRepository memberRepository;
     @Mock private SessionService sessionService;
     @Mock private ExerciseReferenceRepository referenceRepository;
     @Mock private PoseDataRepository poseDataRepository;
-    @Mock private OutboxEventRepository outboxEventRepository;
     @Mock private RejectedAttemptRepository rejectedAttemptRepository;
     private final SessionMetrics metrics = new SessionMetrics(new SimpleMeterRegistry());
     private CircuitBreakerRegistry circuitBreakerRegistry;
     private ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub;
-    private ExerciseAnalysisService service;
+    private SessionReattachService service;
     private static final Long SESSION_ID = 42L;
     private static final Long MEMBER_ID = 7L;
     @BeforeEach
@@ -80,11 +74,8 @@ class ReattachFailurePathTest {
         ReattachRequestBuilder reattachRequestBuilder =
                 new ReattachRequestBuilder(sessionService, poseDataRepository, referenceRepository,
                         rejectedAttemptRepository);
-        service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
-                memberRepository, sessionService, mock(SessionCompletionTx.class), referenceRepository,
-                circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
-                mock(ReferenceExtractionStatusService.class),
-                AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(), List.of(blockingStub)), java.time.Clock.systemDefaultZone());
+        service = new SessionReattachService(reattachRequestBuilder, mock(ReattachQueue.class), metrics,
+                new AiWorkers(AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(), List.of(blockingStub)), circuitBreakerRegistry, sessionRepository));
         when(sessionService.findReattachableSession(SESSION_ID, MEMBER_ID)).thenReturn(session());
         when(poseDataRepository.findMaxRepNumberBySessionId(eq(SESSION_ID), any())).thenReturn(3);
         when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());
@@ -372,7 +363,7 @@ class ReattachFailurePathTest {
     @Test
     @DisplayName("gRPC 는 트랜잭션 밖에서 호출한다 — 커넥션을 쥔 채 AI 를 기다리지 않는다 (#76)")
     void gRPC는_트랜잭션_밖에서() throws NoSuchMethodException {
-        var reattach = ExerciseAnalysisService.class.getMethod("reattachSession", Long.class, Long.class);
+        var reattach = SessionReattachService.class.getMethod("reattachSession", Long.class, Long.class);
         var build = ReattachRequestBuilder.class.getMethod("build", Long.class, Long.class);
 
         assertThat(reattach.getAnnotation(Transactional.class))

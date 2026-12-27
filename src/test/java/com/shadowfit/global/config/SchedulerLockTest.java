@@ -1,8 +1,8 @@
 package com.shadowfit.global.config;
 
 import com.shadowfit.repository.exercise.SessionRepository;
-import com.shadowfit.service.exercise.OutboxPublisher;
-import com.shadowfit.service.exercise.OutboxRetentionCleaner;
+import com.shadowfit.service.dispatch.OutboxPublisher;
+import com.shadowfit.service.outbox.OutboxRetentionCleaner;
 import com.shadowfit.service.exercise.PoseDataOrphanMonitor;
 import com.shadowfit.service.exercise.PoseDataPartitionScheduler;
 import com.shadowfit.service.exercise.SessionTimeoutScheduler;

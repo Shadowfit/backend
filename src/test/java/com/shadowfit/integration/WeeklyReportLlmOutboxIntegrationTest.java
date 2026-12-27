@@ -1,5 +1,6 @@
 package com.shadowfit.integration;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import com.shadowfit.dto.login.CustomUserInfoDto;
 import com.shadowfit.dto.report.weekly.RepCurvePointDto;
 import com.shadowfit.dto.report.weekly.WeeklySummaryResponseDto;
@@ -15,7 +16,7 @@ import com.shadowfit.model.report.WeeklyReportSource;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.repository.report.WeeklyReportRepository;
-import com.shadowfit.service.exercise.OutboxPublisher;
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.report.WeeklySummaryService;
 import com.shadowfit.service.report.llm.GeminiClient;
 import com.shadowfit.service.report.llm.GeminiResult;
@@ -198,8 +199,8 @@ class WeeklyReportLlmOutboxIntegrationTest {
         assertThat(weeklyReportRepository.findAll().get(0).getSummarySource()).isEqualTo(WeeklyReportSource.PENDING);
 
         // 재시도 한도 직전까지 온 행을 흉내 낸다 — 다음 실패가 마지막
-        event.setRetryCount(12);
-        event.setNextRetryAt(null);
+        ReflectionTestUtils.setField(event, "retryCount", 12);
+        ReflectionTestUtils.setField(event, "nextRetryAt", null);
         outboxRepository.saveAndFlush(event);
         reportPublisher.dispatchPending();
 
@@ -225,8 +226,8 @@ class WeeklyReportLlmOutboxIntegrationTest {
         assertThat(event.getRetryCount()).isEqualTo(1);
         assertThat(event.getNextRetryAt()).isNotNull();
 
-        event.setRetryCount(12);
-        event.setNextRetryAt(null);
+        ReflectionTestUtils.setField(event, "retryCount", 12);
+        ReflectionTestUtils.setField(event, "nextRetryAt", null);
         outboxRepository.saveAndFlush(event);
         reportPublisher.dispatchPending();
 

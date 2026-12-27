@@ -11,7 +11,7 @@ import com.shadowfit.model.member.UserRole;
 import com.shadowfit.repository.exercise.CategoryRepository;
 import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.member.MemberRepository;
-import com.shadowfit.service.exercise.ExerciseAnalysisService;
+import com.shadowfit.service.exercise.ReferencePoseExtractor;
 import com.shadowfit.service.exercise.ReferenceVideoProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,7 +66,7 @@ class ReferenceVideoUploadIntegrationTest {
     @Autowired private ExercisesRepository exercisesRepository;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private ReferenceVideoProperties properties;
-    @MockitoBean private ExerciseAnalysisService analysisService;
+    @MockitoBean private ReferencePoseExtractor referencePoseExtractor;
 
     private Member user;
     private Member admin;
@@ -89,7 +89,7 @@ class ReferenceVideoUploadIntegrationTest {
         adminToken = jwtUtil.createAccessToken(
                 CustomUserInfoDto.builder().email(admin.getEmail()).role(admin.getRole()).build());
 
-        when(analysisService.isAiReachable(anyLong())).thenReturn(true);
+        when(referencePoseExtractor.isAiReachable(anyLong())).thenReturn(true);
     }
 
     @AfterEach
@@ -130,7 +130,7 @@ class ReferenceVideoUploadIntegrationTest {
         assertThat(Files.readAllBytes(Paths.get(properties.getDir()).resolve(relative))).isEqualTo(MP4_HEAD);
 
         // 테스트 yml 이 ai-dir 을 dir 과 다르게 둔 이유가 이 단언이다.
-        verify(analysisService).extractReferencePoses(exercise.getId(), "/data/reference-videos/" + relative);
+        verify(referencePoseExtractor).extract(exercise.getId(), "/data/reference-videos/" + relative);
     }
 
     @Test
@@ -178,7 +178,7 @@ class ReferenceVideoUploadIntegrationTest {
     @Test
     @DisplayName("AI 서킷 OPEN 이면 503(W017) — 파일도 행도 그대로다")
     void circuitOpen_returns503_withoutTouchingAnything() throws Exception {
-        when(analysisService.isAiReachable(anyLong())).thenReturn(false);
+        when(referencePoseExtractor.isAiReachable(anyLong())).thenReturn(false);
 
         mockMvc.perform(multipart("/admin/exercises/" + exercise.getId() + "/reference-video")
                         .file(mp4("squat.mp4")).header("Authorization", "Bearer " + adminToken))
@@ -225,6 +225,6 @@ class ReferenceVideoUploadIntegrationTest {
         // 거부된 업로드는 등록 «시도» 로 남지 않는다 — 상태가 NONE 그대로여야 관리자 화면이 거짓말을 안 한다
         assertThat(exercisesRepository.findById(exercise.getId()).orElseThrow().getReferenceExtractionStatus()).isNull();
         assertThat(exerciseDir()).doesNotExist();
-        verify(analysisService, never()).extractReferencePoses(anyLong(), org.mockito.ArgumentMatchers.anyString());
+        verify(referencePoseExtractor, never()).extract(anyLong(), org.mockito.ArgumentMatchers.anyString());
     }
 }

@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.dto.exercises.VideoRequestDto;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
@@ -63,7 +64,7 @@ class SessionServiceClockTest {
     @Autowired private CategoryRepository categoryRepository;
 
     // 발행기·AI 호출이 테스트 도중 돌지 않게 한다 (SessionServiceTest 와 같은 이유).
-    @MockitoBean private ExerciseAnalysisService analysisService;
+    @MockitoBean private AnalysisStopService analysisStopService;
     @MockitoBean private OutboxPublisher outboxPublisher;
 
     private Member member;

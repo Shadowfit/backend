@@ -8,7 +8,7 @@ import com.shadowfit.model.outbox.OutboxEvent;
 import com.shadowfit.model.outbox.OutboxEventType;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.service.exercise.PoseDataCleanupService;
-import com.shadowfit.service.group.FeedPhotoStorage;
+import com.shadowfit.service.photo.FeedPhotoStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

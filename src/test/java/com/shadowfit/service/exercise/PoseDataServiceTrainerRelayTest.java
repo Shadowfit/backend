@@ -1,7 +1,7 @@
 package com.shadowfit.service.exercise;
 
 import com.shadowfit.dto.coaching.TrainerRepEventDto;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
@@ -133,14 +133,14 @@ class PoseDataServiceTrainerRelayTest {
         verifyNoInteractions(trainerConnectionRegistry);
     }
 
-    private PoseDataRequest frame(int repNumber) {
-        return PoseDataRequest.newBuilder()
-                .setTimestampSec(0.0)
-                .setJointCoordinates("{}")
-                .setSyncRate(72.5)
-                .setRepNumber(repNumber)
-                .setSmoothedKneeAngle(90.0)
-                .setFeedbackMessage("무릎이 안쪽으로 모입니다")
+    private PoseFrame frame(int repNumber) {
+        return PoseFrame.builder()
+                .timestampSec(0.0)
+                .jointCoordinates("{}")
+                .syncRate(72.5)
+                .repNumber(repNumber)
+                .smoothedKneeAngle(90.0)
+                .feedbackMessage("무릎이 안쪽으로 모입니다")
                 .build();
     }
 }

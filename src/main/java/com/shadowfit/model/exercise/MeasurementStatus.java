@@ -16,17 +16,4 @@ public enum MeasurementStatus {
     NOT_FULLY_VISIBLE,
     /** 판정된 프레임은 있으나 인정 반복·미인정 시도가 0. */
     NO_REP;
-
-    /**
-     * proto 값 → 저장할 값. «측정됨»(OK)·모르는 값(신버전 AI 가 새 사유를 보낸 경우 {@code UNRECOGNIZED})은 {@code null} 이다 —
-     * 모르는 사유를 억지로 어느 칸에 넣지 않는다. 사용자에게는 «측정 안 됨» 의 일반 안내가 나가고, 구체 사유만 비어 있다.
-     */
-    public static MeasurementStatus fromProto(com.shadowfit.grpc.MeasurementStatus proto) {
-        return switch (proto) {
-            case MEASUREMENT_NO_POSE -> NO_POSE;
-            case MEASUREMENT_NOT_FULLY_VISIBLE -> NOT_FULLY_VISIBLE;
-            case MEASUREMENT_NO_REP -> NO_REP;
-            case MEASUREMENT_OK, UNRECOGNIZED -> null;
-        };
-    }
 }

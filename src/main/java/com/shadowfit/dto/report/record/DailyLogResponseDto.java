@@ -1,5 +1,6 @@
 package com.shadowfit.dto.report.record;
 
+import com.shadowfit.model.report.Mood;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.shadowfit.model.report.DailyLog;
 import lombok.AllArgsConstructor;

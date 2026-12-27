@@ -9,6 +9,7 @@ import com.shadowfit.grpc.PoseDataBatchRequest;
 import com.shadowfit.grpc.PoseDataRequest;
 import com.shadowfit.grpc.PoseDataResponse;
 import com.shadowfit.global.observability.SessionMetrics;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 import com.shadowfit.grpc.*;
 import org.springframework.grpc.server.service.GrpcService;
 import java.time.Clock;
+import java.util.List;
 
 
 
@@ -86,7 +88,8 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
                 log.info("세션 {} : 실시간 데이터 {}개 수신 및 저장 시작",
                         request.getSessionId(), request.getPoseDataCount());
 
-                savePoseDataBatchWithDeadlockRetry(request);
+                savePoseDataBatchWithDeadlockRetry(
+                        request.getSessionId(), AiCallbackMapper.toFrames(request.getPoseDataList()));
 
                 com.shadowfit.grpc.PoseDataResponse response = com.shadowfit.grpc.PoseDataResponse.newBuilder()
                         .setSuccess(true)
@@ -255,28 +258,28 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
      * <p>부모로 넓히면 잠금 획득 실패(락 대기 타임아웃 등)까지 재시도 대상이 된다. <b>그래도 되는</b>
      * 이유는 이 경로가 멱등이기 때문이다({@code uk_pose_event} + ODKU, #188) — 다시 던져도 행이 안 는다.
      */
-    private void savePoseDataBatchWithDeadlockRetry(PoseDataBatchRequest request) {
+    private void savePoseDataBatchWithDeadlockRetry(long sessionId, List<PoseFrame> frames) {
         int retries = 0;
         while (true) {
             try {
-                poseDataService.savePoseDataBatch(request.getSessionId(), request.getPoseDataList());
+                poseDataService.savePoseDataBatch(sessionId, frames);
                 if (retries > 0) {
                     sessionMetrics.poseBatchDeadlockRetry("recovered");
                     log.info("세션 {} : 데드락 재시도 {}회 만에 저장 성공 (#276)",
-                            request.getSessionId(), retries);
+                            sessionId, retries);
                 }
                 return;
             } catch (PessimisticLockingFailureException e) {
                 if (retries >= deadlockMaxRetries) {
                     sessionMetrics.poseBatchDeadlockRetry("exhausted");
                     log.warn("세션 {} : 데드락 재시도 {}회를 다 썼다 — AI 재전송으로 넘긴다 (#276)",
-                            request.getSessionId(), deadlockMaxRetries);
+                            sessionId, deadlockMaxRetries);
                     throw e;
                 }
                 retries++;
                 sessionMetrics.poseBatchDeadlockRetry("retried");
                 log.warn("세션 {} : 배치 INSERT 데드락 — {}/{}회째 다시 던진다 (#276, 간격 {}ms{})",
-                        request.getSessionId(), retries, deadlockMaxRetries,
+                        sessionId, retries, deadlockMaxRetries,
                         deadlockBackoffMs, deadlockBackoffJitter ? " 지터" : "");
                 sleepBeforeRetry();
             }
@@ -300,7 +303,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
         try {
             log.info("기준 좌표 추출 데이터 수신 시작 - 운동 ID: {}", request.getExerciseId());
 
-            poseDataService.saveReferencePoses(request.getExerciseId(), request.getExtractedPosesList(),
+            poseDataService.saveReferencePoses(request.getExerciseId(), AiCallbackMapper.toFrames(request.getExtractedPosesList()),
                     request.getErrorMessage());
 
             ExtractResponse extractResponse = ExtractResponse.newBuilder()
@@ -335,7 +338,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(request.getSessionId())) {
             try {
                 // AI 서버가 보내온 gRPC 데이터를 SessionService를 통해 DB에 반영
-                sessionService.completeSession(request);
+                sessionService.completeSession(AiCallbackMapper.toCompletion(request));
 
                 SessionCompleteResponse response = SessionCompleteResponse.newBuilder()
                         .setSessionId(request.getSessionId())
@@ -377,7 +380,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
         }
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(request.getSessionId())) {
             try {
-                int saved = feedbackLogService.saveBatch(request);
+                int saved = feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request));
 
                 FeedbackBatchResponse response = FeedbackBatchResponse.newBuilder()
                         .setSessionId(request.getSessionId())
@@ -428,7 +431,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
         }
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(request.getSessionId())) {
             try {
-                rejectedAttemptService.save(request);
+                rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request));
 
                 responseObserver.onNext(RejectedAttemptResponse.newBuilder().setSuccess(true).build());
                 responseObserver.onCompleted();
@@ -462,7 +465,7 @@ public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImpl
      * <p><b>왜 필요한가</b>(#209): {@code INTERNAL} 은 「내가 아프다」는 뜻이다. 요청이 틀려서
      * 거절한 것까지 그렇게 보고하면 <b>상대는 우리 잘못과 자기 잘못을 구분할 수 없다.</b>
      * 우리는 이 구분이 왜 필요한지 이미 안다 — 우리가 클라이언트일 때 서킷브레이커가
-     * {@code INVALID_ARGUMENT} 를 집계에서 뺀다({@code ExerciseAnalysisService.isClientRejection}).
+     * {@code INVALID_ARGUMENT} 를 집계에서 뺀다({@code AnalysisRequestSender.isClientRejection}).
      * 우리가 서버일 때는 상대가 그 규칙을 쓸 수 없었다. 코드를 안 갈라줬기 때문이다.
      */
     private static io.grpc.Status grpcStatusOf(com.shadowfit.global.error.BusinessException e) {

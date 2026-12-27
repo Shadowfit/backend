@@ -1,8 +1,9 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.dto.exercises.VideoRequestDto;
-import com.shadowfit.grpc.PoseDataRequest;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
@@ -58,9 +59,9 @@ class LungeSessionTest {
         assertThat(started.sessionNonce()).isNotBlank();
         assertThat(session.getStatus()).isEqualTo(Status.IN_PROGRESS);
 
-        poses.savePoseDataBatch(session.getId(), List.of(PoseDataRequest.newBuilder()
-                .setTimestampSec(1).setJointCoordinates("[]").setRepNumber(1)
-                .setSmoothedKneeAngle(90).setSyncRate(0).build()));
+        poses.savePoseDataBatch(session.getId(), List.of(PoseFrame.builder()
+                .timestampSec(1).jointCoordinates("[]").repNumber(1)
+                .smoothedKneeAngle(90).syncRate(0).build()));
 
         assertThat(jdbc.queryForObject("SELECT sync_rate FROM pose_data WHERE session_id = ?",
                 Double.class, session.getId())).isNull();
@@ -69,8 +70,8 @@ class LungeSessionTest {
         assertThat(restored.getInitialRepCount()).isEqualTo(1);
         assertThat(restored.getReferencePosesCount()).isZero();
 
-        completion.applyComplete(SessionCompleteRequest.newBuilder().setSessionId(session.getId())
-                .setTotalReps(1).setAvgSyncRate(0).build());
+        completion.applyComplete(SessionCompletion.builder().sessionId(session.getId())
+                .totalReps(1).avgSyncRate(0).build());
         assertThat(session.getTotalReps()).isEqualTo(1);
         assertThat(session.getStatus()).isEqualTo(Status.COMPLETED);
         assertThat(session.getAvgSyncRate()).isNull();
@@ -82,6 +83,6 @@ class LungeSessionTest {
                     assertThat(detail.getSetSummary()).contains("1회");
                 });
         assertThat(com.shadowfit.dto.report.detailreport.SessionReportResponseDto
-                .of(session, new com.shadowfit.model.report.Report()).isScoreAvailable()).isFalse();
+                .of(session, com.shadowfit.model.report.Report.of(session, null)).isScoreAvailable()).isFalse();
     }
 }

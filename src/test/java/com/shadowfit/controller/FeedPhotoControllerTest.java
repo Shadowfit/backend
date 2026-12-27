@@ -1,8 +1,8 @@
 package com.shadowfit.controller;
 
 import com.shadowfit.global.security.config.JacksonConfig;
-import com.shadowfit.service.group.FeedPhotoStorage;
-import com.shadowfit.service.group.FeedPhotoUrlSigner;
+import com.shadowfit.service.photo.FeedPhotoStorage;
+import com.shadowfit.service.photo.FeedPhotoUrlSigner;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,7 +40,7 @@ class FeedPhotoControllerTest {
     }
 
     @Test
-    @DisplayName("Cache-Control 에 private 이 붙는다 — 지운 사진의 사본이 중간 캐시에 30일 남지 않게")
+    @DisplayName("Cache-Control 에 private 이 붙는다 — 지운 사진의 사본이 중간 캐시에 남지 않게")
     void photoIsPrivatelyCached() throws IOException {
         String name = UUID.randomUUID() + ".jpg";
         Files.write(dir.resolve(name), new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xD9});
@@ -48,7 +48,10 @@ class FeedPhotoControllerTest {
         ResponseEntity<Resource> res = open(name);
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(res.getHeaders().getCacheControl()).contains("private").contains("max-age=2592000");
+        assertThat(res.getHeaders().getCacheControl()).contains("private");
+        // 서명 주소의 남은 시간까지만 — 길어야 24시간이다.
+        String maxAge = res.getHeaders().getCacheControl().replaceAll(".*max-age=(\\d+).*", "$1");
+        assertThat(Long.parseLong(maxAge)).isBetween(1L, 24 * 3600L);
         assertThat(res.getHeaders().getCacheControl()).doesNotContain("public");
     }
 

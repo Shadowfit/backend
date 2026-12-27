@@ -1,6 +1,7 @@
 package com.shadowfit.integration;
 
-import com.shadowfit.grpc.SessionCompleteRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
@@ -25,9 +26,9 @@ import com.shadowfit.repository.group.GroupRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.repository.report.ReportRepository;
-import com.shadowfit.service.exercise.OutboxPublisher;
+import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.exercise.SessionCompletionTx;
-import com.shadowfit.service.group.GroupSocketRegistry;
+import com.shadowfit.service.socket.GroupSocketRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -181,8 +182,8 @@ class SessionCompletedFeedOutboxIntegrationTest {
 
         // lease 상실 뒤 회수된 것처럼 — 같은 행을 PENDING 으로 되돌려 다시 집게 한다
         OutboxEvent row = outboxRepository.findAll().get(0);
-        row.setStatus(OutboxStatus.PENDING);
-        row.setSentAt(null);
+        ReflectionTestUtils.setField(row, "status", OutboxStatus.PENDING);
+        ReflectionTestUtils.setField(row, "sentAt", null);
         outboxRepository.saveAndFlush(row);
 
         publisher.dispatchPending();
@@ -229,9 +230,9 @@ class SessionCompletedFeedOutboxIntegrationTest {
     }
 
     private void complete(Session session) {
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
-                .setSessionId(session.getId()).setTotalReps(3).setAvgSyncRate(80).setMaxSyncRate(90)
-                .setMinSyncRate(70).setCaloriesBurned(10.0).build());
+        sessionCompletionTx.applyComplete(SessionCompletion.builder()
+                .sessionId(session.getId()).totalReps(3).avgSyncRate(80).maxSyncRate(90)
+                .minSyncRate(70).build());
     }
 
     private List<GroupEvent> eventsOf(Group g) {

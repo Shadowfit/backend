@@ -3,7 +3,7 @@ package com.shadowfit.service.exercise;
 import com.shadowfit.dto.report.record.CalendarMainResponseDto;
 import com.shadowfit.dto.report.record.DailyActivityResponseDto;
 import com.shadowfit.dto.report.record.DailyLogResponseDto;
-import com.shadowfit.dto.report.record.Mood;
+import com.shadowfit.model.report.Mood;
 import com.shadowfit.dto.report.record.WeeklyActivityResponseDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;

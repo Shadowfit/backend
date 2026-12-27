@@ -3,8 +3,8 @@ package com.shadowfit.integration;
 import com.shadowfit.dto.goal.GoalCreateRequestDto;
 import com.shadowfit.dto.group.CreateGroupRequestDto;
 import com.shadowfit.dto.moderation.ReportRequestDto;
-import com.shadowfit.grpc.PoseDataRequest;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.*;
 import com.shadowfit.model.goal.GoalType;
 import com.shadowfit.model.group.*;
@@ -92,9 +92,9 @@ class DoubleTapAndHistoryRaceTest extends MySqlContainerSupport {
                 .endTime(st == Status.COMPLETED ? start.plusMinutes(10) : null).status(st).totalReps(avg == null ? 0 : 10)
                 .avgSyncRate(avg).maxSyncRate(avg).minSyncRate(avg).build());
     }
-    PoseDataRequest rep(int n, double t) {
-        return PoseDataRequest.newBuilder().setRepNumber(n).setTimestampSec(t).setSyncRate(85)
-                .setJointCoordinates("[]").setSmoothedKneeAngle(80).build();
+    PoseFrame rep(int n, double t) {
+        return PoseFrame.builder().repNumber(n).timestampSec(t).syncRate(85)
+                .jointCoordinates("[]").smoothedKneeAngle(80).build();
     }
     /** 같은 일을 두 스레드가 동시에 — 난 예외들을 모은다. */
     List<Throwable> twice(Runnable r) throws Exception {
@@ -187,7 +187,7 @@ class DoubleTapAndHistoryRaceTest extends MySqlContainerSupport {
         poseDataService.savePoseDataBatch(s.getId(), List.of(rep(1, 10), rep(1, 11)));
         LocalDateTime pressed = LocalDateTime.now().minusMinutes(9).withNano(0);
         jdbc.update("UPDATE exercise_sessions SET end_time=? WHERE id=?", pressed, s.getId());
-        completionTx.applyComplete(SessionCompleteRequest.newBuilder().setSessionId(s.getId()).setTotalReps(1).build());
+        completionTx.applyComplete(SessionCompletion.builder().sessionId(s.getId()).totalReps(1).build());
         assertThat(sessions.findById(s.getId()).orElseThrow().getEndTime()).isEqualTo(pressed);
     }
 

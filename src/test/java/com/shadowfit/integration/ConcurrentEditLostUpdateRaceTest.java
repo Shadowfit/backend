@@ -4,7 +4,7 @@ import com.shadowfit.dto.admin.ExerciseUpdateDto;
 import com.shadowfit.dto.admin.ThresholdUpdateDto;
 import com.shadowfit.dto.onboarding.OnboardingRequestDto;
 import com.shadowfit.dto.preference.TtsPreferenceUpdateDto;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.ReferenceExtractionStatus;
@@ -162,7 +162,7 @@ class ConcurrentEditLostUpdateRaceTest extends MySqlContainerSupport {
         throw new IllegalStateException(table + " 행 잠금을 기다리는 트랜잭션이 없다");
     }
 
-    private static List<PoseDataRequest> onePose() {
-        return List.of(PoseDataRequest.newBuilder().setTimestampSec(0.1).setJointCoordinates("[]").build());
+    private static List<PoseFrame> onePose() {
+        return List.of(PoseFrame.builder().timestampSec(0.1).jointCoordinates("[]").build());
     }
 }
