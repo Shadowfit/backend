@@ -70,7 +70,9 @@ final class AiCallbackMapper {
                 proto.getFeedbackType(),
                 proto.getSyncRateAtTrigger(),
                 // 안 보낸 시각을 그대로 옮기면 1970-01-01 이 된다(#288)
-                proto.hasOccurredAt() ? Instant.ofEpochMilli(Timestamps.toMillis(proto.getOccurredAt())) : null,
+                // 잘못된 시각도 안 보낸 것으로 넘긴다 — 여기서 예외가 나면 세션·횟수 검증보다 먼저 INTERNAL 로 끝난다.
+                proto.hasOccurredAt() && Timestamps.isValid(proto.getOccurredAt())
+                        ? Instant.ofEpochMilli(Timestamps.toMillis(proto.getOccurredAt())) : null,
                 proto.getRepNumber());
     }
 

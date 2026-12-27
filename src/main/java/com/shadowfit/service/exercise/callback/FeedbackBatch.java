@@ -15,7 +15,7 @@ public record FeedbackBatch(
         @Singular List<Event> events
 ) {
     /**
-     * @param occurredAt 판정 시각. {@code null} = 안 보냄
+     * @param occurredAt 판정 시각. {@code null} = 안 보냈거나 잘못된 값
      * @param repNumber  1부터. 0 = 안 보냄
      */
     @Builder

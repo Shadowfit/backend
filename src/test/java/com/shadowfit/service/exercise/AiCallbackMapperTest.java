@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.google.protobuf.Timestamp;
 import com.google.protobuf.util.Timestamps;
 import com.shadowfit.grpc.AnalysisSource;
 import com.shadowfit.grpc.FeedbackBatchRequest;
@@ -66,6 +67,17 @@ class AiCallbackMapperTest {
                         .sessionId(1).setNo(2).isFinal(true)
                         .event(new FeedbackBatch.Event("KNEE_OUT", 3, Instant.ofEpochMilli(4_005), 6))
                         .event(new FeedbackBatch.Event("", 0, null, 7)).build());
+    }
+
+    @Test
+    @DisplayName("피드백 묶음 — 잘못된 시각은 예외가 아니라 null (세션·횟수 검증이 먼저 답하게)")
+    void feedbackWithInvalidTimestamp() {
+        for (Timestamp invalid : List.of(Timestamp.newBuilder().setNanos(-1).build(),
+                Timestamp.newBuilder().setSeconds(Long.MAX_VALUE).build())) {
+            FeedbackBatch batch = AiCallbackMapper.toFeedbackBatch(FeedbackBatchRequest.newBuilder()
+                    .addEvents(FeedbackEvent.newBuilder().setOccurredAt(invalid).setRepNumber(1)).build());
+            assertThat(batch.events()).singleElement().extracting(FeedbackBatch.Event::occurredAt).isNull();
+        }
     }
 
     @Test
