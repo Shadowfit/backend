@@ -98,4 +98,8 @@ public interface GroupEventRepository extends JpaRepository<GroupEvent, Long> {
 
     // 리액션 대상 — 프론트가 가진 식별자가 (groupId, seq) 라 id 가 아니라 이걸로 찾는다(§4-5 ③).
     Optional<GroupEvent> findByGroupIdAndSeq(Long groupId, Long seq);
+
+    /** 관리자 신고 목록 — 모임 이름까지 한 번에 읽는다(글마다 따로 읽지 않는다, #1365). */
+    @org.springframework.data.jpa.repository.Query("select e from GroupEvent e join fetch e.group where e.id in :ids")
+    List<GroupEvent> findAllWithGroupByIdIn(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Long> ids);
 }

@@ -35,6 +35,12 @@ server:
 # 1차 방어지만(docker-compose.prod.yml 은 6565 를 호스트에 열지 않는다) 방어가 한 겹뿐인 상태를 피한다.
 # 측정 rig 에서 grpcurl 을 reflection 으로 쓰려면 GRPC_REFLECTION_ENABLED=true 를 준다.
 spring:
+  datasource:
+    hikari:
+      # 커넥션을 60초 넘게 돌려주지 않으면 빌려 간 코드의 위치를 경고 로그로 남긴다(2026-12-27 사용자 확정, 이슈 1221 실험).
+      # 커넥션이 새면 풀이 바닥난 뒤 스스로 회복하지 못한다. 끊지는 않고 알리기만 하며, 늦게라도 돌려주면 그것도 로그에 남는다.
+      # 찾는 법: docs/alarm-runbook.md. 단위 ms.
+      leak-detection-threshold: 60000
   grpc:
     server:
       reflection:

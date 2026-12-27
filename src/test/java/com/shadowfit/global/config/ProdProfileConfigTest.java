@@ -1,7 +1,10 @@
 package com.shadowfit.global.config;
 
+import com.zaxxer.hikari.HikariConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.ClassPathResource;
@@ -57,6 +60,15 @@ class ProdProfileConfigTest {
         assertThat(value.toString())
                 .as("환경변수로 받되 기본값은 어디서 돌아도 안전한 쪽이어야 한다")
                 .isEqualTo("${FORWARD_HEADERS_STRATEGY:none}");
+    }
+
+    @Test
+    @DisplayName("커넥션 누수 감지가 HikariCP 설정까지 닿는다 — 키가 틀리면 경고 없이 꺼진 채로 돈다")
+    void leakDetectionReachesHikari() throws IOException {
+        HikariConfig config = new Binder(ConfigurationPropertySources.from(load()))
+                .bind("spring.datasource.hikari", HikariConfig.class).get();
+
+        assertThat(config.getLeakDetectionThreshold()).isEqualTo(60_000L);
     }
 
     @Test

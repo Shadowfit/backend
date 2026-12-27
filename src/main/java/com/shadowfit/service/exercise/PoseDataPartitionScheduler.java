@@ -46,6 +46,11 @@ public class PoseDataPartitionScheduler {
     public PoseDataPartitionScheduler(JdbcTemplate jdbcTemplate,
                                        @Value("${pose-data.partition.retention-buffer-months:1}") int retentionBufferMonths,
                                        @Value("${pose-data.partition.lookahead-months:2}") int lookaheadMonths) {
+        // 0 이면 지난달, 음수면 이번 달 좌표까지 지운다. 되돌릴 수 없어 SettingsStartupCheck 와 별도로 여기서도 막는다.
+        if (retentionBufferMonths < 1) {
+            throw new IllegalArgumentException(
+                    "pose-data.partition.retention-buffer-months 는 1 이상이어야 한다: " + retentionBufferMonths);
+        }
         this.jdbcTemplate = jdbcTemplate;
         this.retentionBufferMonths = retentionBufferMonths;
         this.lookaheadMonths = lookaheadMonths;

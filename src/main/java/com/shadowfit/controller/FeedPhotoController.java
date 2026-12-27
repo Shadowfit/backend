@@ -15,11 +15,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.concurrent.TimeUnit;
 
 /**
  * 피드 공유 사진 내려주기 — 로그인 대신 주소의 서명으로 연다(security.whitelist). 웹의 {@code <img>} 는 Authorization
- * 헤더를 못 싣는다. 서명 주소는 모임 피드·관리자 응답에만 실리고 하루 안에 만료된다({@link FeedPhotoUrlSigner}). 사진은 바뀌지 않으므로 길게 캐시한다.
+ * 헤더를 못 싣는다. 서명 주소는 모임 피드·관리자 응답에만 실리고 하루 안에 만료된다({@link FeedPhotoUrlSigner}). 캐시도 그 주소가
+ * 만료될 때까지만 둔다(Claude 선택, 사용자 미확정 2026-12-27) — 주소가 바뀌면 다시 안 쓰이고, 지운 사진만 기기에 남는다.
  *
  * <p>🔴 캐시는 <b>{@code private}</b> — 받은 기기만 캐시하고, 중간의 공유 캐시(프록시·CDN)는 담지 않는다. 예전에는
  * {@code max-age} 만 붙어 공유 캐시가 담을 수 있었고, 그러면 탈퇴·글 삭제로 파일을 지워도 그 사본이 최대 30일 남는다.
@@ -45,7 +45,7 @@ public class FeedPhotoController {
         return feedPhotoStorage.load(name)
                 .map(photo -> ResponseEntity.ok()
                         .contentType(MediaType.parseMediaType(FeedPhotoStorage.contentType(name)))
-                        .cacheControl(CacheControl.maxAge(30, TimeUnit.DAYS).cachePrivate())
+                        .cacheControl(CacheControl.maxAge(urlSigner.remaining(exp)).cachePrivate())
                         .body(photo))
                 .orElse(ResponseEntity.notFound().build());
     }

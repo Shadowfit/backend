@@ -108,7 +108,7 @@ public class FeedbackLogService {
             // Timestamps.toMillis 가 0 을 돌려주고 그게 **1970-01-01** 로 저장된다. 컬럼은 NOT NULL 이라 NULL 로 남길 수도 없어,
             // 「안 보냈다」가 「1970 에 일어났다」로 굳는다. 정렬·표시용 필드라 그 값이 화면에 그대로 나온다.
             if (event.occurredAt() == null) {
-                log.warn("세션 {} 피드백 batch 거부 — occurred_at 이 비었다(rep={}). 그대로 저장하면 "
+                log.warn("세션 {} 피드백 batch 거부 — occurred_at 이 비었거나 잘못됐다(rep={}). 그대로 저장하면 "
                         + "1970 으로 굳는다", sessionId, event.repNumber());
                 throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
             }

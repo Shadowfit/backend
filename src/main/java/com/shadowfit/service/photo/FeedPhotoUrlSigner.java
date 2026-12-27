@@ -54,6 +54,11 @@ public class FeedPhotoUrlSigner {
         return url + "?exp=" + exp + "&sig=" + signature(url.substring(PREFIX.length()), exp);
     }
 
+    /** 이 주소가 앞으로 유효한 시간. 사진을 그보다 오래 캐시하게 두면 지운 사진만 남는다 — 주소가 바뀌면 캐시도 다시 안 쓰인다. */
+    public Duration remaining(long exp) {
+        return Duration.ofSeconds(Math.max(0, exp - clock.instant().getEpochSecond()));
+    }
+
     public boolean isValid(String name, long exp, String sig) {
         return sig != null
                 && clock.instant().getEpochSecond() < exp

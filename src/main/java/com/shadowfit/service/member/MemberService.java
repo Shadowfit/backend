@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -401,7 +402,9 @@ public class MemberService{
     }
 
     //회원탈퇴 로직
-    @Transactional
+    // READ COMMITTED — 기본(REPEATABLE READ)이면 회원을 찾는 첫 조회가 스냅숏을 고정해, 회원·모임 잠금을 기다리는 동안 커밋된 가입과
+    // 새 세션을 못 본다. 방금 누가 들어온 모임을 «혼자 남았다» 고 지웠다(2026-12-27, StaleReadAfterLockRaceTest).
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteAccount(String email){
         deleteAccount(email, false);
     }
@@ -410,7 +413,7 @@ public class MemberService{
      * 백업 복원으로 되살아난 탈퇴 회원을 다시 지운다({@code ErasureReplayService}). 탈퇴와 같은 길이고 하나만 다르다 —
      * 그룹장이면 «양도 먼저» 로 거절하지 않고 자동으로 넘긴다. 본인은 이미 떠나 양도할 사람이 없어, 거절하면 영영 안 지워진다.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED) // 이유는 deleteAccount
     public void eraseResurrected(String email) {
         deleteAccount(email, true);
     }
