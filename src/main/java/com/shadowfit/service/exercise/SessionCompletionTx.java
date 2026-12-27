@@ -1,27 +1,14 @@
 package com.shadowfit.service.exercise;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
-import com.shadowfit.dto.report.PoseFrameProjection;
 import com.shadowfit.dto.report.RejectedAttemptProjection;
-import com.shadowfit.dto.report.detailreport.LungeDepthAnalysisDto;
-import com.shadowfit.dto.report.detailreport.LungeStepLengthAnalysisDto;
-import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
-import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
-import com.shadowfit.dto.report.detailreport.SquatDepthAnalysisDto;
-import com.shadowfit.dto.report.detailreport.TrunkLeanAnalysisDto;
-import com.shadowfit.dto.report.detailreport.WorstSectionDto;
 import com.shadowfit.global.observability.CorrelationIds;
 import com.shadowfit.global.observability.SessionMetrics;
-import com.shadowfit.model.exercise.MeasurementStatus;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.SessionSet;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.model.exercise.SyncStats;
 import com.shadowfit.model.group.GroupMemberStatus;
 import com.shadowfit.model.outbox.OutboxEvent;
-import com.shadowfit.model.report.Report;
-import com.shadowfit.model.report.ReportPose;
 import com.shadowfit.repository.exercise.PoseDataRepository;
 import com.shadowfit.repository.exercise.PoseDataRepository.RepSummaryProjection;
 import com.shadowfit.repository.exercise.RejectedAttemptRepository;
@@ -29,13 +16,9 @@ import com.shadowfit.repository.exercise.SessionSetRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.group.GroupMemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
-import com.shadowfit.repository.report.ReportPoseRepository;
-import com.shadowfit.repository.report.ReportRepository;
-import com.shadowfit.service.report.SessionAnalysisCalculator;
-import com.shadowfit.service.report.SquatDepthAnalysisCalculator;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,14 +43,7 @@ public class SessionCompletionTx {
     private final SessionRepository sessionRepository;
     private final PoseDataRepository poseDataRepository;
     private final com.shadowfit.service.report.DailyLogService dailyLogService;
-    private final SessionAnalysisCalculator sessionAnalysisCalculator;
-    private final SquatDepthAnalysisCalculator squatDepthAnalysisCalculator;
-    private final com.shadowfit.service.report.LungeDepthAnalysisCalculator lungeDepthAnalysisCalculator;
-    private final com.shadowfit.service.report.SquatTrunkLeanAnalysisCalculator squatTrunkLeanAnalysisCalculator;
-    private final com.shadowfit.service.report.LungeTrunkLeanAnalysisCalculator lungeTrunkLeanAnalysisCalculator;
-    private final com.shadowfit.service.report.LungeStepLengthAnalysisCalculator lungeStepLengthAnalysisCalculator;
-    private final ReportRepository reportRepository;
-    private final ObjectMapper objectMapper;
+    private final com.shadowfit.service.report.SessionReportWriter sessionReportWriter;
     private final SessionMetrics sessionMetrics;
     private final GroupMemberRepository groupMemberRepository;
     private final OutboxEventRepository outboxEventRepository;
@@ -75,12 +51,11 @@ public class SessionCompletionTx {
     private final CalorieEstimator calorieEstimator;
     private final RejectedAttemptRepository rejectedAttemptRepository;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
-    private final ReportPoseRepository reportPoseRepository;
     private final com.shadowfit.service.report.llm.WeeklyReportStore weeklyReportStore;
 
     @Transactional
-    public void applyComplete(SessionCompleteRequest request) {
-        Session session = sessionRepository.findById(request.getSessionId())
+    public void applyComplete(SessionCompletion request) {
+        Session session = sessionRepository.findById(request.sessionId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 
         // 싱크 통계는 AI 가 보낸 값을 쓰지 않고 pose_data 에서 직접 집계한다 (이슈 #75).
@@ -89,9 +64,9 @@ public class SessionCompletionTx {
         // «미인정 시도»(V35) — 싱크 통계와 리포트에 들어가고 세트·횟수에는 안 들어간다. 한 번 읽어 둘 다 쓴다.
         List<RejectedAttemptProjection> rejectedAttempts = rejectedAttemptRepository.findSummariesBySessionId(session.getId());
         SyncStats sync = resolveSyncStats(session, reps, rejectedAttempts,
-                request.getTotalReps(), request.getAvgSyncRate(), request.getMaxSyncRate(), request.getMinSyncRate());
+                request.totalReps(), request.avgSyncRate(), request.maxSyncRate(), request.minSyncRate());
 
-        // 칼로리도 AI 값(request.getCaloriesBurned())을 쓰지 않는다 — AI 는 체중을 몰라 늘 0.0 을 보낸다
+        // 칼로리도 AI 값(calories_burned)을 쓰지 않는다 — AI 는 체중을 몰라 늘 0.0 을 보낸다
         // (exercise_servicer.py «칼로리 계산은 추후»). 체중을 가진 여기서 시작~완료 시각으로 추정하고,
         // 체중이 없으면 null(«측정 안 됨»)이다(CalorieEstimator). 완료 시각을 먼저 정해 두 값이 같은 구간을 보게 한다.
         // 사용자가 누른 종료 시각이 있으면 그것을 지킨다 — 콜백은 재시도로 최대 10분 늦을 수 있어(#799) 현재 시각을 쓰면
@@ -106,7 +81,7 @@ public class SessionCompletionTx {
         // 쿼리를 아낄 수 있지만, 그러면 가드가 두 곳이 되고 엔티티 쪽 분기는 도달 불가능해진다.
         // 재전송은 드물고 그 쿼리는 인덱스 집계 하나라, 가드가 한 곳인 쪽을 택했다.
         boolean transitioned = session.complete(
-                request.getTotalReps(),
+                request.totalReps(),
                 sync,
                 calories,
                 completedAt);
@@ -116,16 +91,16 @@ public class SessionCompletionTx {
 
         // «측정 안 된 이유» (V37). AI 의 판정을 그대로 믿지 않고 **우리가 가진 기록과 맞을 때만** 남긴다 — AI 는 0회라고 했는데
         // pose_data·미인정 시도에 기록이 있으면(재부착·구버전 AI 등) 그 세션은 측정된 것이다. 사유를 남기면 앱이 «측정 안 됨» 으로 칠한다.
-        boolean nothingRecorded = request.getTotalReps() == 0 && reps.isEmpty() && rejectedAttempts.isEmpty();
+        boolean nothingRecorded = request.totalReps() == 0 && reps.isEmpty() && rejectedAttempts.isEmpty();
         session.recordMeasurementStatus(nothingRecorded
-                ? MeasurementStatus.fromProto(request.getMeasurementStatus())
+                ? request.measurementStatus()
                 : null);
 
         // 프레임 입력 방식·관절 모델 (V43, 온디바이스 설계 §6) — 측정 여부와 상관없이 남긴다(어느 입력에서 측정이 안 됐는지도 지표다).
         session.recordAnalysisSource(
-                com.shadowfit.model.exercise.AnalysisSource.fromProto(request.getAnalysisSource()),
-                request.getPoseModel());
-        session.recordJudgementRule(request.getJudgementRule());
+                request.analysisSource(),
+                request.poseModel());
+        session.recordJudgementRule(request.judgementRule());
 
         finishCompletion(session, reps, rejectedAttempts, calories, "ai-callback");
     }
@@ -225,7 +200,7 @@ public class SessionCompletionTx {
                     exerciseMinutes, calories);
         }
 
-        precomputeReport(session, rejectedAttempts);
+        sessionReportWriter.write(session, rejectedAttempts);
 
         // 일요일 밤에 시작해 월요일에 끝난 세션 — 그 사이 지난주 총평이 이 세션 없이 만들어졌을 수 있다.
         weeklyReportStore.discardForChangedDay(session.getMember().getId(), session.getStartTime().toLocalDate());
@@ -322,70 +297,5 @@ public class SessionCompletionTx {
             return SyncStats.none();
         }
         return SyncStats.from(stats);
-    }
-
-    /**
-     * precompute-on-write (report-read-path.md §9) — 세션 완료 시점에 worst 회차와 회차별 추이를
-     * 1회 계산해 reports에 저장. GET /reports/sessions/{id} 조회 때마다 pose_data를 재계산하던 것을
-     * 제거하는 게 목적(db-deep-dive.md §B-3). applyComplete와 같은 트랜잭션(§9-2)이라 여기서 예외가
-     * 나면 세션 완료 자체가 롤백된다(§9-3) — completeSession의 낙관적 락 재시도, AI 콜백 재전송이
-     * 그대로 재시도 경로가 됨. pose_data가 아직 없는 경우는 계산기가 null·빈 리스트를 돌려주는
-     * 정상 케이스라 예외가 아니다(§9-3에서 실패로 분류하지 않기로 함).
-     *
-     * <p><b>추이를 여기서 같이 계산하는 이유</b>: worst 와 재료(rep 그룹핑)가 같아 이미 읽어 온
-     * 프레임으로 바로 나온다. 조회 시점에 계산하면 precompute 가 없애려던 pose_data 스캔이
-     * 추이 때문에 되살아난다.
-     */
-    private void precomputeReport(Session session, List<RejectedAttemptProjection> rejectedAttempts) {
-        List<PoseFrameProjection> poseFrames = poseDataRepository.findFramesBySessionId(session.getId(), session.getStartTime());
-        WorstSectionDto worstSection = sessionAnalysisCalculator.calculate(session, poseFrames);
-        // 미인정 시도(V35)는 회차 추이·스쿼트 깊이·스쿼트 체간에 counted=false 로 섞인다. worst 구간은 인정 반복만 본다 —
-        // 대표 프레임의 3D 자세가 pose_data 에만 있다. 런지 계산은 AI 가 런지에 미인정 시도를 보내지 않아 그대로다.
-        List<RepSyncRateDto> repTrend = sessionAnalysisCalculator.calculateRepTrend(poseFrames, rejectedAttempts);
-        SquatDepthAnalysisDto squatDepthAnalysis = squatDepthAnalysisCalculator.calculate(session, poseFrames, rejectedAttempts);
-        LungeDepthAnalysisDto lungeDepthAnalysis = lungeDepthAnalysisCalculator.calculate(session, poseFrames);
-        TrunkLeanAnalysisDto squatTrunkLeanAnalysis = squatTrunkLeanAnalysisCalculator.calculate(session, poseFrames, rejectedAttempts);
-        TrunkLeanAnalysisDto lungeTrunkLeanAnalysis = lungeTrunkLeanAnalysisCalculator.calculate(session, poseFrames);
-        LungeStepLengthAnalysisDto lungeStepLengthAnalysis = lungeStepLengthAnalysisCalculator.calculate(session, poseFrames);
-        SessionDetailedAnalysis analysis = new SessionDetailedAnalysis(worstSection, repTrend, squatDepthAnalysis,
-                lungeDepthAnalysis, squatTrunkLeanAnalysis, lungeTrunkLeanAnalysis, lungeStepLengthAnalysis,
-                rejectedAttempts.size(), RejectedAttemptProjection.countByReason(rejectedAttempts));
-
-        Report report = new Report();
-        report.setMember(session.getMember());
-        report.setSession(session);
-        // 다 비면 컬럼을 비워 둔다 — 읽기 경로가 "저장된 게 없다"로 보고 재계산을 시도하는데,
-        // 프레임이 없어서 비었던 것이라면 재계산도 같은 결과라 손해가 없다.
-        if (analysis.hasContent()) {
-            try {
-                report.setDetailedAnalysis(objectMapper.writeValueAsString(analysis));
-            } catch (JacksonException e) {
-                throw new IllegalStateException("리포트 분석 직렬화 실패 - 세션 " + session.getId(), e);
-            }
-        }
-        reportRepository.save(report);
-
-        preserveRepresentativePose(report, worstSection, session);
-    }
-
-    /**
-     * 대표 프레임의 좌표를 리포트 옆에 복사해 둔다 (V45, decisions/representative-frame-copy-and-raw-retention.md).
-     *
-     * <p>리포트가 읽는 좌표는 이 한 장뿐인데, 예전에는 {@code poseDataId} 만 남기고 조회 때마다 원본을 다시
-     * 읽었다. 그러면 {@code pose_data} 파티션이 드롭된 뒤로는 리포트는 남는데 그림만 사라진다. 여기서 복사해 두면
-     * 원본은 «세션이 끝날 때까지의 버퍼» 가 된다.
-     *
-     * <p>위 스캔은 여전히 좌표 없이 한다(projection). 좌표는 <b>고른 한 프레임만</b> PK 로 읽는다 —
-     * 대부분의 프레임은 대표로 안 뽑히므로 스캔에 좌표를 싣는 비용은 여전히 버려지는 비용이다.
-     *
-     * <p>리포트 저장과 같은 트랜잭션이다. 멱등 가드({@code Session.complete})를 지난 뒤라 콜백 재전송에도
-     * 리포트가 세션당 하나이고, 따라서 이 행도 하나다. 유효한 대표 프레임이 없으면 행을 안 만든다.
-     */
-    private void preserveRepresentativePose(Report report, WorstSectionDto worstSection, Session session) {
-        if (worstSection == null || worstSection.getPoseDataId() == null) {
-            return;
-        }
-        poseDataRepository.findJointCoordinatesById(worstSection.getPoseDataId(), session.getStartTime())
-                .ifPresent(coordinates -> reportPoseRepository.save(ReportPose.of(report, coordinates)));
     }
 }

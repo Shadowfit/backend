@@ -76,6 +76,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, securityPathConfig.getWhitelistPostArray()).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, securityPathConfig.getWhitelistPostArray()).permitAll()
 
+                // 관리자 컨트롤러는 @PreAuthorize 도 달지만, 새로 만들 때 빠뜨려도 일반 회원에게 안 열리게 경로로 한 번 더 막는다.
+                // /admin 밖의 관리자 기능(POST /exercises/{id}/reference)은 이 규칙이 못 막으므로 애너테이션이 꼭 필요하다.
+                .requestMatchers("/admin/**").hasRole("ADMIN")
+
                 // 그 외 모든 요청 인증 필요
                 .anyRequest().authenticated());
 

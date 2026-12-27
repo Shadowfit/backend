@@ -10,8 +10,8 @@ import com.shadowfit.dto.group.JoinGroupRequestDto;
 import com.shadowfit.dto.group.MemberAttendanceStatusDto;
 import com.shadowfit.dto.group.TransferOwnershipRequestDto;
 import com.shadowfit.global.security.auth.CustomUserDetails;
-import com.shadowfit.repository.group.GroupEventRepository;
 import com.shadowfit.service.group.GroupAttendanceCalendarService;
+import com.shadowfit.service.group.GroupFeedService;
 import com.shadowfit.service.group.GroupService;
 import com.shadowfit.service.group.MemberAttendanceStatusService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,10 +33,7 @@ import java.time.Clock;
 public class GroupController {
 
     private final GroupService groupService;
-    private final GroupEventRepository groupEventRepository;
-    private final com.shadowfit.service.group.FeedPhotoUrlSigner photoUrls;
-    private final com.shadowfit.service.member.MemberBlockService memberBlockService;
-    private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
+    private final GroupFeedService groupFeedService;
     private final MemberAttendanceStatusService memberAttendanceStatusService;
     private final GroupAttendanceCalendarService groupAttendanceCalendarService;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
@@ -149,18 +146,6 @@ public class GroupController {
             @RequestParam(defaultValue = "0") Long afterSeq,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        Long memberId = userDetails.getMember().getId();
-        groupService.assertActiveMember(groupId, memberId);
-        // 차단 관계인 사람의 글은 빼고 준다(문서 40 R3) — 피드와 같은 규칙. 실시간 WS 이벤트는 앱이 거른다.
-        List<GroupEventResponseDto> events = groupEventRepository
-                .findVisibleAfter(groupId, afterSeq, com.shadowfit.service.member.MemberBlockService.forNotIn(
-                        memberBlockService.hiddenMemberIds(memberId)),
-                        // 숨김·삭제된 글과 내가 신고한 글도 뺀다(문서 40 R2) — 피드와 같은 규칙.
-                        com.shadowfit.service.member.MemberBlockService.forNotIn(new java.util.HashSet<>(
-                                contentReportRepository.findTargetIdsByReporter(memberId,
-                                        com.shadowfit.model.moderation.ReportTargetType.FEED_POST)))).stream()
-                .map(e -> GroupEventResponseDto.from(e, photoUrls))
-                .toList();
-        return ResponseEntity.ok(events);
+        return ResponseEntity.ok(groupFeedService.eventsAfter(groupId, userDetails.getMember().getId(), afterSeq));
     }
 }

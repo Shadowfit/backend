@@ -1,10 +1,8 @@
 package com.shadowfit.service.exercise;
 
-import com.google.protobuf.Timestamp;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.FeedbackBatchRequest;
-import com.shadowfit.grpc.FeedbackEvent;
+import com.shadowfit.service.exercise.callback.FeedbackBatch;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Session;
@@ -64,24 +62,24 @@ class FeedbackLogServiceTest {
                 .totalReps(0).difficultyLevel(1).build());
     }
 
-    private Timestamp ts(long epochSecond) {
-        return Timestamp.newBuilder().setSeconds(epochSecond).build();
+    private java.time.Instant ts(long epochSecond) {
+        return java.time.Instant.ofEpochSecond(epochSecond);
     }
 
     /** 멱등키는 (session, rep, type) 이다 — epochSecond 는 표시·정렬용이라 판정에 안 쓰인다. */
-    private FeedbackEvent event(String feedbackType, int repNumber, long epochSecond, double syncRate) {
-        return FeedbackEvent.newBuilder()
-                .setFeedbackType(feedbackType)
-                .setRepNumber(repNumber)
-                .setSyncRateAtTrigger(syncRate)
-                .setOccurredAt(ts(epochSecond))
+    private FeedbackBatch.Event event(String feedbackType, int repNumber, long epochSecond, double syncRate) {
+        return FeedbackBatch.Event.builder()
+                .feedbackType(feedbackType)
+                .repNumber(repNumber)
+                .syncRateAtTrigger(syncRate)
+                .occurredAt(ts(epochSecond))
                 .build();
     }
 
-    private FeedbackBatchRequest batch(FeedbackEvent... events) {
-        FeedbackBatchRequest.Builder b = FeedbackBatchRequest.newBuilder()
-                .setSessionId(session.getId()).setSetNo(1).setIsFinal(false);
-        for (FeedbackEvent e : events) b.addEvents(e);
+    private FeedbackBatch batch(FeedbackBatch.Event... events) {
+        FeedbackBatch.FeedbackBatchBuilder b = FeedbackBatch.builder()
+                .sessionId(session.getId()).setNo(1).isFinal(false);
+        for (FeedbackBatch.Event e : events) b.event(e);
         return b.build();
     }
 
@@ -100,7 +98,7 @@ class FeedbackLogServiceTest {
     @Test
     @DisplayName("완전히 같은 batch를 재전송하면(at-least-once 재시도) 전부 흡수 — 중복 없음")
     void saveBatch_exactRetry_isIdempotent() {
-        FeedbackBatchRequest request = batch(
+        FeedbackBatch request = batch(
                 event("KNEE_OUT", 1, 1000, 50.0),
                 event("HIP_HIGH", 2, 1001, 60.0)
         );
@@ -134,9 +132,9 @@ class FeedbackLogServiceTest {
     @Test
     @DisplayName("존재하지 않는 세션이면 SESSION_NOT_FOUND, 아무 것도 삽입 안 함")
     void saveBatch_unknownSession_throwsAndInsertsNothing() {
-        FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder()
-                .setSessionId(999999L).setSetNo(1)
-                .addEvents(event("KNEE_OUT", 1, 1000, 50.0))
+        FeedbackBatch request = FeedbackBatch.builder()
+                .sessionId(999999L).setNo(1)
+                .event(event("KNEE_OUT", 1, 1000, 50.0))
                 .build();
 
         assertThatThrownBy(() -> feedbackLogService.saveBatch(request))
@@ -159,7 +157,7 @@ class FeedbackLogServiceTest {
     @Test
     @DisplayName("배치 안에 잘못된 feedback_type 문자열이 있으면 INVALID_INPUT_VALUE, 같은 배치의 다른 행도 삽입 안 됨")
     void saveBatch_invalidFeedbackType_throwsAndInsertsNothing() {
-        FeedbackBatchRequest request = batch(
+        FeedbackBatch request = batch(
                 event("KNEE_OUT", 1, 1000, 50.0),        // 유효 — 먼저 옴
                 event("NOT_A_REAL_TYPE", 2, 1001, 60.0)   // 무효 — 배치 파라미터 바인딩 중 예외
         );
@@ -222,11 +220,11 @@ class FeedbackLogServiceTest {
     @Test
     @DisplayName("#193 rep_number 가 비면(=0) 저장하지 않고 INVALID_INPUT_VALUE — rep 0 에서 서로를 지우지 않도록")
     void saveBatch_missingRepNumber_isRejected() {
-        FeedbackBatchRequest request = batch(
-                FeedbackEvent.newBuilder()          // rep_number 를 안 채운다 = proto3 기본값 0
-                        .setFeedbackType("KNEE_OUT")
-                        .setSyncRateAtTrigger(50.0)
-                        .setOccurredAt(ts(1000))
+        FeedbackBatch request = batch(
+                FeedbackBatch.Event.builder()          // rep_number 를 안 채운다 = proto3 기본값 0
+                        .feedbackType("KNEE_OUT")
+                        .syncRateAtTrigger(50.0)
+                        .occurredAt(ts(1000))
                         .build());
 
         assertThatThrownBy(() -> feedbackLogService.saveBatch(request))
@@ -247,11 +245,11 @@ class FeedbackLogServiceTest {
     @Test
     @DisplayName("#288 occurred_at 이 비면 저장하지 않고 INVALID_INPUT_VALUE — 1970 으로 굳지 않도록")
     void saveBatch_missingOccurredAt_isRejected() {
-        FeedbackBatchRequest request = batch(
-                FeedbackEvent.newBuilder()          // occurred_at 을 안 채운다
-                        .setFeedbackType("KNEE_OUT")
-                        .setRepNumber(1)
-                        .setSyncRateAtTrigger(50.0)
+        FeedbackBatch request = batch(
+                FeedbackBatch.Event.builder()          // occurred_at 을 안 채운다
+                        .feedbackType("KNEE_OUT")
+                        .repNumber(1)
+                        .syncRateAtTrigger(50.0)
                         .build());
 
         assertThatThrownBy(() -> feedbackLogService.saveBatch(request))
@@ -272,7 +270,7 @@ class FeedbackLogServiceTest {
     @DisplayName("#288 sync_rate 가 퍼센트 범위 밖이면 저장하지 않고 INVALID_INPUT_VALUE")
     void saveBatch_syncRateOutOfRange_isRejected() {
         for (double bad : new double[] {-0.01, 100.01, 1000.0, Double.NaN}) {
-            FeedbackBatchRequest request = batch(event("KNEE_OUT", 1, 1000, bad));
+            FeedbackBatch request = batch(event("KNEE_OUT", 1, 1000, bad));
 
             assertThatThrownBy(() -> feedbackLogService.saveBatch(request))
                     .describedAs("sync_rate=%s 는 거절돼야 한다", bad)

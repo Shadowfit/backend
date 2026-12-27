@@ -3,7 +3,7 @@ package com.shadowfit.service.exercise;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.SessionMetrics;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ class PoseDataValidationGateTest {
     @Test
     @DisplayName("정상 배치는 통과한다")
     void validBatch_passes() {
-        List<PoseDataRequest> batch = List.of(frame(10.0, 70.0), frame(10.1, 70.0));
+        List<PoseFrame> batch = List.of(frame(10.0, 70.0), frame(10.1, 70.0));
 
         assertThatCode(() -> gate.validate(SESSION_ID, batch)).doesNotThrowAnyException();
     }
@@ -42,7 +42,7 @@ class PoseDataValidationGateTest {
     @Test
     @DisplayName("배치 크기가 상한(1000)을 넘으면 거부한다")
     void batchTooLarge_rejects() {
-        List<PoseDataRequest> batch = new ArrayList<>();
+        List<PoseFrame> batch = new ArrayList<>();
         for (int i = 0; i < 1001; i++) {
             batch.add(frame(i / 10.0, 70.0));
         }
@@ -57,7 +57,7 @@ class PoseDataValidationGateTest {
     @Test
     @DisplayName("sync_rate가 음수면 거부한다")
     void negativeSyncRate_rejects() {
-        List<PoseDataRequest> batch = List.of(frame(1.0, -5.0));
+        List<PoseFrame> batch = List.of(frame(1.0, -5.0));
 
         assertThatThrownBy(() -> gate.validate(SESSION_ID, batch))
                 .isInstanceOf(BusinessException.class)
@@ -69,7 +69,7 @@ class PoseDataValidationGateTest {
     @Test
     @DisplayName("sync_rate가 100을 넘으면 거부한다 — 0~1 스케일이 아니라 0~100 스케일이다")
     void syncRateOver100_rejects() {
-        List<PoseDataRequest> batch = List.of(frame(1.0, 100.1));
+        List<PoseFrame> batch = List.of(frame(1.0, 100.1));
 
         assertThatThrownBy(() -> gate.validate(SESSION_ID, batch))
                 .isInstanceOf(BusinessException.class)
@@ -81,7 +81,7 @@ class PoseDataValidationGateTest {
     @Test
     @DisplayName("sync_rate 경계값(0, 100)은 통과한다")
     void syncRateBoundaries_pass() {
-        List<PoseDataRequest> batch = List.of(frame(1.0, 0.0), frame(1.1, 100.0));
+        List<PoseFrame> batch = List.of(frame(1.0, 0.0), frame(1.1, 100.0));
 
         assertThatCode(() -> gate.validate(SESSION_ID, batch)).doesNotThrowAnyException();
     }
@@ -89,7 +89,7 @@ class PoseDataValidationGateTest {
     @Test
     @DisplayName("timestamp_sec이 음수면 거부한다")
     void negativeTimestamp_rejects() {
-        List<PoseDataRequest> batch = List.of(frame(-1.0, 70.0));
+        List<PoseFrame> batch = List.of(frame(-1.0, 70.0));
 
         assertThatThrownBy(() -> gate.validate(SESSION_ID, batch))
                 .isInstanceOf(BusinessException.class)
@@ -101,7 +101,7 @@ class PoseDataValidationGateTest {
     @Test
     @DisplayName("timestamp_sec이 상한(6시간)을 넘으면 거부한다")
     void timestampOverMax_rejects() {
-        List<PoseDataRequest> batch = List.of(frame(PoseDataValidationGate.MAX_TIMESTAMP_SEC + 0.1, 70.0));
+        List<PoseFrame> batch = List.of(frame(PoseDataValidationGate.MAX_TIMESTAMP_SEC + 0.1, 70.0));
 
         assertThatThrownBy(() -> gate.validate(SESSION_ID, batch))
                 .isInstanceOf(BusinessException.class)
@@ -113,19 +113,19 @@ class PoseDataValidationGateTest {
     @Test
     @DisplayName("timestamp_sec 경계값(0, 상한)은 통과한다")
     void timestampBoundaries_pass() {
-        List<PoseDataRequest> batch = List.of(frame(0.0, 70.0), frame(3600.1, 70.0), frame(PoseDataValidationGate.MAX_TIMESTAMP_SEC, 70.0));
+        List<PoseFrame> batch = List.of(frame(0.0, 70.0), frame(3600.1, 70.0), frame(PoseDataValidationGate.MAX_TIMESTAMP_SEC, 70.0));
 
         assertThatCode(() -> gate.validate(SESSION_ID, batch)).doesNotThrowAnyException();
     }
 
-    private static PoseDataRequest frame(double timestampSec, double syncRate) {
-        return PoseDataRequest.newBuilder()
-                .setTimestampSec(timestampSec)
-                .setJointCoordinates("{}")
-                .setSyncRate(syncRate)
-                .setRepNumber(0)
-                .setSmoothedKneeAngle(0.0)
-                .setFeedbackMessage("ok")
+    private static PoseFrame frame(double timestampSec, double syncRate) {
+        return PoseFrame.builder()
+                .timestampSec(timestampSec)
+                .jointCoordinates("{}")
+                .syncRate(syncRate)
+                .repNumber(0)
+                .smoothedKneeAngle(0.0)
+                .feedbackMessage("ok")
                 .build();
     }
 }

@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import org.springframework.test.util.ReflectionTestUtils;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.outbox.OutboxEvent;
 import com.shadowfit.model.outbox.OutboxStatus;
@@ -114,16 +115,16 @@ class OutboxPublisherFailureInjectionTest {
 
     private OutboxEvent pendingWithRetryCount(int retryCount) {
         OutboxEvent e = OutboxEvent.stopAnalysis(SESSION_ID, "cid-test");
-        e.setRetryCount(retryCount);
+        ReflectionTestUtils.setField(e, "retryCount", retryCount);
         return outboxRepository.saveAndFlush(e);
     }
 
     /** 선점된 채 lease 가 만료된 행 — 이전 발행기가 송신 도중 죽고 남긴 모양. */
     private OutboxEvent staleProcessing() {
         OutboxEvent e = OutboxEvent.stopAnalysis(SESSION_ID, "cid-test");
-        e.setStatus(OutboxStatus.PROCESSING);
-        e.setLockedBy("pub-dead");
-        e.setLockExpiresAt(LocalDateTime.now().minusSeconds(1));
+        ReflectionTestUtils.setField(e, "status", OutboxStatus.PROCESSING);
+        ReflectionTestUtils.setField(e, "lockedBy", "pub-dead");
+        ReflectionTestUtils.setField(e, "lockExpiresAt", LocalDateTime.now().minusSeconds(1));
         return outboxRepository.saveAndFlush(e);
     }
 
@@ -293,7 +294,7 @@ class OutboxPublisherFailureInjectionTest {
                 assertThat(after.getStatus()).isEqualTo(OutboxStatus.PENDING);
                 assertThat(after.getRetryCount()).isEqualTo(attempt);
                 // 백오프를 기다리는 대신 당겨 둔다 — 여기서 재는 건 «세는가» 이지 «언제» 가 아니다.
-                after.setNextRetryAt(LocalDateTime.now().minusSeconds(1));
+                ReflectionTestUtils.setField(after, "nextRetryAt", LocalDateTime.now().minusSeconds(1));
                 outboxRepository.saveAndFlush(after);
             }
             publisher.dispatchPending();
@@ -500,9 +501,9 @@ class OutboxPublisherFailureInjectionTest {
         @DisplayName("아직 살아 있는 lease 는 건드리지 않는다 — 남이 송신 중인 행을 가로채면 불필요한 중복이 난다")
         void liveLease_isLeftAlone() {
             OutboxEvent e = OutboxEvent.stopAnalysis(SESSION_ID, "cid-test");
-            e.setStatus(OutboxStatus.PROCESSING);
-            e.setLockedBy(OTHER_PUBLISHER);
-            e.setLockExpiresAt(LocalDateTime.now().plusMinutes(5));
+            ReflectionTestUtils.setField(e, "status", OutboxStatus.PROCESSING);
+            ReflectionTestUtils.setField(e, "lockedBy", OTHER_PUBLISHER);
+            ReflectionTestUtils.setField(e, "lockExpiresAt", LocalDateTime.now().plusMinutes(5));
             OutboxEvent seeded = outboxRepository.saveAndFlush(e);
 
             publisher.dispatchPending();

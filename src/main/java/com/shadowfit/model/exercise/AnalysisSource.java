@@ -12,13 +12,4 @@ public enum AnalysisSource {
     SERVER,
     /** 좌표 입력 — 폰이 관절을 찾았다(POST /pose/frames). */
     DEVICE;
-
-    /** proto 값 → 저장할 값. 모름(UNSPECIFIED)·모르는 값(UNRECOGNIZED)은 {@code null} 이다 — 억지로 어느 쪽에 넣지 않는다. */
-    public static AnalysisSource fromProto(com.shadowfit.grpc.AnalysisSource proto) {
-        return switch (proto) {
-            case ANALYSIS_SOURCE_SERVER -> SERVER;
-            case ANALYSIS_SOURCE_DEVICE -> DEVICE;
-            case ANALYSIS_SOURCE_UNSPECIFIED, UNRECOGNIZED -> null;
-        };
-    }
 }

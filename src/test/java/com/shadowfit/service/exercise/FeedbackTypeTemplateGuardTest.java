@@ -1,10 +1,8 @@
 package com.shadowfit.service.exercise;
 
-import com.google.protobuf.Timestamp;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.FeedbackBatchRequest;
-import com.shadowfit.grpc.FeedbackEvent;
+import com.shadowfit.service.exercise.callback.FeedbackBatch;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.ExerciseFeedbackTemplate;
@@ -82,16 +80,16 @@ class FeedbackTypeTemplateGuardTest {
                 .totalReps(0).difficultyLevel(1).build());
     }
 
-    private FeedbackBatchRequest batch(Session session, FeedbackType... types) {
-        FeedbackBatchRequest.Builder b = FeedbackBatchRequest.newBuilder()
-                .setSessionId(session.getId()).setSetNo(1).setIsFinal(false);
+    private FeedbackBatch batch(Session session, FeedbackType... types) {
+        FeedbackBatch.FeedbackBatchBuilder b = FeedbackBatch.builder()
+                .sessionId(session.getId()).setNo(1).isFinal(false);
         int rep = 1;
         for (FeedbackType type : types) {
-            b.addEvents(FeedbackEvent.newBuilder()
-                    .setFeedbackType(type.name())
-                    .setRepNumber(rep++)
-                    .setSyncRateAtTrigger(55.0)
-                    .setOccurredAt(Timestamp.newBuilder().setSeconds(1_760_000_000L).build())
+            b.event(FeedbackBatch.Event.builder()
+                    .feedbackType(type.name())
+                    .repNumber(rep++)
+                    .syncRateAtTrigger(55.0)
+                    .occurredAt(java.time.Instant.ofEpochSecond(1_760_000_000L))
                     .build());
         }
         return b.build();
@@ -145,12 +143,12 @@ class FeedbackTypeTemplateGuardTest {
     void unknownStringStillRejected() {
         Session session = sessionFor("스쿼트", FeedbackType.BACK_BENT);
 
-        FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder()
-                .setSessionId(session.getId()).setSetNo(1)
-                .addEvents(FeedbackEvent.newBuilder()
-                        .setFeedbackType("존재하지_않는_유형").setRepNumber(1)
-                        .setSyncRateAtTrigger(55.0)
-                        .setOccurredAt(Timestamp.newBuilder().setSeconds(1_760_000_000L).build())
+        FeedbackBatch request = FeedbackBatch.builder()
+                .sessionId(session.getId()).setNo(1)
+                .event(FeedbackBatch.Event.builder()
+                        .feedbackType("존재하지_않는_유형").repNumber(1)
+                        .syncRateAtTrigger(55.0)
+                        .occurredAt(java.time.Instant.ofEpochSecond(1_760_000_000L))
                         .build())
                 .build();
 

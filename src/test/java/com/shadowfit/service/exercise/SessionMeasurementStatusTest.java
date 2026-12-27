@@ -71,11 +71,11 @@ class SessionMeasurementStatusTest {
     }
 
     private void complete(Session session, int totalReps, MeasurementStatus status) {
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
+        sessionCompletionTx.applyComplete(AiCallbackMapper.toCompletion(SessionCompleteRequest.newBuilder()
                 .setSessionId(session.getId())
                 .setTotalReps(totalReps)
                 .setMeasurementStatus(status)
-                .build());
+                .build()));
         sessionRepository.flush();
     }
 
@@ -99,7 +99,7 @@ class SessionMeasurementStatusTest {
         assertThat(listed.getMeasurementStatus()).isEqualTo("NO_POSE");
         assertThat(listed.isMeasured()).isFalse();
 
-        SessionReportResponseDto report = SessionReportResponseDto.of(done, new Report());
+        SessionReportResponseDto report = SessionReportResponseDto.of(done, Report.of(done, null));
         assertThat(report.getMeasurementStatus()).isEqualTo("NO_POSE");
     }
 
@@ -134,8 +134,8 @@ class SessionMeasurementStatusTest {
         Session session = inProgress();
 
         // measurement_status 를 아예 설정하지 않은 요청 — proto3 기본값 0 이 그대로 온다.
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
-                .setSessionId(session.getId()).setTotalReps(0).build());
+        sessionCompletionTx.applyComplete(AiCallbackMapper.toCompletion(SessionCompleteRequest.newBuilder()
+                .setSessionId(session.getId()).setTotalReps(0).build()));
         sessionRepository.flush();
 
         assertThat(reload(session).getMeasurementStatus()).isNull();
@@ -146,8 +146,8 @@ class SessionMeasurementStatusTest {
     void unrecognizedValue_isNull() {
         Session session = inProgress();
 
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
-                .setSessionId(session.getId()).setTotalReps(0).setMeasurementStatusValue(99).build());
+        sessionCompletionTx.applyComplete(AiCallbackMapper.toCompletion(SessionCompleteRequest.newBuilder()
+                .setSessionId(session.getId()).setTotalReps(0).setMeasurementStatusValue(99).build()));
         sessionRepository.flush();
 
         assertThat(reload(session).getMeasurementStatus()).isNull();

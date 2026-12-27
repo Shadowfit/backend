@@ -2,7 +2,7 @@ package com.shadowfit.service.exercise;
 
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Session;
@@ -106,13 +106,13 @@ class SessionReattachTest {
         return session(owner, LocalDateTime.now(), Status.IN_PROGRESS, null);
     }
 
-    private PoseDataRequest frame(int repNumber, double timestampSec, double syncRate) {
-        return PoseDataRequest.newBuilder()
-                .setRepNumber(repNumber)
-                .setTimestampSec(timestampSec)
-                .setJointCoordinates("{}")
-                .setSyncRate(syncRate)
-                .setFeedbackMessage("ok")
+    private PoseFrame frame(int repNumber, double timestampSec, double syncRate) {
+        return PoseFrame.builder()
+                .repNumber(repNumber)
+                .timestampSec(timestampSec)
+                .jointCoordinates("{}")
+                .syncRate(syncRate)
+                .feedbackMessage("ok")
                 .build();
     }
 
@@ -281,9 +281,9 @@ class SessionReattachTest {
             // proto3 라 미전송 필드는 0 이고 컬럼 DEFAULT 도 0 이다. 배포 순서를 맞추지 않아도 된다.
             Session s = inProgressSession();
             poseDataService.savePoseDataBatch(s.getId(), List.of(
-                    PoseDataRequest.newBuilder()
-                            .setTimestampSec(0.1).setJointCoordinates("{}")
-                            .setSyncRate(70.0).setFeedbackMessage("ok").build()));
+                    PoseFrame.builder()
+                            .timestampSec(0.1).jointCoordinates("{}")
+                            .syncRate(70.0).feedbackMessage("ok").build()));
 
             assertThat(poseDataRepository.findMaxRepNumberBySessionId(s.getId(), s.getStartTime())).isZero();
         }

@@ -1,6 +1,6 @@
 package com.shadowfit.global;
 
-import com.shadowfit.dto.report.record.Mood;
+import com.shadowfit.model.report.Mood;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.model.member.SelectedPersona;
 import com.shadowfit.model.member.Sex;

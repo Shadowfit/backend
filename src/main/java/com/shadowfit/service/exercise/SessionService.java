@@ -36,8 +36,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.shadowfit.grpc.SessionStatus;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -282,9 +281,9 @@ public class SessionService {
      * 낙관적 락 충돌 시(스케줄러가 동시에 FAILED로 변경한 경우) 재조회하여 COMPLETED로 덮어씁니다.
      * 사용자가 실제로 운동한 데이터(rep/sync rate)는 어떤 경우에도 유실되면 안 됩니다.
      *
-     * @param request AI 서버(gRPC)에서 넘어온 최종 분석 데이터
+     * @param request AI 서버가 보고한 최종 분석 데이터
      */
-    public void completeSession(SessionCompleteRequest request) {
+    public void completeSession(SessionCompletion request) {
         // 상태 전이 + 리포트 선계산을 시작하기 직전이다. 여기서부터가 되돌릴 수 없는 쓰기라
         // 호출자가 이미 포기했으면 시작하지 않는다 (#206 결함 B). gRPC 밖 호출(앱 콜백 경로 등)
         // 에서는 이 검사가 아무 일도 하지 않는다.
@@ -292,7 +291,7 @@ public class SessionService {
         // ⚠️ 아래 낙관적 락 재시도 루프 «밖» 이다. 안에 넣으면 재시도마다 다시 보게 되는데,
         //    한 번 시작한 전이는 끝내는 편이 맞다 — 중간에 그만두면 세션이 어중간한 상태로 남고,
         //    그건 이 검사가 아끼려던 자원보다 비싸다.
-        CallCancellation.abortIfAbandoned("세션 종료 (session=" + request.getSessionId() + ")");
+        CallCancellation.abortIfAbandoned("세션 종료 (session=" + request.sessionId() + ")");
 
         int maxAttempts = 3;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {

@@ -1,7 +1,7 @@
 package com.shadowfit.service.exercise;
 
 import com.shadowfit.dto.report.detailreport.SessionReportResponseDto;
-import com.shadowfit.grpc.SessionCompleteRequest;
+import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.model.exercise.Category;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.PoseData;
@@ -128,7 +128,7 @@ class SessionTimeoutReconcileTest {
         assertThat(reports).as("리포트 선계산").isEqualTo(1);
         assertThat(stopRows(session)).as("AI 메모리의 세션 상태를 지우는 통보").isEqualTo(1);
 
-        assertThat(SessionReportResponseDto.of(after, new Report()).isCompletedWithoutAi()).isTrue();
+        assertThat(SessionReportResponseDto.of(after, Report.of(after, null)).isCompletedWithoutAi()).isTrue();
     }
 
     @Test
@@ -139,8 +139,8 @@ class SessionTimeoutReconcileTest {
         saveRep(session, 1, 80.0);
         sessionCompletionTx.completeFromPoseDataIfStillInProgress(session.getId(), LocalDateTime.now(), "timeout-pose-data");
 
-        sessionCompletionTx.applyComplete(SessionCompleteRequest.newBuilder()
-                .setSessionId(session.getId()).setTotalReps(5).build());
+        sessionCompletionTx.applyComplete(SessionCompletion.builder()
+                .sessionId(session.getId()).totalReps(5).build());
 
         Session after = reload(session);
         assertThat(after.getTotalReps()).isEqualTo(1);

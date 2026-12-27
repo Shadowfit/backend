@@ -3,7 +3,7 @@ package com.shadowfit.service.exercise;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.SessionMetrics;
-import com.shadowfit.grpc.PoseDataRequest;
+import com.shadowfit.service.exercise.callback.PoseFrame;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -49,18 +49,18 @@ public class PoseDataValidationGate {
 
     private final SessionMetrics sessionMetrics;
 
-    public void validate(Long sessionId, List<PoseDataRequest> batch) {
+    public void validate(Long sessionId, List<PoseFrame> batch) {
         if (batch.size() > MAX_BATCH_SIZE) {
             reject(sessionId, "batch_size", "배치 크기 " + batch.size() + "건 > 상한 " + MAX_BATCH_SIZE);
         }
 
-        for (PoseDataRequest frame : batch) {
-            double syncRate = frame.getSyncRate();
+        for (PoseFrame frame : batch) {
+            double syncRate = frame.syncRate();
             if (syncRate < SYNC_RATE_MIN || syncRate > SYNC_RATE_MAX) {
                 reject(sessionId, "sync_rate_range", "sync_rate=" + syncRate + " 범위 [0,100] 밖");
             }
 
-            double timestampSec = frame.getTimestampSec();
+            double timestampSec = frame.timestampSec();
             if (timestampSec < 0 || timestampSec > MAX_TIMESTAMP_SEC) {
                 reject(sessionId, "timestamp_range", "timestamp_sec=" + timestampSec + " 범위 [0," + MAX_TIMESTAMP_SEC + "] 밖");
             }
