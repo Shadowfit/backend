@@ -29,6 +29,9 @@ COPY --from=builder /layers/dependencies/ ./
 COPY --from=builder /layers/snapshot-dependencies/ ./
 COPY --from=builder /layers/application/ ./
 
+# 힙 덤프 자리(docker-compose.prod.yml 의 backend_dump) — 새 볼륨은 이 폴더의 소유자와 권한을 그대로 물려받는다.
+RUN install -d -m 0700 -o app -g app /var/dump/shadowfit
+
 EXPOSE 8080
 EXPOSE 6565
 
