@@ -96,7 +96,8 @@ class OutboxPublisherFailureInjectionTest {
     @Value("${outbox.publisher.max-retry:10}") private int maxRetry;
 
     /** 실패 주입 지점. 발행기가 보는 «바깥 세계» 는 이 한 메서드뿐이다. */
-    @MockitoBean private ExerciseAnalysisService analysisService;
+    @MockitoBean private AnalysisStopService analysisStopService;
+    @MockitoBean private SessionReattachService sessionReattachService;
 
     @BeforeEach
     void clean() {
@@ -138,20 +139,20 @@ class OutboxPublisherFailureInjectionTest {
 
         /**
          * dispatchOne 의 event-type switch(#581) 가 REATTACH_ANALYSIS 를
-         * {@code analysisService.reattachFromOutbox} 로 보내는지만 본다 — 백오프·회수 등
+         * {@code sessionReattachService.reattachFromOutbox} 로 보내는지만 본다 — 백오프·회수 등
          * 나머지 발행기 동작은 이벤트 타입과 무관해 {@code WhenSendFails} 등 다른 Nested 가
          * STOP_ANALYSIS 로 이미 고정했다.
          */
         @Test
         @DisplayName("REATTACH_ANALYSIS 행은 reattachFromOutbox 로 라우팅된다")
         void reattachAnalysis_routesToReattachFromOutbox() {
-            when(analysisService.reattachFromOutbox(SESSION_ID)).thenReturn(DispatchOutcome.SENT);
+            when(sessionReattachService.reattachFromOutbox(SESSION_ID)).thenReturn(DispatchOutcome.SENT);
             OutboxEvent seeded = outboxRepository.saveAndFlush(
                     OutboxEvent.reattachAnalysis(SESSION_ID, "cid-test"));
 
             publisher.dispatchPending();
 
-            verify(analysisService).reattachFromOutbox(SESSION_ID);
+            verify(sessionReattachService).reattachFromOutbox(SESSION_ID);
             assertThat(reload(seeded).getStatus()).isEqualTo(OutboxStatus.SENT);
         }
     }
@@ -163,7 +164,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("RETRY 는 PENDING 으로 되돌리고 백오프를 걸어 다음 tick 이 즉시 다시 집지 않게 한다")
         void retry_reschedulesWithBackoff() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
             OutboxEvent seeded = pending();
 
             publisher.dispatchPending();
@@ -182,19 +183,19 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("백오프가 걸린 행은 바로 다음 tick 에 안 집힌다 — 재시도 폭주 방지")
         void backoff_actuallyDelaysNextPickup() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
             pending();
 
             publisher.dispatchPending();   // 1회차 — 여기서 백오프가 걸린다
             publisher.dispatchPending();   // 2회차 — 백오프 안이라 건너뛰어야 한다
 
-            verify(analysisService, org.mockito.Mockito.times(1)).stopAnalysis(eq(SESSION_ID), anyBoolean());
+            verify(analysisStopService, org.mockito.Mockito.times(1)).stop(eq(SESSION_ID), anyBoolean());
         }
 
         @Test
         @DisplayName("백오프는 시도 횟수에 따라 2배씩 는다 (1s → 2s → 4s)")
         void backoff_doubles() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
 
             // retryCount=0 이면 이번이 1번째 시도 → 1s, 1이면 2번째 → 2s, 2면 3번째 → 4s.
             // 절대 시각이 아니라 «심은 시각으로부터의 간격» 으로 본다 — 벽시계에 의존하지 않으려는 것.
@@ -218,7 +219,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("재시도 한도를 넘기면 독 메시지로 보고 터미널 FAILED 로 종결한다")
         void retryCapExceeded_goesTerminal() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
             // 이번 시도가 «한도 + 1» 번째가 되도록 심는다 (attempts = retryCount + 1)
             OutboxEvent seeded = pendingWithRetryCount(maxRetry);
 
@@ -234,7 +235,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("TERMINAL_FAILED 는 한도와 무관하게 즉시 종결한다 — 재시도가 원리상 무의미하다")
         void terminalFailure_skipsRetryEntirely() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean()))
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
                     .thenReturn(DispatchOutcome.TERMINAL_FAILED);
             OutboxEvent seeded = pending();
 
@@ -259,7 +260,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("예외는 RETRY 로 센다 — PENDING 으로 되돌리고 retryCount 를 올리며 백오프를 건다")
         void exception_countsAsRetry() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean()))
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
                     .thenThrow(new RuntimeException("송신 중 프로세스 이상"));
             OutboxEvent seeded = pending();
 
@@ -283,7 +284,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("영구 예외는 시도마다 retryCount 를 올리다 한도를 넘기면 FAILED 로 닫힌다 — 무한 재처리 없음")
         void permanentException_endsFailedAfterMaxRetry() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean()))
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
                     .thenThrow(new NullPointerException("잘못된 페이로드 흉내"));
             OutboxEvent seeded = pending();
 
@@ -302,11 +303,11 @@ class OutboxPublisherFailureInjectionTest {
             OutboxEvent after = reload(seeded);
             assertThat(after.getStatus()).isEqualTo(OutboxStatus.FAILED);
             assertThat(after.getLockedBy()).isNull();
-            verify(analysisService, times(maxRetry + 1)).stopAnalysis(eq(SESSION_ID), anyBoolean());
+            verify(analysisStopService, times(maxRetry + 1)).stop(eq(SESSION_ID), anyBoolean());
 
             // 닫힌 행은 더 안 집힌다
             publisher.dispatchPending();
-            verify(analysisService, times(maxRetry + 1)).stopAnalysis(eq(SESSION_ID), anyBoolean());
+            verify(analysisStopService, times(maxRetry + 1)).stop(eq(SESSION_ID), anyBoolean());
         }
 
         @Test
@@ -316,8 +317,8 @@ class OutboxPublisherFailureInjectionTest {
             OutboxEvent boom = outboxRepository.saveAndFlush(OutboxEvent.stopAnalysis(9999L, "cid-boom"));
             OutboxEvent last = pending();
 
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
-            when(analysisService.stopAnalysis(eq(9999L), anyBoolean()))
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(9999L), anyBoolean()))
                     .thenThrow(new RuntimeException("이 행만 터진다"));
 
             publisher.dispatchPending();
@@ -333,7 +334,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("tick 하나가 통째로 죽어도 예외가 밖으로 새지 않는다 — 스케줄러가 작업을 영구 중단시킨다")
         void tickSwallowsExceptions() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean()))
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
                     .thenThrow(new RuntimeException("무엇이든"));
             pending();
 
@@ -350,7 +351,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("SENT 기록이 터지면 행은 유실되지 않고 PROCESSING 으로 남아 회수를 기다린다")
         void recordSentThrows_leavesRowRecoverable() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
             doThrow(new RuntimeException("DB 쓰기 실패 흉내"))
                     .when(outboxEventStore).recordSentBatch(any(), anyString(), any());
             OutboxEvent seeded = pending();
@@ -370,7 +371,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("dispatch 예외 뒤 재시도 기록마저 터지면 옛 길로 떨어진다 — PROCESSING 으로 남아 회수, 행은 안 잃는다")
         void exceptionThenRecordRetryThrows_fallsBackToReclaim() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean()))
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
                     .thenThrow(new RuntimeException("송신 예외"));
             doThrow(new RuntimeException("DB 쓰기 실패 흉내"))
                     .when(outboxEventStore).recordRetry(anyLong(), anyString(), any(), any());
@@ -398,8 +399,8 @@ class OutboxPublisherFailureInjectionTest {
             OutboxEvent a = stop(1L);
             OutboxEvent failing = stop(2L);
             OutboxEvent b = stop(3L);
-            when(analysisService.stopAnalysis(anyLong(), anyBoolean())).thenReturn(DispatchOutcome.SENT);
-            when(analysisService.stopAnalysis(eq(2L), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
+            when(analysisStopService.stop(anyLong(), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(2L), anyBoolean())).thenReturn(DispatchOutcome.RETRY);
 
             publisher.dispatchPending();
 
@@ -413,7 +414,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("종료 알림이 아니면 행마다 바로 적는다 — 푸시 중복을 늘리지 않으려는 구분")
         void otherTypes_areRecordedPerRow() {
-            when(analysisService.reattachFromOutbox(SESSION_ID)).thenReturn(DispatchOutcome.SENT);
+            when(sessionReattachService.reattachFromOutbox(SESSION_ID)).thenReturn(DispatchOutcome.SENT);
             outboxRepository.saveAndFlush(OutboxEvent.reattachAnalysis(SESSION_ID, "cid-test"));
 
             publisher.dispatchPending();
@@ -427,8 +428,8 @@ class OutboxPublisherFailureInjectionTest {
         void rowTakenByOther_isNotOverwritten() {
             OutboxEvent taken = stop(1L);
             OutboxEvent mine = stop(2L);
-            when(analysisService.stopAnalysis(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
-            when(analysisService.stopAnalysis(eq(2L), anyBoolean())).thenAnswer(inv -> {
+            when(analysisStopService.stop(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(2L), anyBoolean())).thenAnswer(inv -> {
                 new TransactionTemplate(transactionManager).executeWithoutResult(tx -> outboxRepository.markProcessing(
                         java.util.List.of(taken.getId()), OTHER_PUBLISHER, LocalDateTime.now().plusMinutes(1)));
                 return DispatchOutcome.SENT;
@@ -449,12 +450,12 @@ class OutboxPublisherFailureInjectionTest {
             java.util.concurrent.atomic.AtomicLong slept = new java.util.concurrent.atomic.AtomicLong();
             org.mockito.Mockito.doAnswer(inv -> LocalDateTime.now().plusSeconds(slept.get()))
                     .when(outboxEventStore).now();
-            when(analysisService.stopAnalysis(eq(1L), anyBoolean())).thenAnswer(inv -> {
+            when(analysisStopService.stop(eq(1L), anyBoolean())).thenAnswer(inv -> {
                 slept.set(31); // lease 60초의 절반을 막 넘김
                 return DispatchOutcome.SENT;
             });
             java.util.concurrent.atomic.AtomicReference<OutboxStatus> seen = new java.util.concurrent.atomic.AtomicReference<>();
-            when(analysisService.stopAnalysis(eq(2L), anyBoolean())).thenAnswer(inv -> {
+            when(analysisStopService.stop(eq(2L), anyBoolean())).thenAnswer(inv -> {
                 seen.set(reload(first).getStatus());
                 return DispatchOutcome.SENT;
             });
@@ -469,8 +470,8 @@ class OutboxPublisherFailureInjectionTest {
         void shutdownMidBatch_recordsDeliveredFirst() {
             OutboxEvent delivered = stop(1L);
             OutboxEvent notYet = stop(2L);
-            when(analysisService.stopAnalysis(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
-            when(analysisService.stopAnalysis(eq(2L), anyBoolean())).thenAnswer(inv -> {
+            when(analysisStopService.stop(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(2L), anyBoolean())).thenAnswer(inv -> {
                 publisher.releaseLeaseOnShutdown();
                 return DispatchOutcome.RETRY;
             });
@@ -489,7 +490,7 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("만료된 PROCESSING 을 회수해 다시 보낸다")
         void staleLease_isReclaimed() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
             OutboxEvent seeded = staleProcessing();
 
             publisher.dispatchPending();
@@ -508,7 +509,7 @@ class OutboxPublisherFailureInjectionTest {
 
             publisher.dispatchPending();
 
-            verify(analysisService, never()).stopAnalysis(eq(SESSION_ID), anyBoolean());
+            verify(analysisStopService, never()).stop(eq(SESSION_ID), anyBoolean());
             OutboxEvent after = reload(seeded);
             assertThat(after.getStatus()).isEqualTo(OutboxStatus.PROCESSING);
             assertThat(after.getLockedBy()).isEqualTo(OTHER_PUBLISHER);
@@ -525,24 +526,24 @@ class OutboxPublisherFailureInjectionTest {
         @Test
         @DisplayName("회수분은 possiblyRedelivered=true 로 보낸다 (#152)")
         void reclaimed_isMarkedAsPossiblyRedelivered() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean()))
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean()))
                     .thenReturn(DispatchOutcome.TERMINAL_FAILED);
             staleProcessing();
 
             publisher.dispatchPending();
 
-            verify(analysisService).stopAnalysis(SESSION_ID, true);
+            verify(analysisStopService).stop(SESSION_ID, true);
         }
 
         @Test
         @DisplayName("신규분은 possiblyRedelivered=false 로 보낸다 — 회수분과 섞이면 진짜 유실을 못 본다")
         void freshRow_isNotMarkedAsRedelivered() {
-            when(analysisService.stopAnalysis(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+            when(analysisStopService.stop(eq(SESSION_ID), anyBoolean())).thenReturn(DispatchOutcome.SENT);
             pending();
 
             publisher.dispatchPending();
 
-            verify(analysisService).stopAnalysis(SESSION_ID, false);
+            verify(analysisStopService).stop(SESSION_ID, false);
         }
     }
 
@@ -571,7 +572,7 @@ class OutboxPublisherFailureInjectionTest {
                         outboxRepository.markProcessing(
                                 List.of(seeded.getId()), OTHER_PUBLISHER, LocalDateTime.now().plusMinutes(5)));
                 return DispatchOutcome.SENT;
-            }).when(analysisService).stopAnalysis(eq(SESSION_ID), anyBoolean());
+            }).when(analysisStopService).stop(eq(SESSION_ID), anyBoolean());
 
             publisher.dispatchPending();
 

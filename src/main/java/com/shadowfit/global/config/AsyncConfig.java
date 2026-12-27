@@ -16,7 +16,7 @@ import java.util.concurrent.ThreadPoolExecutor;
  * {@code @Async} 스레드 경계에서 MDC(correlation id)를 잃지 않도록 TaskDecorator를 심는다.
  *
  * <p>MDC는 ThreadLocal이라 {@code @Async}로 워커 스레드에 넘어가는 순간 그냥 사라진다. 이 프로젝트의
- * {@code @Async} 지점은 {@code ExerciseAnalysisService.sendAnalysisRequestToFastApi}(AI 분석 요청)와
+ * {@code @Async} 지점은 {@code AnalysisRequestSender.send}(AI 분석 요청)와
  * {@code PoseDataCleanupService}(회원 탈퇴 후처리) — 둘 다 실패 시 추적이 가장 필요한 자리다.
  *
  * <p>#582 — Boot가 자동 구성하는 {@code applicationTaskExecutor}는 {@code @Lazy} 빈이라, 컨텍스트

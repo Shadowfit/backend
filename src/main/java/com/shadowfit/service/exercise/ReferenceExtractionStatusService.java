@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 기준 좌표 등록 상태(V34)를 <b>요청 트랜잭션 밖에서</b> 실패로 기록한다 — 2026-10-21 결정 B.
  *
  * <p>영상 추출 요청이 AI 에 접수조차 안 된 경우(파일을 못 찾음·통신 실패·서킷 OPEN)를 남기는 자리다. 이 사건들은
- * {@code ExerciseAnalysisService.extractReferencePoses} 의 gRPC 콜백(이벤트 루프 스레드)이나 업로드 트랜잭션의
+ * {@code ReferencePoseExtractor.extract} 의 gRPC 콜백(이벤트 루프 스레드)이나 업로드 트랜잭션의
  * afterCommit 에서 일어난다. 그래서:
  * <ul>
  *   <li><b>별도 빈</b>이다 — 같은 클래스 안에서 부르면 self-invocation 이라 {@code @Transactional} 이 안 걸린다</li>

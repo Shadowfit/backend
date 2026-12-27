@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * ExerciseAnalysisService 통합테스트 — 실제 Spring 컨텍스트(자기주입 self, @GrpcClient 스텁 모두
+ * ExerciseAnalysisService 통합테스트 — 실제 Spring 컨텍스트(@GrpcClient 스텁까지
  * 정상 구성)로 검증. AI 서버로 나가는 실제 gRPC 호출이 필요한 성공 경로는 서킷브레이커를 강제로
  * OPEN시켜 우회하고, 그 앞단의 검증 로직만 검증한다.
  */
@@ -38,6 +38,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ExerciseAnalysisServiceTest {
 
     @Autowired private ExerciseAnalysisService analysisService;
+    @Autowired private ReferencePoseExtractor referencePoseExtractor;
+    @Autowired private AnalysisStopService analysisStopService;
+    @Autowired private ReattachQueue reattachQueue;
+    @Autowired private AiWorkers aiWorkers;
     @Autowired private AiChannelPool aiChannelPool;
     @org.springframework.beans.factory.annotation.Value("${grpc.client.fastapi-client.address}") private String aiAddress;
     @Autowired private CircuitBreakerRegistry circuitBreakerRegistry;
@@ -78,7 +82,7 @@ class ExerciseAnalysisServiceTest {
     @Test
     @DisplayName("기준 좌표 추출 — 존재하지 않는 운동이면 EXERCISE_NOT_FOUND")
     void extractReferencePoses_unknownExercise_throws() {
-        assertThatThrownBy(() -> analysisService.extractReferencePoses(999999L, "https://youtu.be/dummy"))
+        assertThatThrownBy(() -> referencePoseExtractor.extract(999999L, "https://youtu.be/dummy"))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.EXERCISE_NOT_FOUND);
@@ -87,7 +91,7 @@ class ExerciseAnalysisServiceTest {
     @Test
     @DisplayName("기준 좌표 추출 — youtubeUrl이 비어있으면 INVALID_INPUT_VALUE")
     void extractReferencePoses_blankUrl_throws() {
-        assertThatThrownBy(() -> analysisService.extractReferencePoses(exercise.getId(), ""))
+        assertThatThrownBy(() -> referencePoseExtractor.extract(exercise.getId(), ""))
                 .isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.INVALID_INPUT_VALUE);
@@ -97,11 +101,11 @@ class ExerciseAnalysisServiceTest {
     @DisplayName("기준 좌표 추출 — 서킷브레이커 OPEN이면 예외 없이 조용히 스킵")
     void extractReferencePoses_circuitOpen_skipsSilently() {
         // 라우팅 키가 exerciseId 다 — 그 워커의 서킷만 연다(#556, 워커별 분리)
-        circuitBreakerRegistry.circuitBreaker("aiServer-" + analysisService.aiChannelIndexFor(exercise.getId()))
+        circuitBreakerRegistry.circuitBreaker("aiServer-" + aiWorkers.indexFor(exercise.getId()))
                 .transitionToOpenState();
 
         // AI 서버 호출을 아예 시도하지 않아야 하므로(스텁 실제 연결 없이도) 예외 없이 반환돼야 함
-        analysisService.extractReferencePoses(exercise.getId(), "https://youtu.be/dummy");
+        referencePoseExtractor.extract(exercise.getId(), "https://youtu.be/dummy");
     }
 
     // ---- startAnalysis ----
@@ -142,7 +146,7 @@ class ExerciseAnalysisServiceTest {
 
         Session created = sessionRepository.findById(started.sessionId()).orElseThrow();
         assertThat(created.getAiInstanceEndpoint()).as("시작 때 한 번 기록된다").isNotNull();
-        assertThat(analysisService.routeKeyFor(started.sessionId()))
+        assertThat(aiWorkers.routeKeyFor(started.sessionId()))
                 .as("재부착·중단이 쓰는 라우팅 키 = 폰이 X-AI-Worker 로 보내는 인덱스")
                 .isEqualTo(started.aiWorkerIndex());
     }
@@ -160,7 +164,7 @@ class ExerciseAnalysisServiceTest {
                 aiAddress, other));
         sessionRepository.saveAndFlush(s);
 
-        assertThat(analysisService.routeKeyFor(sessionId)).isEqualTo(other).isNotEqualTo(hashed);
+        assertThat(aiWorkers.routeKeyFor(sessionId)).isEqualTo(other).isNotEqualTo(hashed);
     }
 
     @Test
@@ -179,11 +183,11 @@ class ExerciseAnalysisServiceTest {
         var waiting = java.util.List.of(com.shadowfit.model.outbox.OutboxStatus.PENDING,
                 com.shadowfit.model.outbox.OutboxStatus.PROCESSING);
 
-        analysisService.enqueueReattachForWorker(hashed);
+        reattachQueue.enqueueForWorker(hashed);
         assertThat(outboxEventRepository.existsByAggregateIdAndEventTypeAndStatusIn(sessionId, reattach, waiting))
                 .as("해시가 가리키는 워커의 서킷이 열려도 이 세션은 대상이 아니다").isFalse();
 
-        analysisService.enqueueReattachForWorker(other);
+        reattachQueue.enqueueForWorker(other);
         assertThat(outboxEventRepository.existsByAggregateIdAndEventTypeAndStatusIn(sessionId, reattach, waiting))
                 .as("기록된 워커의 서킷이 열리면 대상이다").isTrue();
     }
@@ -198,29 +202,18 @@ class ExerciseAnalysisServiceTest {
         sessionRepository.saveAndFlush(s);
         int poolSize = aiChannelPool.size();
 
-        assertThat(analysisService.routeKeyFor(sessionId)).isEqualTo((int) (sessionId % poolSize));
+        assertThat(aiWorkers.routeKeyFor(sessionId)).isEqualTo((int) (sessionId % poolSize));
     }
 
     @Test
     @DisplayName("세션 시작 — 정상 케이스면 세션이 즉시 IN_PROGRESS로 동기 생성·반환됨 " +
-            "(self.sendAnalysisRequestToFastApi가 진짜 비동기로 나가 이 트랜잭션 안에서 영향 없어야 함)")
+            "(AI 전송은 커밋 뒤 비동기라 이 트랜잭션 안에서 영향 없어야 함)")
     void startAnalysis_success_createsSessionSynchronously() {
         VideoRequestDto dto = VideoRequestDto.builder().exerciseId(exercise.getId()).build();
 
         Long sessionId = analysisService.startAnalysis(dto, member.getId()).sessionId();
 
-        // self.를 거쳐 실제로 @Async 프록시를 타면, 비동기 스레드는 이 테스트 트랜잭션이 커밋되기
-        // 전이라 세션을 아예 못 봐서(findById 실패) markAsFailedIfStillInProgress가 조용히
-        // no-op됨 — 그래서 동기 반환 직후 이 트랜잭션 안에서는 항상 IN_PROGRESS로 보여야 함.
-        // (self. 대신 this.로 self-invocation하면 @Async가 무시돼 동기 실행되면서 이 값이
-        // 깨질 수 있음 — 2026-07-24 발견·수정한 버그의 회귀 방지 성격도 겸함)
-        //
-        // CodeRabbit 지적(2026-07-24, sendAnalysisRequestToFastApi를 목 처리해서 백그라운드 gRPC
-        // 호출 부수효과를 끊어내라) 검토 결과 skip: self.sendAnalysisRequestToFastApi()는
-        // registerSynchronization(...).afterCommit()으로만 실행되는데, 이 테스트는 클래스
-        // @Transactional 기본 rollback 정책상 실제 커밋이 한 번도 일어나지 않아 afterCommit
-        // 콜백 자체가 트리거되지 않음(실측: 로그에 "비동기 분석 요청 시작"이 전혀 안 찍힘) —
-        // 즉 이 테스트에서는 gRPC 호출도, 그로 인한 부수효과도 실제로 발생하지 않아 목 처리 대상이 없음.
+        // AI 로 보내는 일은 afterCommit 에서만 일어나고 이 테스트는 롤백되므로, 여기서는 gRPC 호출이 없다.
         Session created = sessionRepository.findById(sessionId).orElseThrow();
         assertThat(created.getStatus()).isEqualTo(Status.IN_PROGRESS);
         assertThat(created.getMember().getId()).isEqualTo(member.getId());
@@ -299,10 +292,10 @@ class ExerciseAnalysisServiceTest {
     @DisplayName("분석 중단 — 서킷브레이커 OPEN이면 예외 없이 조용히 스킵")
     void stopAnalysis_circuitOpen_skipsSilently() {
         // 라우팅 키가 sessionId(1L) 다 — 그 워커의 서킷만 연다(#556, 워커별 분리)
-        circuitBreakerRegistry.circuitBreaker("aiServer-" + analysisService.aiChannelIndexFor(1L))
+        circuitBreakerRegistry.circuitBreaker("aiServer-" + aiWorkers.indexFor(1L))
                 .transitionToOpenState();
 
-        analysisService.stopAnalysis(1L, false);
+        analysisStopService.stop(1L, false);
     }
 
 }

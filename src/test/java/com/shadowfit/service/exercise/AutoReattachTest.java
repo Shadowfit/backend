@@ -15,10 +15,8 @@ import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.outbox.OutboxEvent;
 import com.shadowfit.model.outbox.OutboxEventType;
 import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
-import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.exercise.PoseDataRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
-import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -31,7 +29,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -51,7 +48,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>{@code ReattachFailurePathTest} 가 <b>사용자 요청</b> 재부착({@code reattachSession})의 실패
  * 경로를 고정한다면, 여기는 그 시스템 트리거 짝인 {@code reattachFromOutbox}(발행기가 부른다)와
- * {@code enqueueReattachForWorker}(서킷브레이커 OPEN 리스너가 부른다)를 고정한다. 이 둘은 구현될
+ * {@code ReattachQueue.enqueueForWorker}(서킷브레이커 OPEN 리스너가 부른다)를 고정한다. 이 둘은 구현될
  * 때 같이 들어왔지만 테스트 없이 워킹트리에만 있었다 — 신뢰성 기능이 회귀 감시 없이 남는 것을
  * 막으려고 추가한다.
  */
@@ -59,8 +56,6 @@ import static org.mockito.Mockito.when;
 class AutoReattachTest {
 
     @Mock private SessionRepository sessionRepository;
-    @Mock private ExercisesRepository exercisesRepository;
-    @Mock private MemberRepository memberRepository;
     @Mock private SessionService sessionService;
     @Mock private ExerciseReferenceRepository referenceRepository;
     @Mock private PoseDataRepository poseDataRepository;
@@ -69,7 +64,8 @@ class AutoReattachTest {
     private final SessionMetrics metrics = new SessionMetrics(registry);
     private CircuitBreakerRegistry circuitBreakerRegistry;
     private ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub;
-    private ExerciseAnalysisService service;
+    private SessionReattachService service;
+    private ReattachQueue queue;
     private static final Long SESSION_ID = 42L;
     private static final String AI_ADDRESS = "static://localhost:6565";
 
@@ -86,11 +82,13 @@ class AutoReattachTest {
         ReattachRequestBuilder reattachRequestBuilder =
                 new ReattachRequestBuilder(sessionService, poseDataRepository, referenceRepository,
                         mock(com.shadowfit.repository.exercise.RejectedAttemptRepository.class));
-        service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
-                memberRepository, sessionService, mock(SessionCompletionTx.class), referenceRepository,
-                circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
-                mock(ReferenceExtractionStatusService.class),
-                AiChannelPool.ofStubs(AI_ADDRESS, 1, "test-token", List.of(), List.of(blockingStub)), java.time.Clock.systemDefaultZone());
+        useWorkers(AiChannelPool.ofStubs(AI_ADDRESS, 1, "test-token", List.of(), List.of(blockingStub)), reattachRequestBuilder);
+    }
+
+    private void useWorkers(AiChannelPool pool, ReattachRequestBuilder builder) {
+        AiWorkers workers = new AiWorkers(pool, circuitBreakerRegistry, sessionRepository);
+        queue = new ReattachQueue(sessionRepository, outboxEventRepository, workers);
+        service = new SessionReattachService(builder, queue, metrics, workers);
     }
 
     private Session session() {
@@ -206,14 +204,13 @@ class AutoReattachTest {
     }
 
     @Nested
-    @DisplayName("enqueueReattachForWorker — 서킷 OPEN 리스너가 부르는 큐잉부")
+    @DisplayName("enqueueForWorker — 서킷 OPEN 리스너가 부르는 큐잉부")
     class EnqueueReattachForWorker {
 
         @BeforeEach
         void poolOf3() {
             // floorMod 필터링을 보려면 워커가 둘 이상이어야 한다.
-            ReflectionTestUtils.setField(service, "aiChannelPool",
-                    AiChannelPool.ofStubs(AI_ADDRESS, 3, "test-token", List.of(), List.of(blockingStub)));
+            useWorkers(AiChannelPool.ofStubs(AI_ADDRESS, 3, "test-token", List.of(), List.of(blockingStub)), mock(ReattachRequestBuilder.class));
         }
 
         /** 배정 기록이 없는(기록 도입 전) 진행 중 세션들 — 큐잉 대상은 해시로 갈린다. */
@@ -238,7 +235,7 @@ class AutoReattachTest {
                     any(), eq(OutboxEventType.REATTACH_ANALYSIS), any()))
                     .thenReturn(false);
 
-            service.enqueueReattachForWorker(1);
+            queue.enqueueForWorker(1);
 
             ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
             verify(outboxEventRepository, times(3)).save(captor.capture());
@@ -246,6 +243,19 @@ class AutoReattachTest {
                     .containsExactlyInAnyOrder(1L, 4L, 7L);
             assertThat(captor.getAllValues())
                     .allMatch(e -> e.getEventType() == OutboxEventType.REATTACH_ANALYSIS);
+        }
+
+        @Test
+        @DisplayName("워커의 서킷이 열리면 그 워커의 세션만 큐에 들어간다")
+        void 서킷이_열리면_큐잉한다() {
+            when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS)).thenReturn(unrecorded(1L, 2L));
+            service.reattachWhenCircuitOpens();
+
+            circuitBreakerRegistry.circuitBreaker("aiServer-1").transitionToOpenState();
+
+            ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+            verify(outboxEventRepository, times(1)).save(captor.capture());
+            assertThat(captor.getValue().getAggregateId()).isEqualTo(1L);
         }
 
         @Test
@@ -259,7 +269,7 @@ class AutoReattachTest {
                     eq(4L), eq(OutboxEventType.REATTACH_ANALYSIS), any()))
                     .thenReturn(false);
 
-            service.enqueueReattachForWorker(1);
+            queue.enqueueForWorker(1);
 
             ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
             verify(outboxEventRepository, times(1)).save(captor.capture());
@@ -272,7 +282,7 @@ class AutoReattachTest {
             // floorMod(2,3)=2, floorMod(5,3)=2 — 둘 다 workerIndex=1 이 아니다.
             when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS)).thenReturn(unrecorded(2L, 5L));
 
-            service.enqueueReattachForWorker(1);
+            queue.enqueueForWorker(1);
 
             verify(outboxEventRepository, never()).save(any());
         }
@@ -283,8 +293,7 @@ class AutoReattachTest {
             // 채널 i ↔ 포트 50051+i. 세션 2 는 해시로는 워커 2 지만 워커 1(50052)에 기록돼 있고,
             // 세션 4 는 해시로는 워커 1 이지만 워커 0(50051)에 기록돼 있다. 세션 7 은 기록이 없어 해시(1)를 따른다.
             // 채널 i ↔ 포트 50051+i 로 주소를 고정한 풀.
-            ReflectionTestUtils.setField(service, "aiChannelPool",
-                    AiChannelPool.ofStubs("static://ai-server:50051", 3, "test-token", List.of(), List.of(blockingStub)));
+            useWorkers(AiChannelPool.ofStubs("static://ai-server:50051", 3, "test-token", List.of(), List.of(blockingStub)), mock(ReattachRequestBuilder.class));
             when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS)).thenReturn(List.of(
                     assignment(2L, "ai-server:50052"),
                     assignment(4L, "ai-server:50051"),
@@ -293,7 +302,7 @@ class AutoReattachTest {
                     any(), eq(OutboxEventType.REATTACH_ANALYSIS), any()))
                     .thenReturn(false);
 
-            service.enqueueReattachForWorker(1);
+            queue.enqueueForWorker(1);
 
             ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
             verify(outboxEventRepository, times(2)).save(captor.capture());

@@ -50,7 +50,8 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
             OutboxEventType.PURGE_MEMBER_DATA);
 
     private final OutboxEventRepository outboxRepository;
-    private final ExerciseAnalysisService analysisService;
+    private final AnalysisStopService analysisStopService;
+    private final SessionReattachService sessionReattachService;
     private final PushDispatchService pushDispatchService;
     private final SessionCompletedFeedService sessionCompletedFeedService;
     private final com.shadowfit.service.member.MemberPurgeService memberPurgeService;
@@ -58,7 +59,8 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
 
     public OutboxPublisher(@Qualifier("outboxEventStore") OutboxEventStore outboxEventStore,
                            OutboxEventRepository outboxRepository,
-                           ExerciseAnalysisService analysisService,
+                           AnalysisStopService analysisStopService,
+                           SessionReattachService sessionReattachService,
                            PushDispatchService pushDispatchService,
                            SessionCompletedFeedService sessionCompletedFeedService,
                            com.shadowfit.service.member.MemberPurgeService memberPurgeService,
@@ -69,7 +71,8 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
                            @Value("${outbox.publisher.max-backoff-seconds:300}") long maxBackoffSeconds) {
         super(outboxEventStore, sessionMetrics, LANE, maxRetry, maxBackoffSeconds);
         this.outboxRepository = outboxRepository;
-        this.analysisService = analysisService;
+        this.analysisStopService = analysisStopService;
+        this.sessionReattachService = sessionReattachService;
         this.pushDispatchService = pushDispatchService;
         this.sessionCompletedFeedService = sessionCompletedFeedService;
         this.memberPurgeService = memberPurgeService;
@@ -104,10 +107,10 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
     @Override
     protected DispatchOutcome dispatch(OutboxEvent event, boolean possiblyRedelivered) {
         return switch (event.getEventType()) {
-            case STOP_ANALYSIS -> analysisService.stopAnalysis(event.getAggregateId(), possiblyRedelivered);
+            case STOP_ANALYSIS -> analysisStopService.stop(event.getAggregateId(), possiblyRedelivered);
             // possiblyRedelivered 를 안 쓴다 — 재부착은 이미 AI 쪽 already_active 로 멱등해서
             // (§2-1 stopAnalysis 와 달리) 회수분 구분이 결과 해석에 영향을 주지 않는다.
-            case REATTACH_ANALYSIS -> analysisService.reattachFromOutbox(event.getAggregateId());
+            case REATTACH_ANALYSIS -> sessionReattachService.reattachFromOutbox(event.getAggregateId());
             // possiblyRedelivered 를 안 쓴다 — 이미 폰에 갔는지 알 길이 없어 구분해도 할 수 있는 게 없다
             // (social-cheer-and-group-feed.md §4-3 ⑨). aggregateId 는 notification id.
             case PUSH_NOTIFICATION -> pushDispatchService.dispatch(event.getAggregateId());

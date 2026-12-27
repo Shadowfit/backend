@@ -83,7 +83,7 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
     @Autowired GroupRepository groupRepository;
     @Autowired SessionRepository sessions;
     @Autowired ExercisesRepository exercises;
-    @Autowired ExerciseAnalysisService analysis;
+    @Autowired AnalysisStopService analysisStop;
     @Autowired SessionService sessionService;
     @Autowired PoseDataService poseDataService;
     @Autowired JdbcTemplate jdbc;
@@ -212,7 +212,7 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
         poseDataService.savePoseDataBatch(s.getId(), List.of(rep(1, 10), rep(1, 11)));
         poseDataService.savePoseDataBatch(s.getId(), List.of(rep(2, 14), rep(2, 15)));
         sessionService.endSession(s.getId(), m.getId());
-        analysis.stopAnalysis(s.getId(), false);
+        analysisStop.stop(s.getId(), false);
         assertThat(sessions.findById(s.getId()).orElseThrow().getStatus()).as("회차 2개가 DB 에 있다").isEqualTo(Status.COMPLETED);
     }
 

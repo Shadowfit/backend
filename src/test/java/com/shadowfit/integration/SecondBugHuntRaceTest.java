@@ -1,7 +1,6 @@
 package com.shadowfit.integration;
 
 import com.shadowfit.controller.MemberController;
-import com.shadowfit.dto.exercises.VideoRequestDto;
 import com.shadowfit.dto.group.CreateGroupRequestDto;
 import com.shadowfit.dto.login.*;
 import com.shadowfit.dto.moderation.ReportRequestDto;
@@ -15,7 +14,9 @@ import com.shadowfit.model.moderation.*;
 import com.shadowfit.repository.exercise.*;
 import com.shadowfit.repository.group.*;
 import com.shadowfit.repository.member.*;
-import com.shadowfit.service.exercise.ExerciseAnalysisService;
+import com.shadowfit.service.exercise.AnalysisRequestSender;
+import com.shadowfit.service.exercise.AnalysisStartCommand;
+import com.shadowfit.service.exercise.SessionTargets;
 import com.shadowfit.service.group.*;
 import com.shadowfit.service.member.*;
 import com.shadowfit.service.moderation.*;
@@ -64,7 +65,7 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
     @Autowired AdminModerationService moderation;
     @Autowired SessionRepository sessions;
     @Autowired ExercisesRepository exercises;
-    @Autowired ExerciseAnalysisService analysis;
+    @Autowired AnalysisRequestSender analysisRequestSender;
     @Autowired CircuitBreakerRegistry breakers;
     @Autowired com.shadowfit.repository.outbox.OutboxEventRepository outbox;
     @Autowired com.shadowfit.service.member.MemberPurgeService purge;
@@ -408,8 +409,8 @@ class SecondBugHuntRaceTest extends MySqlContainerSupport {
         try {
             Session s = sessions.saveAndFlush(Session.builder().member(member("cb")).exercise(squat)
                     .startTime(LocalDateTime.now()).status(Status.IN_PROGRESS).totalReps(0).build());
-            analysis.sendAnalysisRequestToFastApi(s.getId(), VideoRequestDto.builder().exerciseId(squat.getId()).build(),
-                    "", "BEGINNER", "n", "FULL", new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80, 60));
+            analysisRequestSender.send(new AnalysisStartCommand(s.getId(), squat.getId(),
+                    "", "BEGINNER", "n", "FULL", new SessionTargets("SQUAT", 10, 0, 80, 60), null));
             Session after = null;
             for (int i = 0; i < 50; i++) { // @Async — 최대 5초
                 after = sessions.findById(s.getId()).orElseThrow();

@@ -80,13 +80,13 @@ public class SessionService {
     @Value("${exercise.session.timeout.default-buffer-minutes:30}")
     private Integer defaultBufferMinutes;
 
-    // ExerciseAnalysisService 와 같은 프로퍼티를 읽는다(중복이지만 위 순환 의존 회피 원칙과
+    // AiChannelPool 과 같은 프로퍼티를 읽는다(중복이지만 위 순환 의존 회피 원칙과
     // 같은 이유 — SessionService 는 gRPC/AI 서비스 의존을 갖지 않는다). 값이 sessionId 에만
     // 딸린 순수 함수라 두 곳에서 같은 값을 읽어도 어긋날 일이 없다(getActiveSession).
     @Value("${ai.channel-pool-size:3}")
     private int aiChannelPoolSize;
 
-    // 배정 «값»(host:port)을 만들려면 워커 주소가 필요하다 — ExerciseAnalysisService 와 같은 프로퍼티다.
+    // 배정 «값»(host:port)을 만들려면 워커 주소가 필요하다 — AiChannelPool 과 같은 프로퍼티다.
     // 비어 있으면(단위 테스트) 배정을 기록하지 않고, 읽는 쪽이 해시로 되돌아간다.
     @Value("${grpc.client.fastapi-client.address:}")
     private String aiAddress;
@@ -214,7 +214,7 @@ public class SessionService {
     /**
      * [재부착 전제 검증] 이 세션에 다시 붙어도 되는지 확인하고 세션을 돌려준다 (이슈 #59 2단계).
      *
-     * <p>실제 재부착(gRPC 송신)은 {@code ExerciseAnalysisService.reattachSession} 이 한다 — 이 서비스는
+     * <p>실제 재부착(gRPC 송신)은 {@code SessionReattachService.reattachSession} 이 한다 — 이 서비스는
      * gRPC 의존을 갖지 않는다(위 71행 주석: 아웃박스가 끊어놓은 순환 의존을 되살리지 않기 위함).
      *
      * <p>허용 조건 4가지. 앞의 셋은 "이 세션이 이어할 수 있는 상태인가"이고, 마지막 하나가 시간이다.
@@ -253,7 +253,7 @@ public class SessionService {
      *
      * @throws BusinessException {@code SESSION_NOT_FOUND}(없음/이미 끝남/종료 요청됨),
      *                           {@code SESSION_REATTACH_EXPIRED}(시간 초과) — 둘 다
-     *                           호출부(ExerciseAnalysisService.reattachFromOutbox)에서
+     *                           호출부(SessionReattachService.reattachFromOutbox)에서
      *                           "재시도해도 소용없다"(TERMINAL_FAILED)로 해석된다.
      */
     @Transactional(readOnly = true)
@@ -418,14 +418,14 @@ public class SessionService {
      * 주석), 통보가 안 가서 그 방침이 <b>닿지 못하던 경로에 닿게</b> 하는 것이 이 변경이다.
      *
      * <p><b>AI 가 그 세션을 모르면</b> {@code success=false} 인 정상 응답이 오고, 그건
-     * {@code ExerciseAnalysisService.stopAnalysis} 에서 {@code TERMINAL_FAILED} 로 분류돼 재시도 없이
+     * {@code AnalysisStopService.stop} 에서 {@code TERMINAL_FAILED} 로 분류돼 재시도 없이
      * 한 번에 끝난다. 세션은 FAILED 로 남는다. 헛방이어도 폭주하지 않는다.
      *
      * <p><b>왜 모든 호출처가 쓰지 않는가</b> — AI 에 상태가 있을 수 있는 경로만 통보해야 한다.
      * 넷 중 둘뿐이다:
      * <ul>
      *   <li>✅ {@code SessionTimeoutScheduler} — 이 이슈의 대상</li>
-     *   <li>✅ {@code ExerciseAnalysisService} 의 StartAnalysis {@code onError} — gRPC 에러는 "실패"가
+     *   <li>✅ {@code AnalysisRequestSender} 의 StartAnalysis {@code onError} — gRPC 에러는 "실패"가
      *       아니라 "모름"이다. AI 가 요청을 받아 상태를 만들고 응답만 못 돌아왔을 수 있어, 안 보내면
      *       같은 누수가 남는다</li>
      *   <li>❌ 서킷 OPEN — StartAnalysis 를 아예 안 보냈다. 게다가 같은 서킷에 막혀 통보도 도달 못 한다</li>

@@ -100,42 +100,37 @@ SessionMetricsRecordingTest {
     }
 
     @Nested
-    @DisplayName("ExerciseAnalysisService")
+    @DisplayName("AnalysisRequestSender·AnalysisStopService")
     class AnalysisService {
 
         @Mock private SessionRepository sessionRepository;
-        @Mock private ExercisesRepository exercisesRepository;
-        @Mock private MemberRepository memberRepository;
         @Mock private SessionService sessionService;
         @Mock private SessionCompletionTx sessionCompletionTx;
         @Mock private ExerciseReferenceRepository referenceRepository;
-        @Mock private OutboxEventRepository outboxEventRepository;
         // 재부착 준비(ReattachRequestBuilder)는 이 테스트가 보는 경로가 안 쓴다.
-        @Mock private ReattachRequestBuilder reattachRequestBuilder;
 
         private CircuitBreakerRegistry circuitBreakerRegistry;
         private ExerciseServiceGrpc.ExerciseServiceStub stub;
         // 중단 송신만 블로킹 스텁을 쓴다 — 발행기가 결과로 행 상태를 정하므로 반환값이 필요하다.
         private ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub;
-        private ExerciseAnalysisService service;
+        private AnalysisRequestSender sender;
+        private AnalysisStopService stopService;
 
         @BeforeEach
         void setUp() {
             MockitoAnnotations.openMocks(this);
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults();
             stub = mock(ExerciseServiceGrpc.ExerciseServiceStub.class);
-            // getAuthenticatedStub() 의 빌더 체인 — 어느 단계든 같은 목을 돌려주면 된다
+            // AiChannelPool.asyncStub() 의 빌더 체인 — 어느 단계든 같은 목을 돌려주면 된다
             when(stub.withInterceptors(any(io.grpc.ClientInterceptor[].class))).thenReturn(stub);
             when(stub.withDeadlineAfter(anyLong(), any())).thenReturn(stub);
             blockingStub = mock(ExerciseServiceGrpc.ExerciseServiceBlockingStub.class);
             when(blockingStub.withInterceptors(any(io.grpc.ClientInterceptor[].class))).thenReturn(blockingStub);
             when(blockingStub.withDeadlineAfter(anyLong(), any())).thenReturn(blockingStub);
 
-            service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
-                    memberRepository, sessionService, sessionCompletionTx, referenceRepository,
-                    circuitBreakerRegistry, metrics, outboxEventRepository, reattachRequestBuilder,
-                    mock(ReferenceExtractionStatusService.class),
-                    AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of(blockingStub)), java.time.Clock.systemDefaultZone());
+            AiWorkers workers = new AiWorkers(AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of(blockingStub)), circuitBreakerRegistry, sessionRepository);
+            sender = new AnalysisRequestSender(referenceRepository, sessionService, metrics, workers, java.time.Clock.systemDefaultZone());
+            stopService = new AnalysisStopService(sessionService, sessionCompletionTx, metrics, workers, java.time.Clock.systemDefaultZone());
 
             when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());
         }
@@ -150,8 +145,8 @@ SessionMetricsRecordingTest {
             circuitBreakerRegistry.circuitBreaker("aiServer-0").transitionToOpenState();
             when(sessionService.markAsFailedIfStillInProgress(eq(1L), any(LocalDateTime.class))).thenReturn(true);
 
-            service.sendAnalysisRequestToFastApi(1L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
-                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+            sender.send(new AnalysisStartCommand(1L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
+                    new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
             assertThat(transitions(Status.FAILED, "circuit-open")).isEqualTo(1.0);
             // 원인이 다른 FAILED와 섞이면 안 된다 — source 태그가 존재 이유이므로
@@ -164,8 +159,8 @@ SessionMetricsRecordingTest {
             circuitBreakerRegistry.circuitBreaker("aiServer-0").transitionToOpenState();
             when(sessionService.markAsFailedIfStillInProgress(eq(1L), any(LocalDateTime.class))).thenReturn(false);
 
-            service.sendAnalysisRequestToFastApi(1L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
-                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+            sender.send(new AnalysisStartCommand(1L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
+                    new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
             assertThat(transitions(Status.FAILED, "circuit-open")).isZero();
         }
@@ -176,8 +171,8 @@ SessionMetricsRecordingTest {
             org.mockito.ArgumentCaptor<AnalyzeRequest> captor =
                     org.mockito.ArgumentCaptor.forClass(AnalyzeRequest.class);
 
-            service.sendAnalysisRequestToFastApi(3L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", "HALF",
-                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+            sender.send(new AnalysisStartCommand(3L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "HALF",
+                    new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
             verify(stub).startAnalysis(captor.capture(), any());
             assertThat(captor.getValue().getDepthMode()).isEqualTo("HALF");
@@ -189,8 +184,8 @@ SessionMetricsRecordingTest {
             org.mockito.ArgumentCaptor<AnalyzeRequest> captor =
                     org.mockito.ArgumentCaptor.forClass(AnalyzeRequest.class);
 
-            service.sendAnalysisRequestToFastApi(4L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
-                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+            sender.send(new AnalysisStartCommand(4L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
+                    new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
             verify(stub).startAnalysis(captor.capture(), any());
             assertThat(captor.getValue().getDepthMode()).isEmpty();
@@ -204,10 +199,10 @@ SessionMetricsRecordingTest {
             VideoRequestDto device = VideoRequestDto.builder().exerciseId(1L)
                     .inputSource(com.shadowfit.model.exercise.PoseInputSource.DEVICE).build();
 
-            service.sendAnalysisRequestToFastApi(5L, device, "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
-                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
-            service.sendAnalysisRequestToFastApi(6L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
-                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+            sender.send(new AnalysisStartCommand(5L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
+                    new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), device.getInputSource()));
+            sender.send(new AnalysisStartCommand(6L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
+                    new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
             verify(stub, org.mockito.Mockito.times(2)).startAnalysis(captor.capture(), any());
             assertThat(captor.getAllValues().get(0).getInputSource()).isEqualTo("device");
@@ -229,8 +224,8 @@ SessionMetricsRecordingTest {
                 return null;
             }).when(stub).startAnalysis(any(AnalyzeRequest.class), any());
 
-            service.sendAnalysisRequestToFastApi(2L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
-                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+            sender.send(new AnalysisStartCommand(2L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
+                    new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
             assertThat(transitions(Status.FAILED, "grpc-error")).isEqualTo(1.0);
             assertThat(transitions(Status.FAILED, "circuit-open")).isZero();
@@ -249,8 +244,8 @@ SessionMetricsRecordingTest {
                 return null;
             }).when(stub).startAnalysis(any(AnalyzeRequest.class), any());
 
-            service.sendAnalysisRequestToFastApi(2L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
-                    new ExerciseAnalysisService.SessionTargets("SQUAT", 10, 0, 80.0, 60.0));
+            sender.send(new AnalysisStartCommand(2L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
+                    new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
             assertThat(aiCallCount("start", "ok")).isEqualTo(1L);
             assertThat(aiCallCount("start", "grpc-error")).isZero();
@@ -264,8 +259,8 @@ SessionMetricsRecordingTest {
             org.mockito.ArgumentCaptor<AnalyzeRequest> captor = org.mockito.ArgumentCaptor.forClass(AnalyzeRequest.class);
             doAnswer(invocation -> null).when(stub).startAnalysis(captor.capture(), any());
 
-            service.sendAnalysisRequestToFastApi(3L, dto(), "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
-                    new ExerciseAnalysisService.SessionTargets("LUNGE", 12, 3, 85.5, 55.0));
+            sender.send(new AnalysisStartCommand(3L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
+                    new SessionTargets("LUNGE", 12, 3, 85.5, 55.0), null));
 
             assertThat(captor.getValue().getExerciseCode()).isEqualTo("LUNGE");
             assertThat(captor.getValue().getTargetRepsPerSet()).isEqualTo(12);
@@ -285,8 +280,8 @@ SessionMetricsRecordingTest {
             com.shadowfit.model.exercise.Exercise defaults = com.shadowfit.model.exercise.Exercise.builder()
                     .id(2L).code("SQUAT").build();
 
-            var t1 = ExerciseAnalysisService.SessionTargets.of(Session.builder().exercise(custom).build());
-            var t2 = ExerciseAnalysisService.SessionTargets.of(Session.builder().exercise(defaults).build());
+            var t1 = SessionTargets.of(Session.builder().exercise(custom).build());
+            var t2 = SessionTargets.of(Session.builder().exercise(defaults).build());
 
             assertThat(t1.syncGoodThreshold()).isEqualTo(90.0);
             assertThat(t1.syncWarnThreshold()).isEqualTo(70.0);
@@ -300,7 +295,7 @@ SessionMetricsRecordingTest {
             when(sessionService.markAsFailedIfStillInProgress(eq(7L), any(LocalDateTime.class))).thenReturn(true);
             stubStopResponse(false, "진행 중인 세션을 찾을 수 없습니다.");
 
-            DispatchOutcome outcome = service.stopAnalysis(7L, false);
+            DispatchOutcome outcome = stopService.stop(7L, false);
 
             // 재시도해도 AI 는 그 세션을 영영 모른다 — 발행기가 행을 FAILED 로 종결해야 한다.
             // SENT 로 보면 실제 결과 유실이 "전송 성공"으로 위장된다.
@@ -324,7 +319,7 @@ SessionMetricsRecordingTest {
                     eq(7L), any(LocalDateTime.class), eq("ai-session-missing-pose-data"))).thenReturn(true);
             stubStopResponse(false, "진행 중인 세션을 찾을 수 없습니다.");
 
-            assertThat(service.stopAnalysis(7L, false)).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
+            assertThat(stopService.stop(7L, false)).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
 
             verify(sessionService, never()).markAsFailedIfStillInProgress(anyLong(), any(LocalDateTime.class));
             assertThat(stopResults("session-missing")).isEqualTo(1.0);
@@ -340,7 +335,7 @@ SessionMetricsRecordingTest {
 
             // 예외가 새어나가면 발행기가 행 상태를 못 정해 PROCESSING 으로 남고, lock 만료까지
             // 불필요하게 붙들린다 — 세션 전이 실패가 전달 결과 판정을 오염시키면 안 된다.
-            DispatchOutcome outcome = service.stopAnalysis(10L, false);
+            DispatchOutcome outcome = stopService.stop(10L, false);
 
             assertThat(outcome).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
             assertThat(conflicts("ai-session-missing", "yield")).isEqualTo(1.0);
@@ -353,7 +348,7 @@ SessionMetricsRecordingTest {
         void stopAnalysis_success_recordsOkOnly() {
             stubStopResponse(true, "분석 중단 및 결과 보고 예약 완료.");
 
-            DispatchOutcome outcome = service.stopAnalysis(8L, false);
+            DispatchOutcome outcome = stopService.stop(8L, false);
 
             assertThat(outcome).isEqualTo(DispatchOutcome.SENT);
             assertThat(stopResults("ok")).isEqualTo(1.0);
@@ -371,7 +366,7 @@ SessionMetricsRecordingTest {
             // 같은 StopAnalysis 가 다시 나간다. AI 수신부는 멱등하지 않아(첫 호출이 상태를 제거)
             // 두 번째 호출은 «반드시» success=false 다. 그 값을 유실로 읽으면 정상 완료 중인
             // 세션을 FAILED 로 뒤집고 거짓 실패 지표를 남긴다.
-            DispatchOutcome outcome = service.stopAnalysis(7L, true);
+            DispatchOutcome outcome = stopService.stop(7L, true);
 
             // 재시도는 여전히 무의미하다 — 행은 종결한다.
             assertThat(outcome).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
@@ -394,7 +389,7 @@ SessionMetricsRecordingTest {
                     .thenReturn(true);
             stubStopResponse(false, "진행 중인 세션을 찾을 수 없습니다.");
 
-            assertThat(service.stopAnalysis(13L, false)).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
+            assertThat(stopService.stop(13L, false)).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
 
             assertThat(stopResults("session-missing")).isEqualTo(1.0);
             assertThat(stopResults("session-missing-redelivery")).isZero();
@@ -407,7 +402,7 @@ SessionMetricsRecordingTest {
             when(sessionService.markAsFailedIfStillInProgress(eq(9L), any(LocalDateTime.class))).thenReturn(false);
             stubStopResponse(false, "진행 중인 세션을 찾을 수 없습니다.");
 
-            assertThat(service.stopAnalysis(9L, false)).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
+            assertThat(stopService.stop(9L, false)).isEqualTo(DispatchOutcome.TERMINAL_FAILED);
 
             // 사건 자체는 기록돼야 한다 — 세션 전이가 없었다고 유실이 없었던 건 아니다
             assertThat(stopResults("session-missing")).isEqualTo(1.0);
@@ -419,7 +414,7 @@ SessionMetricsRecordingTest {
         void stopAnalysis_circuitOpen_retriesInsteadOfDropping() {
             circuitBreakerRegistry.circuitBreaker("aiServer-0").transitionToOpenState();
 
-            DispatchOutcome outcome = service.stopAnalysis(11L, false);
+            DispatchOutcome outcome = stopService.stop(11L, false);
 
             // 이전 설계는 여기서 그냥 return 해 통보를 통째로 버렸다(E1 의 두 번째 유실 경로).
             // 하필 AI 가 죽어 통보가 가장 많이 쌓이는 구간이라 피해가 컸다.
@@ -435,7 +430,7 @@ SessionMetricsRecordingTest {
             when(blockingStub.stopAnalysis(any(StopRequest.class)))
                     .thenThrow(new StatusRuntimeException(io.grpc.Status.fromCode(Code.UNAVAILABLE)));
 
-            DispatchOutcome outcome = service.stopAnalysis(12L, false);
+            DispatchOutcome outcome = stopService.stop(12L, false);
 
             assertThat(outcome).isEqualTo(DispatchOutcome.RETRY);
             assertThat(stopResults("grpc-error")).isEqualTo(1.0);

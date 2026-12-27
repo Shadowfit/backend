@@ -7,7 +7,7 @@ import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.dto.exercises.ExerciseCatalogItemDto;
-import com.shadowfit.service.exercise.ExerciseAnalysisService;
+import com.shadowfit.service.exercise.ReferencePoseExtractor;
 import com.shadowfit.service.exercise.ExerciseCatalogService;
 import com.shadowfit.service.exercise.SessionStarter;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,7 +30,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ExercisesController {
 
-    private final ExerciseAnalysisService analysisService;
+    private final ReferencePoseExtractor referencePoseExtractor;
     private final SessionStarter sessionStarter;
     private final ExerciseCatalogService catalogService;
 
@@ -66,7 +66,7 @@ public class ExercisesController {
 
         log.info("기준 좌표 추출 요청 - exerciseId: {}", exerciseId);
 
-        analysisService.extractReferencePoses(exerciseId, youtubeUrl);
+        referencePoseExtractor.extract(exerciseId, youtubeUrl);
 
         return ResponseEntity.accepted()
                 .body("운동 ID [" + exerciseId + "]에 대한 기준 좌표 추출이 시작되었습니다.");

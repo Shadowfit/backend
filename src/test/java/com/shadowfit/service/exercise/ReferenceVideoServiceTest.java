@@ -38,7 +38,7 @@ class ReferenceVideoServiceTest {
 
     @Mock private ExercisesRepository exercisesRepository;
     @Mock private AdminExerciseService adminExerciseService;
-    @Mock private ExerciseAnalysisService analysisService;
+    @Mock private ReferencePoseExtractor referencePoseExtractor;
     @Mock private ReferenceVideoStorage storage;
 
     private ReferenceVideoService service;
@@ -48,9 +48,9 @@ class ReferenceVideoServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new ReferenceVideoService(exercisesRepository, adminExerciseService, analysisService, storage);
+        service = new ReferenceVideoService(exercisesRepository, adminExerciseService, referencePoseExtractor, storage);
         when(exercisesRepository.findByIdCached(1L)).thenReturn(Optional.of(mock(Exercise.class)));
-        when(analysisService.isAiReachable(1L)).thenReturn(true);
+        when(referencePoseExtractor.isAiReachable(1L)).thenReturn(true);
     }
 
     @Test
@@ -69,7 +69,7 @@ class ReferenceVideoServiceTest {
     @Test
     @DisplayName("서킷 OPEN 이면 503 — 파일·DB 를 건드리기 전에 끝난다 (confirm ㄴ)")
     void circuitOpen_rejectsBeforeAnyWrite() {
-        when(analysisService.isAiReachable(1L)).thenReturn(false);
+        when(referencePoseExtractor.isAiReachable(1L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.upload(1L, file))
                 .isInstanceOf(BusinessException.class)
@@ -90,7 +90,7 @@ class ReferenceVideoServiceTest {
                 .isInstanceOf(DataAccessResourceFailureException.class);
 
         verify(storage).deleteQuietly("1/new.mp4");
-        verify(analysisService, never()).extractReferencePoses(any(), any());
+        verify(referencePoseExtractor, never()).extract(any(), any());
     }
 
     @Test
@@ -107,11 +107,11 @@ class ReferenceVideoServiceTest {
         ArgumentCaptor<Consumer<String>> hook = ArgumentCaptor.forClass(Consumer.class);
         verify(adminExerciseService).attachReferenceVideo(eq(1L), eq("1/new.mp4"), hook.capture());
         // 트랜잭션 메서드가 던지지 않았으므로 여기까지 gRPC 는 안 나갔다 — 커밋 뒤에만 나간다.
-        verify(analysisService, never()).extractReferencePoses(any(), any());
+        verify(referencePoseExtractor, never()).extract(any(), any());
 
         hook.getValue().accept("1/old.mp4");
 
-        verify(analysisService).extractReferencePoses(1L, "/data/reference-videos/1/new.mp4");
+        verify(referencePoseExtractor).extract(1L, "/data/reference-videos/1/new.mp4");
         verify(storage).deleteQuietly("1/old.mp4");
         verify(storage, never()).deleteQuietly("1/new.mp4");
     }

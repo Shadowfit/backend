@@ -1,19 +1,14 @@
 package com.shadowfit.service.exercise;
 
-import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.grpc.ExerciseServiceGrpc;
 import com.shadowfit.grpc.ExtractRequest;
 import com.shadowfit.grpc.ExtractResponse;
 import com.shadowfit.model.exercise.Exercise;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
-import com.shadowfit.repository.member.MemberRepository;
-import com.shadowfit.repository.outbox.OutboxEventRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,16 +47,11 @@ class ReferenceExtractionFailureTest {
 
     @Mock private SessionRepository sessionRepository;
     @Mock private ExercisesRepository exercisesRepository;
-    @Mock private MemberRepository memberRepository;
-    @Mock private SessionService sessionService;
-    @Mock private ExerciseReferenceRepository referenceRepository;
-    @Mock private OutboxEventRepository outboxEventRepository;
-    @Mock private ReattachRequestBuilder reattachRequestBuilder;
     @Mock private ReferenceExtractionStatusService statusService;
 
     private CircuitBreakerRegistry circuitBreakerRegistry;
     private ExerciseServiceGrpc.ExerciseServiceStub stub;
-    private ExerciseAnalysisService service;
+    private ReferencePoseExtractor service;
 
     @BeforeEach
     void setUp() {
@@ -71,11 +61,8 @@ class ReferenceExtractionFailureTest {
         when(stub.withInterceptors(any(io.grpc.ClientInterceptor[].class))).thenReturn(stub);
         when(stub.withDeadlineAfter(anyLong(), any())).thenReturn(stub);
 
-        service = new ExerciseAnalysisService(sessionRepository, exercisesRepository,
-                memberRepository, sessionService, mock(SessionCompletionTx.class), referenceRepository,
-                circuitBreakerRegistry, new SessionMetrics(new SimpleMeterRegistry()),
-                outboxEventRepository, reattachRequestBuilder, statusService,
-                AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of()), java.time.Clock.systemDefaultZone());
+        service = new ReferencePoseExtractor(exercisesRepository, statusService,
+                new AiWorkers(AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of()), circuitBreakerRegistry, sessionRepository));
 
         when(exercisesRepository.findByIdCached(EXERCISE_ID))
                 .thenReturn(Optional.of(Exercise.builder().id(EXERCISE_ID).code("SQUAT").build()));
@@ -98,7 +85,7 @@ class ReferenceExtractionFailureTest {
             o.onCompleted();
         });
 
-        service.extractReferencePoses(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
+        service.extract(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
 
         verify(statusService).markFailed(EXERCISE_ID, "AI 서버가 영상 파일을 찾지 못했어요 (공유 볼륨 확인).");
     }
@@ -111,7 +98,7 @@ class ReferenceExtractionFailureTest {
             o.onCompleted();
         });
 
-        service.extractReferencePoses(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
+        service.extract(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
 
         verify(statusService, never()).markFailed(anyLong(), anyString());
     }
@@ -122,7 +109,7 @@ class ReferenceExtractionFailureTest {
         aiReplies(o -> o.onError(new StatusRuntimeException(
                 io.grpc.Status.UNAVAILABLE.withDescription("connection refused"))));
 
-        service.extractReferencePoses(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
+        service.extract(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
 
         verify(statusService).markFailed(EXERCISE_ID, "AI 서버와 통신하지 못했어요: UNAVAILABLE — connection refused");
     }
@@ -133,7 +120,7 @@ class ReferenceExtractionFailureTest {
         doThrow(new IllegalStateException("db down")).when(statusService).markFailed(anyLong(), anyString());
         aiReplies(o -> o.onError(new StatusRuntimeException(io.grpc.Status.DEADLINE_EXCEEDED)));
 
-        assertThatCode(() -> service.extractReferencePoses(EXERCISE_ID, "/data/reference-videos/1/a.mp4"))
+        assertThatCode(() -> service.extract(EXERCISE_ID, "/data/reference-videos/1/a.mp4"))
                 .doesNotThrowAnyException();
         verify(statusService).markFailed(EXERCISE_ID, "AI 서버와 통신하지 못했어요: DEADLINE_EXCEEDED");
     }
@@ -143,7 +130,7 @@ class ReferenceExtractionFailureTest {
     void circuitOpen_marksFailedWithoutCalling() {
         circuitBreakerRegistry.circuitBreaker("aiServer-0").transitionToOpenState();
 
-        service.extractReferencePoses(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
+        service.extract(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
 
         verify(stub, never()).extractReferenceData(any(ExtractRequest.class), any());
         verify(statusService).markFailed(EXERCISE_ID,
