@@ -6,8 +6,6 @@ import com.shadowfit.dto.report.detailreport.ExerciseSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
 import com.shadowfit.dto.report.detailreport.SessionReportResponseDto;
 import com.shadowfit.dto.report.detailreport.WorstSectionDto;
-import com.shadowfit.dto.report.PoseFrameProjection;
-import com.shadowfit.dto.report.RejectedAttemptProjection;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.util.SetSummaryFormatter;
@@ -37,12 +35,7 @@ public class ReportService {
     private final ReportRepository reportRepository;
     private final SessionRepository sessionRepository;
     private final PoseDataRepository poseDataRepository;
-    private final SessionAnalysisCalculator sessionAnalysisCalculator;
-    private final SquatDepthAnalysisCalculator squatDepthAnalysisCalculator;
-    private final LungeDepthAnalysisCalculator lungeDepthAnalysisCalculator;
-    private final SquatTrunkLeanAnalysisCalculator squatTrunkLeanAnalysisCalculator;
-    private final LungeTrunkLeanAnalysisCalculator lungeTrunkLeanAnalysisCalculator;
-    private final LungeStepLengthAnalysisCalculator lungeStepLengthAnalysisCalculator;
+    private final SessionAnalyzer sessionAnalyzer;
     private final ObjectMapper objectMapper;
     private final SessionSetRepository sessionSetRepository;
     private final RejectedAttemptRepository rejectedAttemptRepository;
@@ -129,19 +122,7 @@ public class ReportService {
                 log.warn("세션 {} detailed_analysis 파싱 실패 — pose_data 즉석 재계산으로 대체", session.getId(), e);
             }
         }
-        List<PoseFrameProjection> poseFrames = poseDataRepository.findFramesBySessionId(session.getId(), session.getStartTime());
-        // 미인정 시도(V35)도 완료 시점 precompute(SessionCompletionTx.precomputeReport)와 같은 자리에 섞는다.
-        List<RejectedAttemptProjection> rejectedAttempts = rejectedAttemptRepository.findSummariesBySessionId(session.getId());
-        return new SessionDetailedAnalysis(
-                sessionAnalysisCalculator.calculate(session, poseFrames),
-                sessionAnalysisCalculator.calculateRepTrend(poseFrames, rejectedAttempts),
-                squatDepthAnalysisCalculator.calculate(session, poseFrames, rejectedAttempts),
-                lungeDepthAnalysisCalculator.calculate(session, poseFrames),
-                squatTrunkLeanAnalysisCalculator.calculate(session, poseFrames, rejectedAttempts),
-                lungeTrunkLeanAnalysisCalculator.calculate(session, poseFrames),
-                lungeStepLengthAnalysisCalculator.calculate(session, poseFrames),
-                rejectedAttempts.size(),
-                RejectedAttemptProjection.countByReason(rejectedAttempts));
+        return sessionAnalyzer.analyze(session, rejectedAttemptRepository.findSummariesBySessionId(session.getId()));
     }
 
     /**

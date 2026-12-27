@@ -46,6 +46,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SessionSyncStatsTest {
 
     @Autowired private SessionCompletionTx sessionCompletionTx;
+    @Autowired private com.shadowfit.service.report.SessionReportWriter sessionReportWriter;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired private SessionRepository sessionRepository;
     @Autowired private MemberRepository memberRepository;
     @Autowired private ExercisesRepository exercisesRepository;
@@ -271,5 +273,17 @@ class SessionSyncStatsTest {
 
         Session saved = reload();
         assertThat(saved.getAvgSyncRate()).isEqualByComparingTo("80.00");
+    }
+
+    @Test
+    @DisplayName("리포트 저장은 완료 트랜잭션 밖에서 부르면 거절된다 — 완료와 리포트가 따로 커밋되지 않는다")
+    void reportWriter_outsideTransaction_isRejected() {
+        // 이 호출만 트랜잭션 밖으로 뺀다 — 메서드 전체를 빼면 setUp 의 행이 커밋돼 다른 테스트에 남는다
+        var outside = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        outside.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> outside.executeWithoutResult(
+                        status -> sessionReportWriter.write(session, List.of())))
+                .isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
     }
 }

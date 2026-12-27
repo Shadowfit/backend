@@ -72,9 +72,11 @@ class ReportServiceTest {
         MockitoAnnotations.openMocks(this);
         // 실제 JSON 직렬화/역직렬화 동작이 검증 대상이라 ObjectMapper는 모킹하지 않고 실사용
         reportService = new ReportService(reportRepository, sessionRepository, poseDataRepository,
-                sessionAnalysisCalculator, squatDepthAnalysisCalculator, lungeDepthAnalysisCalculator,
-                squatTrunkLeanAnalysisCalculator, lungeTrunkLeanAnalysisCalculator,
-                lungeStepLengthAnalysisCalculator, JacksonConfig.createMapper(), sessionSetRepository, rejectedAttemptRepository,
+                // 진짜를 쓴다 — 조회 경로가 어떤 계산기에 무엇을 넘기는지까지 이 테스트가 본다
+                new SessionAnalyzer(poseDataRepository, sessionAnalysisCalculator, squatDepthAnalysisCalculator,
+                        lungeDepthAnalysisCalculator, squatTrunkLeanAnalysisCalculator,
+                        lungeTrunkLeanAnalysisCalculator, lungeStepLengthAnalysisCalculator),
+                JacksonConfig.createMapper(), sessionSetRepository, rejectedAttemptRepository,
                 reportPoseRepository);
 
         Member member = Member.builder().id(MEMBER_ID).email("t@t.com").username("u").password("p").build();

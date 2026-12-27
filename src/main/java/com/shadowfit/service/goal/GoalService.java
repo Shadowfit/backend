@@ -27,7 +27,7 @@ import java.time.Clock;
  * {@code SessionService.applyComplete}에도 없다 — rolling window(최근 7일)를 조회 시점마다 직접
  * 계산하는 방식으로 확정했기 때문(goal-domain-design.md §4 (c), 2026-08-30 사용자 confirm:
  * "매 조회 시 7일 넘은 값은 자동 제외" 중 저장·재집계 안 하는 쪽). 세션 완료 이벤트가 건드리는 건
- * dailyLogService·precomputeReport 둘뿐으로 그대로 남는다.
+ * dailyLogService·sessionReportWriter 둘뿐으로 그대로 남는다.
  */
 @Service
 @RequiredArgsConstructor
