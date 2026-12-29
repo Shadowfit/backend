@@ -30,6 +30,17 @@ class WeeklyReportPromptTest {
         assertThat(prompt(totals(3), totals(2)).userText()).doesNotContain("기록 없음");
     }
 
+    @Test
+    @DisplayName("두 주 중 하나라도 싱크로율이 없으면 싱크로율 비교를 시키지 않는다")
+    void noSyncRate() {
+        WeeklyTotalsDto noSync = new WeeklyTotalsDto(3, 30L, null, null, 3);
+        String rule = WeeklyReportPrompt.NO_SYNC_COMPARISON_RULE;
+        assertThat(prompt(noSync, totals(2)).systemInstruction()).contains(rule);
+        assertThat(prompt(totals(3), noSync).systemInstruction()).contains(rule);
+        assertThat(prompt(totals(3), totals(2)).systemInstruction()).doesNotContain(rule);
+        assertThat(prompt(noSync, WeeklyTotalsDto.empty()).systemInstruction()).doesNotContain(rule);
+    }
+
     private static WeeklyReportPrompt prompt(WeeklyTotalsDto thisWeek, WeeklyTotalsDto lastWeek) {
         return WeeklyReportPrompt.from(
                 new WeeklySummaryResponseDto(MONDAY, MONDAY.plusDays(7), thisWeek, lastWeek, List.of()), List.of(), List.of());

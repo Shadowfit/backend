@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 결과는 {@code raw-<프롬프트 버전>.jsonl} 에 남고, 이미 있으면 덮어쓰지 않고 실패한다.
  * 채점 기준과 결과: {@code loadtest/results/weekly-report-eval-2026-12-27/README.md}
  *
- * <pre>GEMINI_API_KEY=... WEEKLY_REPORT_EVAL=true ./gradlew :backend:test --tests '*WeeklyReportSentenceEvalTest'</pre>
+ * <pre>GEMINI_API_KEY=... WEEKLY_REPORT_EVAL=true ./gradlew :backend:test --rerun --tests '*WeeklyReportSentenceEvalTest'</pre>
  */
 @EnabledIfEnvironmentVariable(named = "WEEKLY_REPORT_EVAL", matches = "true")
 @DisplayName("주간 리포트 LLM 문장 모으기 (손으로만)")

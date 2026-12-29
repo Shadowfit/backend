@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 주간 리포트 프롬프트 v4 (report-generation-llm.md §3 «LLM 이 하는 것 딱 셋» 중 ㄱ·ㄴ — §14-3 C-a).
+ * 주간 리포트 프롬프트 v5 (report-generation-llm.md §3 «LLM 이 하는 것 딱 셋» 중 ㄱ·ㄴ — §14-3 C-a).
  *
  * <p><b>입력은 집계 숫자만</b>이다 — 원본 pose·이름·이메일·세션 id 없음. 무료 티어 «입력이 학습에 쓰일 수 있음»(§7 ③)
  * 리스크의 면적이 이만큼이다. 키는 <b>한국어 라벨</b>로 준다 — 2026-09-14 실측에서 영문 필드명({@code totalReps})을
@@ -28,14 +28,16 @@ import java.util.Set;
  * 운동을 «반복 패턴» 이라 하는 문장이 나왔고 말투·단위가 앱과 달랐다. 그 넷을 고쳤다.
  * <p>v3(2026-12-27): v2 는 그 넷을 없앤 대신 지난주와의 비교를 절반 넘게 빠뜨렸다. 비교의 방향을 반드시 말하게 했다.
  * <p>v4(2026-12-27): v3 는 여러 번 운동한 주까지 «이번 운동에서는» 이라고 썼다. 그 지시를 1번만 운동한 주에만 넣는다.
- * 채점: loadtest/results/weekly-report-eval-2026-12-27
+ * <p>v5(2026-12-29): 싱크로율이 없는 주(횟수만 세는 종목만 한 주)에도 방향을 말하라고 하고 있었다. 그때만 싱크로율 비교를 빼는 지시를
+ * 덧붙인다. 다른 입력의 지시문은 v4 와 같다. v5 는 Gemini 로 재지 않았다.
+ * 채점(v1~v4): loadtest/results/weekly-report-eval-2026-12-27
  *
  * <p>{@link #VERSION} 은 저장 행에 박힌다 — 프롬프트를 고치면 올린다. 같은 입력에 다른 문장이 나오는 이유를
  * 나중에 «프롬프트가 바뀌어서» 와 «모델이 흔들려서» 로 가를 수 있어야 한다(§10).
  */
 public final class WeeklyReportPrompt {
 
-    public static final String VERSION = "v4";
+    public static final String VERSION = "v5";
 
     /** 실측(loadtest/results/gemini-latency-2026-09-14)과 같은 값 — 낮을수록 같은 입력에 같은 문장. */
     public static final double TEMPERATURE = 0.2;
@@ -56,6 +58,11 @@ public final class WeeklyReportPrompt {
     /** 이번 주에 1번만 운동했을 때만 덧붙인다 — 늘 주면 여러 번의 평균까지 «이번 운동» 이라 쓴다(v3 채점 50개 중 12개). */
     static final String SINGLE_SESSION_RULE = """
             이번 주에 1번만 운동했다. (2)는 «이번 운동에서는» 으로 한정하고, 패턴·반복·경향이라고 하지 않는다.
+            """;
+
+    /** 두 주 중 하나에 싱크로율이 없을 때만 덧붙인다 — 템플릿 문장도 이때는 싱크로율을 비교하지 않는다. */
+    static final String NO_SYNC_COMPARISON_RULE = """
+            싱크로율이 null 인 주가 있다. (1)에서 싱크로율은 지난주와 비교하지 않고 오르내렸다고 하지 않는다. 총 rep 수만 비교한다.
             """;
 
     /** Gemini responseSchema — 출력 형식을 강제한다. 파싱 실패 = 검증 실패. */
@@ -124,6 +131,11 @@ public final class WeeklyReportPrompt {
         }
         try {
             String system = summary.thisWeek().sessions() == 1 ? SYSTEM + SINGLE_SESSION_RULE : SYSTEM;
+            // 지난주 기록이 아예 없으면 비교 자체를 하지 않으므로(SYSTEM) 덧붙이지 않는다.
+            if (!summary.lastWeek().isEmpty()
+                    && (summary.thisWeek().repWeightedSyncRate() == null || summary.lastWeek().repWeightedSyncRate() == null)) {
+                system += NO_SYNC_COMPARISON_RULE;
+            }
             return new WeeklyReportPrompt(system, MAPPER.writeValueAsString(input), Set.copyOf(numbers));
         } catch (JacksonException e) {
             throw new IllegalStateException("프롬프트 입력 직렬화 실패", e);
