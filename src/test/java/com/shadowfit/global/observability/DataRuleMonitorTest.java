@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.UUID;
@@ -40,7 +41,8 @@ class DataRuleMonitorTest {
                 + "start_time DATETIME NOT NULL)");
         registry = new SimpleMeterRegistry();
         Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
-        monitor = new DataRuleMonitor(jdbc, registry, clock, 1);
+        monitor = new DataRuleMonitor(jdbc, registry, clock, 1,
+                Duration.ofDays(7).plusHours(1), Duration.ofDays(90).plusHours(1));
         monitor.registerGauges();
     }
 
@@ -64,7 +66,8 @@ class DataRuleMonitorTest {
         session("COMPLETED", NOW.minusDays(1));
         monitor.refresh();
         // pose_data 파티션 규칙(§4-1)은 H2 에 파티션이 없어 여기서 못 센다 — DataRuleMonitorPartitionRaceTest(실 MySQL)가 본다.
-        for (Rule r : new Rule[]{Rule.MEMBER_PURGE_OVERDUE, Rule.STALE_IN_PROGRESS_SESSION, Rule.OUTBOX_PAYLOAD_EMAIL}) {
+        for (Rule r : new Rule[]{Rule.MEMBER_PURGE_OVERDUE, Rule.STALE_IN_PROGRESS_SESSION, Rule.OUTBOX_PAYLOAD_EMAIL,
+                Rule.OUTBOX_RETENTION_OVERDUE}) {
             assertThat(gauge(r.tag)).as(r.tag).isZero();
         }
     }
@@ -79,6 +82,18 @@ class DataRuleMonitorTest {
         outbox("STOP_ANALYSIS", "FAILED", "{}", NOW.minusDays(2));                            // 다른 종류
         monitor.refresh();
         assertThat(gauge("member_purge_overdue")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("outbox 보존 기한: 기한과 정리 주기를 넘긴 SENT·FAILED 만 센다 (#1447)")
+    void outboxRetentionOverdue() {
+        outbox("STOP_ANALYSIS", "SENT", "{}", NOW.minusDays(8));
+        outbox("STOP_ANALYSIS", "FAILED", "{}", NOW.minusDays(91));
+        outbox("STOP_ANALYSIS", "SENT", "{}", NOW.minusDays(7).minusMinutes(30)); // 다음 정리 차례를 기다리는 중
+        outbox("STOP_ANALYSIS", "FAILED", "{}", NOW.minusDays(8));                // FAILED 는 90일
+        outbox("STOP_ANALYSIS", "PENDING", "{}", NOW.minusDays(200));             // PENDING 은 지우지 않는다
+        monitor.refresh();
+        assertThat(gauge("outbox_retention_overdue")).isEqualTo(2);
     }
 
     @Test

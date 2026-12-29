@@ -60,7 +60,8 @@ class DataRuleMonitorPartitionRaceTest extends MySqlContainerSupport {
                 + "WHERE table_schema = DATABASE() AND table_name = 'pose_data'", Integer.class)).isEqualTo(1);
         root.execute("CREATE TABLE " + SCRATCH + ".pose_data LIKE " + MYSQL.getDatabaseName() + ".pose_data");
         scratch = new JdbcTemplate(dataSource(SCRATCH));
-        monitor = new DataRuleMonitor(scratch, new SimpleMeterRegistry(), Clock.system(SEOUL), RETENTION_BUFFER_MONTHS);
+        monitor = new DataRuleMonitor(scratch, new SimpleMeterRegistry(), Clock.system(SEOUL), RETENTION_BUFFER_MONTHS,
+                java.time.Duration.ofDays(7), java.time.Duration.ofDays(90));
     }
 
     @AfterEach
