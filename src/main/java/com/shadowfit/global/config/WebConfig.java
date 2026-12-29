@@ -69,7 +69,9 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedOriginPatterns(allowedOrigins)
                 // PATCH 는 실제 엔드포인트 6곳이 쓴다 (세션 종료 · TTS 설정 · 온보딩 · 관리자 운동 3종).
                 // 빠져 있으면 브라우저가 preflight 단계에서 본 요청을 아예 보내지 않는다.
-                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE");
+                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE")
+                // 웹 빌드는 노출하지 않은 응답 헤더를 못 읽는다 — 오류 안내의 «문의 번호» 가 이 헤더다(#1506).
+                .exposedHeaders(com.shadowfit.global.observability.CorrelationIds.HTTP_HEADER);
                 // allowCredentials(true)를 뺐다 — 인증은 JWT Bearer 헤더뿐이고 쿠키를 어디도
                 // 안 쓴다(Set-Cookie·withCredentials 전수 grep 0건). allowedOriginPatterns("*")
                 // 는 Spring이 allowedOrigins("*")+credentials 조합처럼 기동 시 막아주지 않아서,
