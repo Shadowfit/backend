@@ -72,7 +72,6 @@ dependencies {
 	implementation 'net.javacrumbs.shedlock:shedlock-spring:7.13.0'
 	implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.13.0'
 	implementation 'io.github.cdimascio:dotenv-java:3.3.0'
-	implementation 'org.modelmapper:modelmapper:3.2.8'
 	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.1'
 	// springdoc(swagger-core-jakarta)이 끌어오는 commons-lang3 3.17.0이 GHSA-j288-q9x7-2f5v
 	// (3.0~3.17.x 취약, 긴 입력 처리 시 무한 재귀)에 걸려 있어 명시적으로 상향.
