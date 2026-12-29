@@ -42,7 +42,7 @@ import java.util.TreeSet;
  *
  * <p>정책(2026-11-18 확정): 그룹장은 <b>양도 후 탈퇴</b>(다른 ACTIVE 멤버가 있으면 409), 혼자 남은 그룹장은
  * 모임을 지운다({@code leaveGroup} 과 같다), 탈퇴자가 쓴 글 본문은 지운다.
- * 예외는 백업 복원으로 되살아난 탈퇴자다 — {@link #detachResurrectedMember}.
+ * 예외는 백업 복원으로 되살아난 탈퇴자와 정지 중에 관리자가 지우는 회원이다 — {@link #detachHandingOver}.
  */
 @Slf4j
 @Service
@@ -72,7 +72,7 @@ public class GroupWithdrawalService implements GroupDetachment {
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<String> detachResurrectedMember(Long memberId) {
+    public List<String> detachHandingOver(Long memberId) {
         return detach(memberId, true);
     }
 
@@ -102,7 +102,7 @@ public class GroupWithdrawalService implements GroupDetachment {
                 if (heir != null) {
                     mine.demoteToMember();
                     heir.promoteToOwner();
-                    log.warn("되살아난 그룹장의 모임을 넘겼다 — groupId={}, 새 그룹장 memberId={}", groupId, heir.getMember().getId());
+                    log.warn("그룹장의 모임을 대신 넘겼다 — groupId={}, 새 그룹장 memberId={}", groupId, heir.getMember().getId());
                     activeOwner = false; // 아래에서 생성자 표시도 새 그룹장으로 옮긴다
                 }
             }

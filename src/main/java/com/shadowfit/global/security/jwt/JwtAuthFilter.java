@@ -49,6 +49,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final ObjectMapper objectMapper;
     private final Clock clock; // 정지 만료 판정의 «지금» — ClockConfig 빈(#640)
+    private final String supportEmail; // 정지 안내에 붙일 계정 삭제 요청 메일
 
     /** DB 가 응답하지 않을 때 클라가 다시 시도하기까지 기다릴 초. 정확한 복구 시간을 아는 것이 아니라 «바로 재시도 폭주» 를 막는 값이다. */
     private static final String RETRY_AFTER_SECONDS = "5";
@@ -155,7 +156,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
             if (userDetails instanceof CustomUserDetails details
                     && details.getMember().isSuspendedAt(LocalDateTime.now(clock))) {
-                throw new AccountSuspendedException(details.getMember().getSuspendedUntil());
+                throw new AccountSuspendedException(details.getMember().getSuspendedUntil(), supportEmail);
             }
 
             SecurityContextHolder.getContext().setAuthentication(
