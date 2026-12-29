@@ -19,6 +19,7 @@ import com.shadowfit.repository.report.WeeklyReportRepository;
 import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.report.WeeklySummaryService;
 import com.shadowfit.service.report.llm.GeminiClient;
+import com.shadowfit.service.report.llm.WeeklyReportPrompt;
 import com.shadowfit.service.report.llm.GeminiResult;
 import com.shadowfit.service.report.llm.GeminiTransportException;
 import com.shadowfit.service.report.llm.WeeklyReportOutboxPublisher;
@@ -146,7 +147,7 @@ class WeeklyReportLlmOutboxIntegrationTest {
         WeeklyReport row = weeklyReportRepository.findAll().get(0);
         assertThat(row.getSummarySource()).isEqualTo(WeeklyReportSource.LLM);
         assertThat(row.getGenerationModel()).isEqualTo("gemini-3.5-flash-lite");
-        assertThat(row.getPromptVersion()).isEqualTo("v1");
+        assertThat(row.getPromptVersion()).isEqualTo(WeeklyReportPrompt.VERSION);
         assertThat(row.getCitedMetrics()).contains("71.4");
 
         read().andExpect(status().isOk())
