@@ -214,10 +214,13 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
             SELECT e FROM OutboxEvent e
              WHERE e.status = com.shadowfit.model.outbox.OutboxStatus.FAILED
                AND (:type IS NULL OR e.eventType = :type)
+               AND e.eventType IN :known
              ORDER BY e.id DESC
             """)
     org.springframework.data.domain.Page<OutboxEvent> findFailed(
             @Param("type") com.shadowfit.model.outbox.OutboxEventType type,
+            /* 이 버전이 아는 종류만 — 롤백 뒤 새 버전의 행이 섞이면 enum 변환이 실패해 목록 전체가 안 열린다(#1409). */
+            @Param("known") Collection<com.shadowfit.model.outbox.OutboxEventType> known,
             org.springframework.data.domain.Pageable pageable);
 
     /**
