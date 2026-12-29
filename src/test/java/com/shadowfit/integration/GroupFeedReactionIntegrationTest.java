@@ -51,8 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "scheduling.enabled=false",
-        "spring.grpc.server.enabled=false"
+        "scheduling.enabled=false"
 })
 @DisplayName("모임 피드·리액션 통합테스트 (§4-5)")
 class GroupFeedReactionIntegrationTest {

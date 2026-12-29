@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>한 번에 하나씩 부른다. 동시 실행(잠금·낙관적 락)은 실제 MySQL 시험이 본다.
  */
 @SpringBootTest
-@TestPropertySource(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
+@TestPropertySource(properties = {"scheduling.enabled=false"})
 @DisplayName("세션 요청이 뒤섞여 와도 규칙이 지켜진다")
 class SessionSequenceInvariantTest {
 

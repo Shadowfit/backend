@@ -57,8 +57,7 @@ import static org.mockito.Mockito.verify;
  */
 @SpringBootTest
 @TestPropertySource(properties = {
-        "scheduling.enabled=false",
-        "spring.grpc.server.enabled=false"
+        "scheduling.enabled=false"
 })
 @DisplayName("세션 완료 → 아웃박스 → 모임 자동 글 통합테스트")
 class SessionCompletedFeedOutboxIntegrationTest {

@@ -1,6 +1,5 @@
 package com.shadowfit.service.exercise;
 
-import com.shadowfit.grpc.ExerciseServiceGrpc;
 import com.shadowfit.repository.exercise.SessionRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -87,11 +86,7 @@ public class AiWorkers {
 
     // 인증 헤더·cid·데드라인(5초)은 풀이 붙인다 — 데드라인이 있어야 AI 가 hang 해도 onError(DEADLINE_EXCEEDED)로
     // 귀결돼 서킷브레이커가 실패로 센다.
-    ExerciseServiceGrpc.ExerciseServiceStub asyncStub(long routingKey) {
-        return channelPool.asyncStub(routingKey);
-    }
-
-    ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub(long routingKey) {
-        return channelPool.blockingStub(routingKey);
+    AiStub stub(long routingKey) {
+        return channelPool.stub(routingKey);
     }
 }

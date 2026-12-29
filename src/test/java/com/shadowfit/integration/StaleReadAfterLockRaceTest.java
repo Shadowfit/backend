@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 본다({@code SessionStartSnapshotRaceTest} 와 같은 유형). 앞 트랜잭션이 커밋하지 않은 동안 뒤 트랜잭션이 그 표의 잠금을
  * 기다리는 것을 확인한 다음에 커밋하므로 타이밍에 기대지 않는다.
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
+@SpringBootTest(properties = {"scheduling.enabled=false"})
 @ActiveProfiles("race")
 @DisplayName("잠금을 기다린 뒤에도 최신 상태를 보고 판단하는가")
 class StaleReadAfterLockRaceTest extends MySqlContainerSupport {

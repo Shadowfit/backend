@@ -205,7 +205,8 @@ class MemberApiOwnershipCoverageTest {
                 return;
             }
             for (String path : info.getPatternValues()) {
-                if (path.equals("/admin") || path.startsWith("/admin/")) {
+                // /internal 은 회원이 아니라 AI 서버가 내부 토큰으로 부른다 — AiCallbackControllerTest 가 본다.
+                if (path.equals("/admin") || path.startsWith("/admin/") || path.startsWith("/internal/")) {
                     continue;
                 }
                 info.getMethodsCondition().getMethods().forEach(m -> registered.add(m.name() + " " + path));

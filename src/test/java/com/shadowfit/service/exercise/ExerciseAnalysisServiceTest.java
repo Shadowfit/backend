@@ -43,7 +43,7 @@ class ExerciseAnalysisServiceTest {
     @Autowired private ReattachQueue reattachQueue;
     @Autowired private AiWorkers aiWorkers;
     @Autowired private AiChannelPool aiChannelPool;
-    @org.springframework.beans.factory.annotation.Value("${grpc.client.fastapi-client.address}") private String aiAddress;
+    @org.springframework.beans.factory.annotation.Value("${ai.worker-address}") private String aiAddress;
     @Autowired private CircuitBreakerRegistry circuitBreakerRegistry;
     @Autowired private MemberRepository memberRepository;
     @Autowired private ExercisesRepository exercisesRepository;

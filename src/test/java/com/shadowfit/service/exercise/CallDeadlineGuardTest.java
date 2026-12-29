@@ -1,13 +1,13 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.global.rpc.RpcException;
+import com.shadowfit.global.rpc.RpcStatus;
+import com.shadowfit.support.RpcReply;
 import com.shadowfit.grpc.ExtractRequest;
 import com.shadowfit.grpc.FeedbackBatchRequest;
 import com.shadowfit.grpc.PoseDataBatchRequest;
 import com.shadowfit.grpc.SessionCompleteRequest;
-import io.grpc.Context;
-import io.grpc.Status;
-import io.grpc.StatusRuntimeException;
-import io.grpc.stub.StreamObserver;
+import com.shadowfit.global.observability.CallCancellation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,41 +37,42 @@ import static org.mockito.Mockito.verifyNoInteractions;
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("#206-B 포기당한 요청을 핸들러가 시작하지 않는가")
-class GrpcCancelledContextGuardTest {
+class CallDeadlineGuardTest {
 
     @Mock private PoseDataService poseDataService;
     @Mock private SessionService sessionService;
     @Mock private FeedbackLogService feedbackLogService;
 
-    @InjectMocks private ExerciseGrpcService grpcService;
+    @InjectMocks private AiCallbackService grpcService;
 
     /** 취소된 컨텍스트 안에서 주어진 호출을 실행한다. */
+    /** 호출자가 알려 준 시한이 이미 지난 채로 돌린다. */
     private void runCancelled(Runnable call) {
-        Context.CancellableContext ctx = Context.current().withCancellation();
-        ctx.cancel(new RuntimeException("클라이언트가 포기했다"));
-        ctx.run(call);
+        try (CallCancellation.Scope ignored = CallCancellation.withDeadline(System.nanoTime() - 1)) {
+            call.run();
+        }
     }
 
-    private static Status statusOf(StreamObserver<?> observer) {
+    private static RpcStatus statusOf(RpcReply<?> observer) {
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(observer).onError(captor.capture());
-        assertThat(captor.getValue()).isInstanceOf(StatusRuntimeException.class);
-        return ((StatusRuntimeException) captor.getValue()).getStatus();
+        assertThat(captor.getValue()).isInstanceOf(RpcException.class);
+        return ((RpcException) captor.getValue()).status();
     }
 
     @Test
     @DisplayName("SavePoseDataBatch — 저장을 시작하지 않고 CANCELLED 로 답한다")
     void savePoseDataBatch() {
         @SuppressWarnings("unchecked")
-        StreamObserver<com.shadowfit.grpc.PoseDataResponse> observer = mock(StreamObserver.class);
+        RpcReply<com.shadowfit.grpc.PoseDataResponse> observer = mock(RpcReply.class);
 
-        runCancelled(() -> grpcService.savePoseDataBatch(
-                PoseDataBatchRequest.newBuilder().setSessionId(1L).build(), observer));
+        runCancelled(() -> RpcReply.deliver(() -> grpcService.savePoseDataBatch(
+                PoseDataBatchRequest.newBuilder().setSessionId(1L).build()), observer));
 
         // 결정적 증거는 «서비스가 안 불렸다» 이다. 응답만 보면 «일은 다 하고 응답만 안 준» 것과
         // 구분되지 않는데, #206 이 아까워하는 것은 응답이 아니라 그 일이다.
         verifyNoInteractions(poseDataService);
-        assertThat(statusOf(observer).getCode()).isEqualTo(Status.Code.CANCELLED);
+        assertThat(statusOf(observer)).isEqualTo(RpcStatus.CANCELLED);
         verify(observer, never()).onNext(org.mockito.ArgumentMatchers.any());
         verify(observer, never()).onCompleted();
     }
@@ -80,49 +81,49 @@ class GrpcCancelledContextGuardTest {
     @DisplayName("CompleteAnalysis — 세션 종료를 시작하지 않는다")
     void completeAnalysis() {
         @SuppressWarnings("unchecked")
-        StreamObserver<com.shadowfit.grpc.SessionCompleteResponse> observer = mock(StreamObserver.class);
+        RpcReply<com.shadowfit.grpc.SessionCompleteResponse> observer = mock(RpcReply.class);
 
-        runCancelled(() -> grpcService.completeAnalysis(
-                SessionCompleteRequest.newBuilder().setSessionId(1L).build(), observer));
+        runCancelled(() -> RpcReply.deliver(() -> grpcService.completeAnalysis(
+                SessionCompleteRequest.newBuilder().setSessionId(1L).build()), observer));
 
         verifyNoInteractions(sessionService);
-        assertThat(statusOf(observer).getCode()).isEqualTo(Status.Code.CANCELLED);
+        assertThat(statusOf(observer)).isEqualTo(RpcStatus.CANCELLED);
     }
 
     @Test
     @DisplayName("ReportFeedbackBatch — 배치 저장을 시작하지 않는다")
     void reportFeedbackBatch() {
         @SuppressWarnings("unchecked")
-        StreamObserver<com.shadowfit.grpc.FeedbackBatchResponse> observer = mock(StreamObserver.class);
+        RpcReply<com.shadowfit.grpc.FeedbackBatchResponse> observer = mock(RpcReply.class);
 
-        runCancelled(() -> grpcService.reportFeedbackBatch(
-                FeedbackBatchRequest.newBuilder().setSessionId(1L).build(), observer));
+        runCancelled(() -> RpcReply.deliver(() -> grpcService.reportFeedbackBatch(
+                FeedbackBatchRequest.newBuilder().setSessionId(1L).build()), observer));
 
         verifyNoInteractions(feedbackLogService);
-        assertThat(statusOf(observer).getCode()).isEqualTo(Status.Code.CANCELLED);
+        assertThat(statusOf(observer)).isEqualTo(RpcStatus.CANCELLED);
     }
 
     @Test
     @DisplayName("ExtractReferenceData — 기준 좌표 저장을 시작하지 않는다")
     void extractReferenceData() {
         @SuppressWarnings("unchecked")
-        StreamObserver<com.shadowfit.grpc.ExtractResponse> observer = mock(StreamObserver.class);
+        RpcReply<com.shadowfit.grpc.ExtractResponse> observer = mock(RpcReply.class);
 
-        runCancelled(() -> grpcService.extractReferenceData(
-                ExtractRequest.newBuilder().setExerciseId(1L).build(), observer));
+        runCancelled(() -> RpcReply.deliver(() -> grpcService.extractReferenceData(
+                ExtractRequest.newBuilder().setExerciseId(1L).build()), observer));
 
         verifyNoInteractions(poseDataService);
-        assertThat(statusOf(observer).getCode()).isEqualTo(Status.Code.CANCELLED);
+        assertThat(statusOf(observer)).isEqualTo(RpcStatus.CANCELLED);
     }
 
     @Test
     @DisplayName("취소되지 않은 요청은 그대로 통과한다 — 가드가 정상 경로를 막지 않는지")
     void notCancelledPassesThrough() {
         @SuppressWarnings("unchecked")
-        StreamObserver<com.shadowfit.grpc.PoseDataResponse> observer = mock(StreamObserver.class);
+        RpcReply<com.shadowfit.grpc.PoseDataResponse> observer = mock(RpcReply.class);
 
-        grpcService.savePoseDataBatch(
-                PoseDataBatchRequest.newBuilder().setSessionId(1L).build(), observer);
+        RpcReply.deliver(() -> grpcService.savePoseDataBatch(
+                PoseDataBatchRequest.newBuilder().setSessionId(1L).build()), observer);
 
         verify(poseDataService).savePoseDataBatch(org.mockito.ArgumentMatchers.eq(1L),
                 org.mockito.ArgumentMatchers.anyList());

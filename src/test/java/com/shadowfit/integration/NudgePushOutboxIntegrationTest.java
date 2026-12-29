@@ -58,8 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "scheduling.enabled=false",
-        "spring.grpc.server.enabled=false"
+        "scheduling.enabled=false"
 })
 @DisplayName("재촉 → 아웃박스 → 푸시 발행 통합테스트")
 class NudgePushOutboxIntegrationTest {

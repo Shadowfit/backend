@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.*;
  * 전체 코드 점검 2차(2026-12-25)에서 재현한 버그의 회귀 테스트. 커밋·프록시·콜레이션·동시 요청이 있어야 드러나는 것들이라
  * 실제 MySQL 을 쓰고 클래스 단위 {@code @Transactional} 을 두지 않는다(이유는 {@link SessionAndGroupIntegrityRaceTest}).
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
+@SpringBootTest(properties = {"scheduling.enabled=false"})
 @ActiveProfiles("race")
 class SecondBugHuntRaceTest extends MySqlContainerSupport {
 

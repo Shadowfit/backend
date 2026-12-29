@@ -88,7 +88,7 @@ public class SessionService {
 
     // 배정 «값»(host:port)을 만들려면 워커 주소가 필요하다 — AiChannelPool 과 같은 프로퍼티다.
     // 비어 있으면(단위 테스트) 배정을 기록하지 않고, 읽는 쪽이 해시로 되돌아간다.
-    @Value("${grpc.client.fastapi-client.address:}")
+    @Value("${ai.worker-address:}")
     private String aiAddress;
 
     /**

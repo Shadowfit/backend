@@ -1,6 +1,8 @@
 package com.shadowfit.service.exercise;
 
 import com.shadowfit.global.observability.CorrelationIds;
+import com.shadowfit.global.rpc.RpcException;
+import com.shadowfit.global.rpc.RpcStatus;
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.grpc.AnalyzeRequest;
 import com.shadowfit.grpc.AnalyzeResponse;
@@ -9,8 +11,6 @@ import com.shadowfit.model.exercise.ExerciseReference;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.grpc.StatusRuntimeException;
-import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -96,51 +96,27 @@ public class AnalysisRequestSender {
             }
             long callStart = System.nanoTime();
 
-            aiWorkers.asyncStub(route).startAnalysis(requestBuilder.build(), CorrelationIds.preserving(new StreamObserver<AnalyzeResponse>() {
-                @Override
-                public void onNext(AnalyzeResponse value) {
-                    final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
-                    cb.onSuccess(elapsedNanos, TimeUnit.NANOSECONDS);
-                    sessionMetrics.aiCallLatency("start", "ok", elapsedNanos);
-                    log.info("FastAPI 응답 수신 - 세션: {}", value.getSessionId());
+            try {
+                AnalyzeResponse response = aiWorkers.stub(route).startAnalysis(requestBuilder.build());
+                final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
+                cb.onSuccess(elapsedNanos, TimeUnit.NANOSECONDS);
+                sessionMetrics.aiCallLatency("start", "ok", elapsedNanos);
+                log.info("FastAPI 응답 수신 - 세션: {}", response.getSessionId());
+            } catch (RuntimeException t) {
+                final long elapsedNanos = System.nanoTime() - callStart;
+                if (isClientRejection(t)) {
+                    cb.releasePermission();
+                    sessionMetrics.aiCallLatency("start", "rejected", elapsedNanos);
+                    log.error("AI 가 요청을 거절했다 (세션 {}): {}", sessionId, t.getMessage());
+                } else {
+                    cb.onError(elapsedNanos, TimeUnit.NANOSECONDS, t);
+                    sessionMetrics.aiCallLatency("start", "grpc-error", elapsedNanos);
+                    log.error("AI 통신 장애: {}", t.getMessage());
                 }
-                @Override
-                public void onError(Throwable t) {
-                    // INVALID_ARGUMENT 는 «AI 가 아프다» 가 아니라 «이 요청이 틀렸다» 다.
-                    // ai-server 가 분석기 없는 종목을 거절할 때 이 코드로 온다(이슈 #147).
-                    // 서킷에 실패로 기록하면 관리자가 잘못 켠 종목을 사용자가 몇 번 시도하는
-                    // 것만으로 서킷이 열려(sliding=10·min=5·threshold=50%) **정상 스쿼트 세션까지
-                    // 10초간 막힌다.** 건강 신호가 아니므로 권한만 반납하고 집계에서 뺀다.
-                    // 경과시간은 서킷브레이커를 건드리기 «전에» 확정한다. cb.onError 는 상태 전이 리스너(재부착 큐잉:
-                    // 세션 조회·아웃박스 저장)를 동기로 부를 수 있어서, 그 뒤에 다시 읽으면 gRPC 왕복 시간에
-                    // Spring 의 DB 지연이 섞여 «AI 가 느리다» 로 기록된다.
-                    final long elapsedNanos = System.nanoTime() - callStart;
-                    if (isClientRejection(t)) {
-                        cb.releasePermission();
-                        sessionMetrics.aiCallLatency("start", "rejected", elapsedNanos);
-                        log.error("AI 가 요청을 거절했다 (세션 {}): {}", sessionId, t.getMessage());
-                    } else {
-                        cb.onError(elapsedNanos, TimeUnit.NANOSECONDS, t);
-                        sessionMetrics.aiCallLatency("start", "grpc-error", elapsedNanos);
-                        log.error("gRPC 통신 장애: {}", t.getMessage());
-                    }
-                    // 이 한 번의 호출이 실패한 것(장애가 죽 이어져 서킷이 OPEN 되기 전이라도)도
-                    // 사용자 입장에선 응답 없는 세션이므로 동일하게 즉시 FAILED 처리.
-                    //
-                    // notifyAi=true — gRPC 에러는 "실패"가 아니라 "모름"이다. 연결이 아예 안 됐을
-                    // 수도 있지만, AI 가 요청을 받아 SessionState 를 만들고 응답만 못 돌아왔을 수도
-                    // 있다. 후자면 통보하지 않는 한 그 상태가 그대로 남는다 (이슈 #98). 헛방이어도
-                    // AI 가 success=false 를 주고 TERMINAL_FAILED 로 한 번에 끝나므로 안전한 쪽이다.
-                    // (서킷 OPEN 분기는 반대다 — 거긴 아예 보내지 않았으므로 통보하지 않는다.)
-                    if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now(clock), true)) {
-                        sessionMetrics.sessionTransition(Status.FAILED, "grpc-error");
-                    }
+                if (sessionService.markAsFailedIfStillInProgress(sessionId, LocalDateTime.now(clock), true)) {
+                    sessionMetrics.sessionTransition(Status.FAILED, "grpc-error");
                 }
-                @Override
-                public void onCompleted() {
-                    log.info("FastAPI 전송 완료");
-                }
-            }));
+            }
         }
     }
 
@@ -154,12 +130,12 @@ public class AnalysisRequestSender {
      * <p>{@code INVALID_ARGUMENT} 하나만 본다. {@code UNAVAILABLE}·{@code DEADLINE_EXCEEDED}
      * 등은 그대로 건강 신호로 남겨야 한다 — 넓게 잡으면 진짜 장애를 서킷이 못 보게 된다.
      *
-     * <p>{@code io.grpc.Status} 를 import 하지 않고 완전한 이름을 쓰는 이유 — 이 파일은 이미
+     * <p>{@code RpcStatus} 를 import 하지 않고 완전한 이름을 쓰는 이유 — 이 파일은 이미
      * 세션 상태 {@code com.shadowfit.model.exercise.Status} 를 import 하고 있어 단순 이름이
      * 충돌한다.
      */
     private boolean isClientRejection(Throwable t) {
-        return t instanceof StatusRuntimeException e
-                && e.getStatus().getCode() == io.grpc.Status.Code.INVALID_ARGUMENT;
+        return t instanceof RpcException e
+                && e.status() == RpcStatus.INVALID_ARGUMENT;
     }
 }
