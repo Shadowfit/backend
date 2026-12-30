@@ -243,6 +243,10 @@ reference-video:
   dir: ${REFERENCE_VIDEO_DIR:./data/reference-videos}
   ai-dir: ${REFERENCE_VIDEO_AI_DIR:}
 
+# 점검 안내 파일(#1470, infra/host/maintenance). 비면 점검 때문에 운동 시작을 막지 않는다.
+service-status:
+  file: ${SERVICE_STATUS_FILE:}
+
 # 모임 피드 공유 사진. compose 는 /data/feed-photos 로 넘긴다(./backend/data/feed-photos bind mount).
 feed-photo:
   dir: ${FEED_PHOTO_DIR:./data/feed-photos}

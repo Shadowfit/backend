@@ -26,6 +26,7 @@ public class ExerciseAnalysisService {
     private final SessionService sessionService;
     private final AnalysisRequestSender analysisRequestSender;
     private final AiWorkers aiWorkers;
+    private final MaintenanceWindow maintenanceWindow;
 
     /**
      * 세션 시작이 클라에 돌려줘야 하는 것.
@@ -81,6 +82,10 @@ public class ExerciseAnalysisService {
         String finalUrl = countOnly || member.getPreferredUrl() == null ? "" : member.getPreferredUrl();
 
         Session savedSession = sessionService.createSession(appDto, currentMemberId, finalUrl);
+        // 만든 뒤에 본다 — 이미 진행 중인 운동이 있으면 «점검» 이 아니라 «진행 중(W005)» 으로 답해야 앱이 그 운동을 이어한다.
+        if (maintenanceWindow.blocksNewSessions()) {
+            throw new BusinessException(ErrorCode.MAINTENANCE);
+        }
         Long sessionId = savedSession.getId();
         String persona = member.getSelectedPersona().name();
         // 저장된 엔티티에서 읽는다(persona와 동일한 이유) — appDto.getDepthMode()가 null이어도
