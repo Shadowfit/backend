@@ -98,4 +98,15 @@ class TrainerStreamAuthorizationIntegrationTest {
 
         assertThat(result.getResponse().getContentAsString()).contains("connected");
     }
+
+    @Test
+    @DisplayName("담당에서 해제되면 같은 토큰으로 다시 연결할 수 없다 (#1396)")
+    void stream_afterUnassignment_returns403() throws Exception {
+        trainerAssignmentRepository.delete(trainerAssignmentRepository.findByUserId(user.getId()).orElseThrow());
+        trainerAssignmentRepository.flush();
+
+        mockMvc.perform(get("/coaching/trainer/" + user.getId() + "/stream")
+                        .header("Authorization", "Bearer " + assignedTrainerToken))
+                .andExpect(status().isForbidden());
+    }
 }
