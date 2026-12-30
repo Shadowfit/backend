@@ -73,6 +73,10 @@ public class Member {
     @Column(name = "workout_level")
     private WorkoutLevel workoutLevel;
 
+    /** 운동 수준을 마지막으로 바꾸거나 지운 시각(V65). 추천은 이보다 먼저 시작한 세션의 난이도를 잇지 않는다. null = 바꾼 적 없음. */
+    @Column(name = "workout_level_changed_at")
+    private LocalDateTime workoutLevelChangedAt;
+
     @Column(name = "onboarding_completed", nullable = false)
     @Builder.Default
     private boolean onboardingCompleted = false; // 온보딩 완료 여부
@@ -109,10 +113,10 @@ public class Member {
     }
 
     /** 건강정보 동의를 거뒀다(#1512). 온보딩을 마쳤다는 표시는 남긴다 — 지우면 앱이 온보딩으로 되돌려 보낸다. */
-    public void clearHealthInfo() {
+    public void clearHealthInfo(LocalDateTime at) {
         this.height = null;
         this.weight = null;
-        this.workoutLevel = null;
+        if (workoutLevel != null) changeWorkoutLevel(null, at);
     }
 
     public void completeOnboarding(){
@@ -127,12 +131,19 @@ public class Member {
 
     /** null 인 값은 바꾸지 않는다(온보딩은 단계별로 나눠 저장한다). */
     public void updateOnboarding(SelectedPersona selectedPersona, WorkoutLevel workoutLevel,
-                                 Double height, Double weight, String preferredUrl) {
+                                 Double height, Double weight, String preferredUrl, LocalDateTime now) {
         if (selectedPersona != null) this.selectedPersona = selectedPersona;
-        if (workoutLevel != null) this.workoutLevel = workoutLevel;
+        // 앱의 «정보 수정» 은 안 바꾼 값도 함께 보낸다 — 달라졌을 때만 «바꿨다» 로 본다
+        if (workoutLevel != null && workoutLevel != this.workoutLevel) changeWorkoutLevel(workoutLevel, now);
         if (height != null) this.height = height;
         if (weight != null) this.weight = weight;
         if (preferredUrl != null) this.preferredUrl = preferredUrl;
+    }
+
+    /** 세션 시작 시각과 비교하므로 같은 초 단위로 자른다(DATETIME 은 반올림한다). */
+    private void changeWorkoutLevel(WorkoutLevel level, LocalDateTime at) {
+        this.workoutLevel = level;
+        this.workoutLevelChangedAt = at.withNano(0);
     }
 
 }

@@ -62,7 +62,7 @@ public class HealthConsentWithdrawalService {
     private void erase(Member member, LocalDateTime withdrawnAt) {
         consentRepository.findAllByMemberIdAndConsentTypeAndActiveTrue(member.getId(), ConsentType.HEALTH_INFO)
                 .forEach(c -> c.withdraw(withdrawnAt));
-        member.clearHealthInfo();
+        member.clearHealthInfo(withdrawnAt);
         withdrawalRepository.clearSessionCalories(member.getId());
         withdrawalRepository.clearDailyCalories(member.getId());
     }

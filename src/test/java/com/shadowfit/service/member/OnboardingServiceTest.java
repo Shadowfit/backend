@@ -15,6 +15,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,7 +37,7 @@ class OnboardingServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new OnboardingService(memberRepository, consentService);
+        service = new OnboardingService(memberRepository, consentService, Clock.fixed(Instant.parse("2026-12-30T00:00:00Z"), ZoneId.of("Asia/Seoul")));
     }
 
     private Member freshMember() {
@@ -55,6 +59,26 @@ class OnboardingServiceTest {
 
         assertThat(member.isOnboardingCompleted()).isTrue();
         assertThat(result.getHeight()).isEqualTo(180.0);
+    }
+
+    @Test
+    @DisplayName("운동 수준이 정말 달라졌을 때만 바꾼 시각을 남긴다 — 정보 수정은 안 바꾼 값도 함께 보낸다")
+    void updateOnboarding_recordsLevelChangeOnlyWhenDifferent() {
+        Member member = freshMember();
+        LocalDateTime before = LocalDateTime.of(2026, 1, 1, 0, 0);
+        member.updateOnboarding(null, WorkoutLevel.BEGINNER, null, null, null, before);
+        when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
+
+        service.updateOnboarding(EMAIL, OnboardingRequestDto.builder().workoutLevel(WorkoutLevel.BEGINNER).weight(70.0).build());
+        assertThat(member.getWorkoutLevelChangedAt()).isEqualTo(before);
+
+        service.updateOnboarding(EMAIL, OnboardingRequestDto.builder().workoutLevel(WorkoutLevel.EXPERT).build());
+        assertThat(member.getWorkoutLevelChangedAt()).isEqualTo(LocalDateTime.of(2026, 12, 30, 9, 0));
+
+        LocalDateTime withdrawn = LocalDateTime.of(2026, 12, 31, 0, 0);
+        member.clearHealthInfo(withdrawn);
+        member.clearHealthInfo(withdrawn.plusDays(1)); // 두 번째는 지울 것이 없다
+        assertThat(member.getWorkoutLevelChangedAt()).isEqualTo(withdrawn);
     }
 
     @Test
@@ -105,7 +129,7 @@ class OnboardingServiceTest {
     @DisplayName("readOnboarding — 존재하면 현재 값 그대로 반환")
     void readOnboarding_success() {
         Member member = freshMember();
-        member.updateOnboarding(null, null, 170.0, null, null);
+        member.updateOnboarding(null, null, 170.0, null, null, LocalDateTime.now());
         when(memberRepository.findByEmail(EMAIL)).thenReturn(Optional.of(member));
 
         OnboardingDto result = service.readOnboarding(EMAIL);
