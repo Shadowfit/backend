@@ -110,7 +110,7 @@ class DailyJobHistoryIntegrationTest extends MySqlContainerSupport {
     @DisplayName("실패는 종류만 남기고 예외를 내보내지 않으며, 세 번까지만 다시 한다. 감시 작업은 켜진 뒤 한 번 더 돈다")
     void failureAndLimits() {
         runs.record(DailyJob.POSE_DATA_PARTITION, () -> {
-            throw new IllegalStateException("someone@example.com");
+            throw new IllegalStateException("DB 에 남으면 안 되는 문구");
         });
         JobRun failed = partitionRuns().get(0);
         assertThat(failed.getStatus()).isEqualTo(JobRunStatus.FAILED);
