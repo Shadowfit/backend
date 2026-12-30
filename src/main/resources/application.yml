@@ -503,8 +503,8 @@ push:
     # EAS 의 enhanced push security 를 켠 프로젝트는 이 값이 있어야 발송이 받아진다(.env.example).
     # 설정돼 있으면 url 은 HTTPS 여야 기동된다(ExpoPushClientConfig).
     access-token: ${EXPO_ACCESS_TOKEN:}
-    # 연결·읽기 타임아웃. 측정값이 아니라 **제약에서 온 값**이다: 아웃박스 lease 60s 안에서
-    # 서킷이 OPEN 되기 전(슬라이딩 윈도 10건)까지의 실패 10 × 5s = 50s 가 들어와야 한다.
+    # 연결·읽기 타임아웃. 측정값이 아니라 **제약에서 온 값**이다: 한 번에 집는 6건 × 5s = 30s 가
+    # 아웃박스 lease 60s 의 절반 안에 들어와야 한다(outbox.push).
     # 5s 는 그 제약을 만족하는 기존 값(AiChannelPool.CALL_TIMEOUT_SECONDS)이라
     # 새 숫자를 만들지 않았다. Expo 응답 시간 분포는 실측이 없다 — 실기기 테스트 때 outbox_lag 로 본다.
     timeout-seconds: 5
@@ -525,7 +525,7 @@ llm:
     timeout-seconds: 10
 
 outbox:
-  # 기본 차선(STOP_ANALYSIS·REATTACH·PUSH·SESSION_COMPLETED)은 코드 기본값(lease 60s·batch 20·max-retry 10·backoff ≤300s)
+  # 기본 차선(STOP_ANALYSIS·REATTACH·SESSION_COMPLETED·PURGE_MEMBER_DATA)은 코드 기본값(lease 60s·batch 20·max-retry 10·backoff ≤300s)
   # 그대로 — 여기 안 적는 건 값을 안 바꿨다는 뜻이다(OutboxLaneConfig·OutboxPublisher).
   #
   # 주간 리포트 차선(GENERATE_WEEKLY_REPORT) — 별도 발행기(§5-2 안 A). 기본 차선과 다른 이유는 호출 1건이 초 단위라서다.
@@ -544,6 +544,18 @@ outbox:
     # 12회 = 누적 ≈68분 — «한 시간 넘게 못 부르면 포기하고 템플릿» 이 이 두 값의 뜻이다. 소진되면 행은 TEMPLATE_FALLBACK(exhausted).
     max-retry: 12
     max-backoff-seconds: 3600
+
+  # 푸시 차선(PUSH_NOTIFICATION, #1664) — Expo 가 답하지 않을 때 종료 알림이 뒤에서 기다리지 않게 갈랐다.
+  push:
+    # 주간 리포트와 같은 규칙에서 온 값: 6 × 5s(push.expo.timeout-seconds) = 30s 가 lease 의 절반이다. 기본 차선의 20 이면
+    # 답이 매번 5초 가까이 걸릴 때 lease 를 넘겨 같은 푸시를 두 번 보낼 수 있다(SettingsStartupCheck 가 막는다).
+    # Claude 선택(사용자 미확정).
+    batch-size: 6
+    lock-timeout-seconds: 60
+    # 아래 셋은 기본 차선에 있을 때의 값 그대로다.
+    poll-interval-ms: 1000
+    max-retry: 10
+    max-backoff-seconds: 300
 
   # 보존 정리 (OutboxRetentionCleaner, #793 · docs/decisions/outbox-retention-cleanup.md). PENDING·PROCESSING 은 절대 지우지 않는다.
   retention:

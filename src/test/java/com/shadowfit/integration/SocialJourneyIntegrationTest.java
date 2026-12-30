@@ -26,6 +26,7 @@ import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.notification.push.ExpoPushClient;
 import com.shadowfit.service.notification.push.ExpoPushMessage;
 import com.shadowfit.service.notification.push.ExpoPushTicket;
+import com.shadowfit.service.notification.push.PushOutboxPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -93,6 +94,7 @@ class SocialJourneyIntegrationTest {
     @Autowired private OutboxEventRepository outboxRepository;
     @Autowired private AiCallbackService grpcService;
     @Autowired private OutboxPublisher publisher;
+    @Autowired private PushOutboxPublisher pushPublisher;
 
     @MockitoBean private ExpoPushClient expoPushClient;
 
@@ -221,7 +223,7 @@ class SocialJourneyIntegrationTest {
         long notificationId = JsonPath.parse(nudged).read("$.id", Long.class);
 
         assertThat(outboxRepository.findAll()).hasSize(2);   // SESSION_COMPLETED(SENT) + PUSH_NOTIFICATION(PENDING)
-        publisher.dispatchPending();
+        pushPublisher.dispatchPending();
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<ExpoPushMessage>> captor = ArgumentCaptor.forClass(List.class);

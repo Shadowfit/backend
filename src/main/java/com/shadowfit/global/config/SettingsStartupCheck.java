@@ -46,6 +46,10 @@ public class SettingsStartupCheck implements InitializingBean {
         MINIMUMS.put("outbox.weekly-report.lock-timeout-seconds", 1L);
         MINIMUMS.put("outbox.weekly-report.max-retry", 1L);
         MINIMUMS.put("outbox.weekly-report.max-backoff-seconds", 1L);
+        MINIMUMS.put("outbox.push.batch-size", 1L);
+        MINIMUMS.put("outbox.push.lock-timeout-seconds", 1L);
+        MINIMUMS.put("outbox.push.max-retry", 1L);
+        MINIMUMS.put("outbox.push.max-backoff-seconds", 1L);
         MINIMUMS.put("llm.gemini.timeout-seconds", 1L);
         MINIMUMS.put("push.expo.timeout-seconds", 1L);
         // 0 이면 모두 막히거나(429) 토큰이 바로 만료된다
@@ -91,15 +95,20 @@ public class SettingsStartupCheck implements InitializingBean {
             problems.add("jwt.refresh_expiration_time(" + refresh + ") 는 jwt.expiration_time(" + access + ") 보다 길어야 한다");
         }
 
-        // application.yml outbox.weekly-report 의 규칙: 한 번에 처리하는 호출 시간이 선점 시간의 절반을 넘으면
-        // 아직 처리 중인 것을 다른 발행기가 가져가 Gemini 를 두 번 부른다.
-        Long batch = read.apply("outbox.weekly-report.batch-size");
-        Long timeout = read.apply("llm.gemini.timeout-seconds");
-        Long lease = read.apply("outbox.weekly-report.lock-timeout-seconds");
-        if (batch != null && timeout != null && lease != null && batch * timeout * 2 > lease) {
-            problems.add("outbox.weekly-report.batch-size(" + batch + ") × llm.gemini.timeout-seconds(" + timeout
-                    + ") 는 outbox.weekly-report.lock-timeout-seconds(" + lease + ") 의 절반 이하여야 한다");
-        }
+        // 한 번에 처리하는 호출 시간이 선점 시간의 절반을 넘으면 아직 처리 중인 것을 다른 발행기가 가져가
+        // Gemini 를 두 번 부르거나 같은 푸시를 두 번 보낸다.
+        checkLease(problems, read, "outbox.weekly-report", "llm.gemini.timeout-seconds");
+        checkLease(problems, read, "outbox.push", "push.expo.timeout-seconds");
         return problems;
+    }
+
+    private static void checkLease(List<String> problems, Function<String, Long> read, String lane, String timeoutKey) {
+        Long batch = read.apply(lane + ".batch-size");
+        Long timeout = read.apply(timeoutKey);
+        Long lease = read.apply(lane + ".lock-timeout-seconds");
+        if (batch != null && timeout != null && lease != null && batch * timeout * 2 > lease) {
+            problems.add(lane + ".batch-size(" + batch + ") × " + timeoutKey + "(" + timeout
+                    + ") 는 " + lane + ".lock-timeout-seconds(" + lease + ") 의 절반 이하여야 한다");
+        }
     }
 }

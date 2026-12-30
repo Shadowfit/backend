@@ -14,6 +14,7 @@ import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.exercise.AnalysisStopService;
 import com.shadowfit.service.member.PasswordResetMailer;
 import com.shadowfit.service.notification.push.PushDispatchStore;
+import com.shadowfit.service.notification.push.PushOutboxPublisher;
 import com.shadowfit.service.notification.push.PushTarget;
 import com.shadowfit.service.report.llm.GeminiClient;
 import com.shadowfit.service.report.llm.GeminiProperties;
@@ -41,15 +42,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -91,6 +93,7 @@ class DependencyOutageIsolationTest {
     @Autowired private MemberRepository memberRepository;
     @Autowired private PasswordResetCodeRepository codeRepository;
     @Autowired private OutboxPublisher publisher;
+    @Autowired private PushOutboxPublisher pushPublisher;
     @Autowired private OutboxEventRepository outboxRepository;
     @MockitoBean private AnalysisStopService analysisStopService;
     @MockitoBean private PushDispatchStore pushDispatchStore;
@@ -123,28 +126,30 @@ class DependencyOutageIsolationTest {
     }
 
     @Test
-    @DisplayName("푸시 서버가 멈추면 뒤에 선 운동 종료 알림은 서킷이 열릴 때까지(5건)만 기다린다")
-    void hungPushDelaysStopUntilCircuitOpens() {
+    @DisplayName("푸시 서버가 멈춰도 운동 종료 알림은 기다리지 않고, 푸시는 잃지 않는다")
+    void hungPushDoesNotDelayStop() throws Exception {
         when(pushDispatchStore.load(anyLong())).thenAnswer(call -> Optional.of(
                 new PushTarget(call.getArgument(0), NotificationType.NUDGE, "철수", null, List.of("ExponentPushToken[a]"))));
-        AtomicLong stoppedAt = new AtomicLong();
-        when(analysisStopService.stop(anyLong(), anyBoolean())).thenAnswer(call -> {
-            stoppedAt.set(System.nanoTime());
-            return DispatchOutcome.SENT;
-        });
+        when(analysisStopService.stop(anyLong(), anyBoolean())).thenReturn(DispatchOutcome.SENT);
         for (long id = 1; id <= 10; id++) {
             outboxRepository.saveAndFlush(OutboxEvent.pushNotification(id, "cid-push"));
         }
         outboxRepository.saveAndFlush(OutboxEvent.stopAnalysis(1L, "cid-stop"));
 
+        CompletableFuture<Void> push = CompletableFuture.runAsync(pushPublisher::dispatchPending);
+        SILENT.awaitConnections(1);
         long from = System.nanoTime();
         publisher.dispatchPending();
 
-        long waited = TimeUnit.NANOSECONDS.toMillis(stoppedAt.get() - from);
-        assertThat(waited).as("종료 알림이 푸시를 기다린 시간(ms) — 푸시 제한 시간 1초 × 5건").isBetween(4_500L, 7_000L);
+        assertThat(millisSince(from)).as("종료 알림 차선이 한 바퀴 도는 시간(ms) — 푸시 한 건의 제한 시간은 1초").isLessThan(1_000);
+        assertThat(push).as("그동안 푸시는 아직 붙잡혀 있어야 시험이 뜻을 갖는다").isNotDone();
+        verify(analysisStopService).stop(1L, false);
+
+        push.get(20, TimeUnit.SECONDS);
         assertThat(outboxRepository.findAll()).filteredOn(e -> e.getEventType() == OutboxEventType.PUSH_NOTIFICATION)
                 .as("답이 없던 푸시는 버리지 않고 다시 보낸다").hasSize(10)
-                .allMatch(e -> e.getStatus() == OutboxStatus.PENDING);
+                .allMatch(e -> e.getStatus() == OutboxStatus.PENDING)
+                .filteredOn(e -> e.getRetryCount() == 1).as("한 번에 집은 묶음").hasSize(6);
     }
 
     @Test
