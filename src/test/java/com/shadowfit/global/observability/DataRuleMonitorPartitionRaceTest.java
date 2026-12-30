@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 돌리면 세 값이 모두 0 으로 돌아오는지 본다 — 감시가 스케줄러와 같은 보존 기준을 쓰는지까지 함께 확인하는 셈이다.
  * 표는 {@code PoseDataPartitionMaintenanceRaceTest} 처럼 스크래치 DB 에 Flyway 가 만든 pose_data 를 복사해 쓴다.
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
+@SpringBootTest(properties = {"scheduling.enabled=false"})
 @ActiveProfiles("race")
 @DisplayName("pose_data 파티션 감시 (§4-1, 실 MySQL)")
 class DataRuleMonitorPartitionRaceTest extends MySqlContainerSupport {
@@ -60,7 +60,8 @@ class DataRuleMonitorPartitionRaceTest extends MySqlContainerSupport {
                 + "WHERE table_schema = DATABASE() AND table_name = 'pose_data'", Integer.class)).isEqualTo(1);
         root.execute("CREATE TABLE " + SCRATCH + ".pose_data LIKE " + MYSQL.getDatabaseName() + ".pose_data");
         scratch = new JdbcTemplate(dataSource(SCRATCH));
-        monitor = new DataRuleMonitor(scratch, new SimpleMeterRegistry(), Clock.system(SEOUL), RETENTION_BUFFER_MONTHS);
+        monitor = new DataRuleMonitor(scratch, new SimpleMeterRegistry(), Clock.system(SEOUL), RETENTION_BUFFER_MONTHS,
+                java.time.Duration.ofDays(7), java.time.Duration.ofDays(90));
     }
 
     @AfterEach

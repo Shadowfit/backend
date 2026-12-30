@@ -1,9 +1,10 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.global.rpc.RpcStatus;
+import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.SessionMetrics;
-import com.shadowfit.grpc.ExerciseServiceGrpc;
 import com.shadowfit.grpc.ReattachRequest;
 import com.shadowfit.grpc.ReattachResponse;
 import com.shadowfit.model.exercise.Exercise;
@@ -20,7 +21,6 @@ import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
-import io.grpc.StatusRuntimeException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -63,26 +63,24 @@ class AutoReattachTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final SessionMetrics metrics = new SessionMetrics(registry);
     private CircuitBreakerRegistry circuitBreakerRegistry;
-    private ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub;
+    private AiStub blockingStub;
     private SessionReattachService service;
     private ReattachQueue queue;
     private static final Long SESSION_ID = 42L;
-    private static final String AI_ADDRESS = "static://localhost:6565";
+    private static final String AI_ADDRESS = "localhost:8000";
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults();
-        blockingStub = mock(ExerciseServiceGrpc.ExerciseServiceBlockingStub.class);
-        when(blockingStub.withInterceptors(any(io.grpc.ClientInterceptor[].class))).thenReturn(blockingStub);
-        when(blockingStub.withDeadlineAfter(anyLong(), any())).thenReturn(blockingStub);
+        blockingStub = mock(AiStub.class);
         // reattachFromOutbox 의 DB 작업은 별도 빈 ReattachRequestBuilder 가 갖는다(이슈 #175).
         // 여기 mock 들(sessionService/poseDataRepository/referenceRepository)을 그대로 넣은
         // 실제 인스턴스를 조립해서 넘긴다 — ReattachFailurePathTest 와 같은 이유.
         ReattachRequestBuilder reattachRequestBuilder =
                 new ReattachRequestBuilder(sessionService, poseDataRepository, referenceRepository,
                         mock(com.shadowfit.repository.exercise.RejectedAttemptRepository.class));
-        useWorkers(AiChannelPool.ofStubs(AI_ADDRESS, 1, "test-token", List.of(), List.of(blockingStub)), reattachRequestBuilder);
+        useWorkers(AiChannelPool.ofStubs(AI_ADDRESS, 1, List.of(blockingStub)), reattachRequestBuilder);
     }
 
     private void useWorkers(AiChannelPool pool, ReattachRequestBuilder builder) {
@@ -146,7 +144,7 @@ class AutoReattachTest {
         void gRPC실패_RETRY() {
             stubReattachRequestAssembly();
             when(blockingStub.reattachAnalysis(any(ReattachRequest.class)))
-                    .thenThrow(new StatusRuntimeException(io.grpc.Status.UNAVAILABLE));
+                    .thenThrow(new RpcException(RpcStatus.UNAVAILABLE, "test"));
             CircuitBreaker cb = circuitBreakerRegistry.circuitBreaker("aiServer-0");
             long before = cb.getMetrics().getNumberOfFailedCalls();
 
@@ -210,7 +208,7 @@ class AutoReattachTest {
         @BeforeEach
         void poolOf3() {
             // floorMod 필터링을 보려면 워커가 둘 이상이어야 한다.
-            useWorkers(AiChannelPool.ofStubs(AI_ADDRESS, 3, "test-token", List.of(), List.of(blockingStub)), mock(ReattachRequestBuilder.class));
+            useWorkers(AiChannelPool.ofStubs(AI_ADDRESS, 3, List.of(blockingStub)), mock(ReattachRequestBuilder.class));
         }
 
         /** 배정 기록이 없는(기록 도입 전) 진행 중 세션들 — 큐잉 대상은 해시로 갈린다. */
@@ -293,7 +291,7 @@ class AutoReattachTest {
             // 채널 i ↔ 포트 50051+i. 세션 2 는 해시로는 워커 2 지만 워커 1(50052)에 기록돼 있고,
             // 세션 4 는 해시로는 워커 1 이지만 워커 0(50051)에 기록돼 있다. 세션 7 은 기록이 없어 해시(1)를 따른다.
             // 채널 i ↔ 포트 50051+i 로 주소를 고정한 풀.
-            useWorkers(AiChannelPool.ofStubs("static://ai-server:50051", 3, "test-token", List.of(), List.of(blockingStub)), mock(ReattachRequestBuilder.class));
+            useWorkers(AiChannelPool.ofStubs("ai-server:50051", 3, List.of(blockingStub)), mock(ReattachRequestBuilder.class));
             when(sessionRepository.findAiAssignmentsByStatus(Status.IN_PROGRESS)).thenReturn(List.of(
                     assignment(2L, "ai-server:50052"),
                     assignment(4L, "ai-server:50051"),

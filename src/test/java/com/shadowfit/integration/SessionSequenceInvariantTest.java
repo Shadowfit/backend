@@ -46,12 +46,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 시작·종료·AI 완료·시간 초과·삭제가 아무 순서로, 중복돼, 늦게 와도 지켜야 할 규칙을 본다(#1463).
  *
  * <p>순서는 씨앗값으로 만든다. 실패하면 동작을 하나씩 빼 가장 짧은 순서로 줄여 씨앗값과 함께 알려 준다.
- * 순서 수는 환경 변수 {@code SESSION_SEQUENCES} 로 늘린다(기본 {@value #DEFAULT_SEQUENCES}).
+ * 순서 수는 환경 변수 {@code SESSION_SEQUENCES} 로 늘리고(기본 {@value #DEFAULT_SEQUENCES}), 첫 씨앗값은
+ * {@code SESSION_SEQUENCE_START} 로 옮긴다(기본 0). 매일 긴 판(session-sequences-daily.yml)이 날마다 다른 구간을 돌린다.
  *
  * <p>한 번에 하나씩 부른다. 동시 실행(잠금·낙관적 락)은 실제 MySQL 시험이 본다.
  */
 @SpringBootTest
-@TestPropertySource(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
+@TestPropertySource(properties = {"scheduling.enabled=false"})
 @DisplayName("세션 요청이 뒤섞여 와도 규칙이 지켜진다")
 class SessionSequenceInvariantTest {
 
@@ -143,7 +144,8 @@ class SessionSequenceInvariantTest {
     @DisplayName("무작위 순서 — 끝난 세션은 되돌아가지 않고, 완료 알림은 한 번이고, 일지는 세션과 맞는다")
     void randomSequences_keepInvariants() {
         int sequences = Integer.parseInt(System.getenv().getOrDefault("SESSION_SEQUENCES", "" + DEFAULT_SEQUENCES));
-        for (int seed = 0; seed < sequences; seed++) {
+        int start = Integer.parseInt(System.getenv().getOrDefault("SESSION_SEQUENCE_START", "0"));
+        for (int seed = start; seed < start + sequences; seed++) {
             List<Step> steps = generate(new Random(seed));
             String violation = run(steps);
             if (violation != null) {
@@ -155,7 +157,18 @@ class SessionSequenceInvariantTest {
         assertThat(coveredTransitions).contains(
                 "AI_COMPLETE:IN_PROGRESS→COMPLETED", "AI_COMPLETE:FAILED→COMPLETED",
                 "TIMEOUT_SWEEP:IN_PROGRESS→COMPLETED", "TIMEOUT_SWEEP:IN_PROGRESS→FAILED");
-        System.out.println("순서 " + sequences + "개, 덮은 상태 이동: " + coveredTransitions);
+        System.out.println("순서 " + sequences + "개(씨앗값 " + start + "부터), 덮은 상태 이동: " + coveredTransitions);
+    }
+
+    @Test
+    @DisplayName("종료를 누른 세션이 시간 초과로 걷혀도 AI 중단 통보는 한 번이다 (#98 가드를 빼면 실패하는 가장 짧은 순서)")
+    void endThenTimeout_notifiesAiOnce() {
+        assertThat(run(List.of(new Step(Action.START, 0, 0), new Step(Action.END, 0, 0),
+                new Step(Action.LONG_WAIT, 0, 0), new Step(Action.TIMEOUT_SWEEP, 0, 0)))).isNull();
+        // 아무 일도 없어서 통과한 것이 아니어야 한다.
+        assertThat(coveredTransitions).containsExactly("TIMEOUT_SWEEP:IN_PROGRESS→FAILED");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM outbox_events WHERE event_type = 'STOP_ANALYSIS'",
+                Integer.class)).isOne();
     }
 
     private static List<Step> generate(Random random) {

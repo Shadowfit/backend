@@ -76,6 +76,13 @@ public class DataRuleMonitor {
         /** outbox 페이로드에 이메일 같은 개인정보가 들어 있다 — 페이로드는 90일까지 남고 로그에도 찍힌다. */
         OUTBOX_PAYLOAD_EMAIL("outbox_payload_email",
                 "SELECT COUNT(*) FROM outbox_events WHERE REGEXP_LIKE(payload, ?)"),
+        /**
+         * 보존 기한(SENT {@code outbox.retention.sent-days}, FAILED {@code failed-days})이 지났는데 남은 outbox 행 (#1447).
+         * 여유는 정리 주기 하나다 — 정리기({@code OutboxRetentionCleaner})는 한 번 돌 때 지울 것을 끝까지 지우므로, 정상 0.
+         */
+        OUTBOX_RETENTION_OVERDUE("outbox_retention_overdue",
+                "SELECT COUNT(*) FROM outbox_events WHERE (status = 'SENT' AND created_at < ?) "
+                + "OR (status = 'FAILED' AND created_at < ?)"),
         /** pfuture(MAXVALUE)에 들어간 행 — 월 파티션이 아니라서 보존 기간이 지나도 DROP 되지 않는다. 정상 0. */
         POSE_PARTITION_FUTURE_ROWS("pose_partition_future_rows",
                 "SELECT COUNT(*) FROM pose_data PARTITION (pfuture)"),
@@ -103,15 +110,26 @@ public class DataRuleMonitor {
     private final Clock clock;
     /** PoseDataPartitionScheduler 와 같은 설정을 읽는다 — 보존 기준이 둘에서 달라지면 안 된다. */
     private final int retentionBufferMonths;
+    /** OutboxRetentionCleaner 와 같은 설정을 읽는다. */
+    private final Duration outboxSentKeep;
+    private final Duration outboxFailedKeep;
     private final Map<Rule, AtomicLong> last = new EnumMap<>(Rule.class);
 
     @Autowired
     public DataRuleMonitor(JdbcTemplate jdbcTemplate, MeterRegistry registry,
-                           @Value("${pose-data.partition.retention-buffer-months:1}") int retentionBufferMonths) {
-        this(jdbcTemplate, registry, Clock.system(SEOUL), retentionBufferMonths);
+                           @Value("${pose-data.partition.retention-buffer-months:1}") int retentionBufferMonths,
+                           @Value("${outbox.retention.sent-days:7}") long sentDays,
+                           @Value("${outbox.retention.failed-days:90}") long failedDays,
+                           @Value("${outbox.retention.interval-minutes:60}") long cleanupIntervalMinutes) {
+        this(jdbcTemplate, registry, Clock.system(SEOUL), retentionBufferMonths,
+                Duration.ofDays(sentDays).plusMinutes(cleanupIntervalMinutes),
+                Duration.ofDays(failedDays).plusMinutes(cleanupIntervalMinutes));
     }
 
-    DataRuleMonitor(JdbcTemplate jdbcTemplate, MeterRegistry registry, Clock clock, int retentionBufferMonths) {
+    DataRuleMonitor(JdbcTemplate jdbcTemplate, MeterRegistry registry, Clock clock, int retentionBufferMonths,
+                    Duration outboxSentKeep, Duration outboxFailedKeep) {
+        this.outboxSentKeep = outboxSentKeep;
+        this.outboxFailedKeep = outboxFailedKeep;
         this.jdbcTemplate = jdbcTemplate;
         this.registry = registry;
         this.clock = clock;
@@ -159,6 +177,7 @@ public class DataRuleMonitor {
             case MEMBER_PURGE_OVERDUE -> query(r, now.minus(PURGE_DEADLINE));
             case STALE_IN_PROGRESS_SESSION -> query(r, now.minus(STALE_SESSION));
             case OUTBOX_PAYLOAD_EMAIL -> query(r, EMAIL_PATTERN);
+            case OUTBOX_RETENTION_OVERDUE -> query(r, now.minus(outboxSentKeep), now.minus(outboxFailedKeep));
             case POSE_PARTITION_FUTURE_ROWS -> query(r);
             case POSE_PARTITION_EXPIRED -> {
                 YearMonth keepFrom = current.minusMonths(retentionBufferMonths);

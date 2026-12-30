@@ -58,7 +58,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "scheduling.enabled=false",
-        "spring.grpc.server.enabled=false",
         "support.email=help@test.com"
 })
 @DisplayName("회원 정지·해제 통합테스트 (문서 40 R4)")

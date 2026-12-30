@@ -1,6 +1,5 @@
 package com.shadowfit.global.observability;
 
-import io.grpc.Context;
 
 /**
  * 호출자가 이미 포기했는지 보는 창구 (#206 결함 B).
@@ -10,9 +9,9 @@ import io.grpc.Context;
  * 핸들러에서도 보지 않았다 — 아무도 안 받을 응답을 만들려고 커넥션·트랜잭션·CPU 를 계속 썼다.
  * 부하가 걸릴수록 손해가 커지는 방향이다(느려서 포기당했는데, 포기당한 작업이 자원을 더 먹는다).
  *
- * <p><b>왜 서비스가 {@code io.grpc.Context} 를 직접 안 보는가.</b> {@code PoseDataService} ·
+ * <p><b>왜 서비스가 전송 층의 문맥 를 직접 안 보는가.</b> {@code PoseDataService} ·
  * {@code SessionService} 는 gRPC 전용이 아니다 — 스케줄러와 REST 컨트롤러도 같은 메서드를
- * 부른다. 거기서 {@code io.grpc} 를 import 하면 «이 서비스는 gRPC 것» 이라는 잘못된 신호가
+ * 부른다. 거기서 전송 타입 를 import 하면 «이 서비스는 gRPC 것» 이라는 잘못된 신호가
  * 남고, 나중에 전송 계층이 바뀌면 서비스까지 따라 바뀐다. 창구를 하나 두면 그 결합이
  * {@code global/observability} 안에서 끝난다 — {@link CorrelationIds} 와 같은 자리·같은 이유다.
  *
@@ -30,8 +29,24 @@ public final class CallCancellation {
     }
 
     /** 호출자가 이미 포기했는가. gRPC 밖에서는 항상 {@code false}. */
+    /** 호출자가 알려 준 시한(System.nanoTime 기준). 콜백을 처리하는 스레드에만 있다. */
+    private static final ThreadLocal<Long> DEADLINE_NANOS = new ThreadLocal<>();
+
+    /** 이 스레드에서 처리하는 일의 시한을 건다. {@code deadlineNanos} 가 null 이면 시한이 없다. */
+    public static Scope withDeadline(Long deadlineNanos) {
+        Long previous = DEADLINE_NANOS.get();
+        DEADLINE_NANOS.set(deadlineNanos);
+        return () -> DEADLINE_NANOS.set(previous);
+    }
+
     public static boolean isAbandoned() {
-        return Context.current().isCancelled();
+        Long deadline = DEADLINE_NANOS.get();
+        return deadline != null && System.nanoTime() - deadline >= 0;
+    }
+
+    public interface Scope extends AutoCloseable {
+        @Override
+        void close();
     }
 
     /**

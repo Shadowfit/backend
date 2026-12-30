@@ -27,7 +27,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** 관리자 신고 목록의 쿼리 수가 신고 대상 수에 따라 늘지 않는가(N+1, 이슈 1365). */
-@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
+@SpringBootTest(properties = {"scheduling.enabled=false"})
 @Transactional
 @DisplayName("관리자 신고 목록 — 대상이 늘어도 쿼리 수는 그대로다")
 class AdminReportQueryCountIntegrationTest {

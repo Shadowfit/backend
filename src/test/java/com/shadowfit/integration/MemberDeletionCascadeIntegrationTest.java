@@ -99,12 +99,8 @@ class MemberDeletionCascadeIntegrationTest {
                 .totalExerciseTime(20).totalCalories(new BigDecimal("100.0"))
                 .build());
 
-        // refresh_token/body_records는 이 통합테스트로 검증 불가:
-        // - refresh_token: RefreshToken 엔티티가 Member로 가는 @ManyToOne 매핑 자체가 없어서
-        //   (memberId가 단순 Long 컬럼) H2 테스트 스키마엔 FK조차 안 생김 — 별도 구조 개선 필요.
-        // - body_records: JPA 엔티티 자체가 없는 미구현 테이블(production-signal-checklist.md)이라
-        //   Hibernate ddl-auto로 생성되는 H2 테스트 스키마엔 테이블 자체가 없음.
-        // 둘 다 오늘 추가/확인한 ON DELETE CASCADE는 라이브 MySQL 컨테이너에서 직접 확인 완료.
+        // refresh_token 은 이 통합테스트로 검증 불가: RefreshToken 엔티티가 Member로 가는 @ManyToOne 매핑 자체가 없어서
+        // (memberId가 단순 Long 컬럼) H2 테스트 스키마엔 FK조차 안 생김 — ON DELETE CASCADE 는 라이브 MySQL 에서 확인했다.
     }
 
     @Test

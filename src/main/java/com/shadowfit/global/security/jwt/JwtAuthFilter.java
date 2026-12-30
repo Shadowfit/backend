@@ -61,7 +61,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (path.startsWith("/ws")) {
+        // /internal 은 JWT 가 아니라 내부 토큰이다(InternalAuthFilter).
+        if (path.startsWith("/ws") || path.startsWith("/internal/")) {
             filterChain.doFilter(request, response);
             return;
         }

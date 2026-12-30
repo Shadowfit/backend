@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** 날짜로 묶는 집계라 실제 MySQL 에서 본다. API 경로와 권한은 {@link AdminConsoleIntegrationTest}. */
-@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
+@SpringBootTest(properties = {"scheduling.enabled=false"})
 @ActiveProfiles("race")
 @Transactional
 @DisplayName("관리자 — 가입 → 첫 운동 → 7일 재방문")

@@ -17,12 +17,7 @@ spring:
   # 날짜 형식은 DTO 의 @JsonFormat 이 정한다.
 
   # gRPC 서버(AI → Spring 콜백). port 를 빼면 기본값 9090 으로 떠서 관리 포트(management.server.port)와 부딪친다.
-  # 핸들러 스레드 상한(#598)은 shadowfit.grpc.server.threads — GrpcServerExecutorConfig 주석에 근거(Hikari 15 에서 끌어낸 7)
-  grpc:
-    server:
-      port: 6565
-      reflection:
-        enabled: true
+  # 핸들러 스레드 상한(#598)은 shadowfit.rpc.server.threads — AiCallbackExecutorConfig 주석에 근거(Hikari 15 에서 끌어낸 7)
 
   # 관리자 기준 영상(mp4) 업로드 상한 — POST /admin/exercises/{id}/reference-video 가 유일한 multipart 경로다.
   # 기본값 1MB 는 데모 영상(2.56MB)도 막는다.
@@ -223,21 +218,15 @@ spring:
 
 # [2] AI 서버 주소 — 라이브러리 설정이 아니라 우리 코드(AiChannelPool·SessionService)가 직접 읽는 키다.
 #     gRPC 서버 쪽 설정은 위 spring.grpc.server 에 있다.
-grpc:
-  client:
-    fastapi-client:
-      # 주소는 compose 가 주는 환경변수에서 온다 (#285). 이 줄이 하드코딩이던 동안
-      # compose 의 AI_SERVER_HOST·AI_SERVER_GRPC_PORT 는 **아무도 안 읽는 죽은 키**였고,
-      # 값이 우연히 같아서 증상이 없었다. 컨테이너명이나 포트를 바꾸면 옛 주소로 계속
-      # 붙어 UNAVAILABLE → 서킷브레이커(aiServer) 열림 → 「AI 장애」로 오독됐을 자리다.
-      # 기본값은 도커 네트워크 기준이라 로컬 bootRun 은 AI_SERVER_HOST=localhost 를 준다
-      # (위 datasource url 의 ${DB_HOST:shadowfit-mysql} 과 같은 방식).
-      address: 'static://${AI_SERVER_HOST:shadowfit-ai}:${AI_SERVER_GRPC_PORT:8585}'
 
 # AI 채널 풀 크기 — entrypoint.sh 가 띄우는 AI 워커 프로세스 수와 같아야 한다.
 # docker-compose 의 AI_CHANNEL_POOL_SIZE(=AI_WORKER_COUNT 와 같은 소스)를 그대로 받는다
 # (docs/decisions/ai-channel-pool-hardening.md).
 ai:
+  # Spring → AI 호출 주소. ai-nginx 가 X-AI-Worker 헤더로 워커를 고른다(nginx-ai/default.conf).
+  base-url: ${AI_SERVER_BASE_URL:http://ai-nginx:8000}
+  # «이 세션은 어느 워커» 를 DB 에 남기는 이름(host:port+index). 호출에는 쓰지 않는다.
+  worker-address: ${AI_SERVER_HOST:shadowfit-ai}:8000
   channel-pool-size: ${AI_CHANNEL_POOL_SIZE:3}
 
 # 출석·streak 읽기 전략 — friend-status-streak-fanout-experiment-design.md 의 비교 후보.

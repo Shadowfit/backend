@@ -32,9 +32,6 @@ public class Report extends BaseTimeEntity{
     private Session session;
 
     @Column(columnDefinition = "TEXT")
-    private String summary; // GPT가 요약한 전체 총평
-
-    @Column(columnDefinition = "TEXT")
     private String improvementTips; // 개선 포인트 (불렛 포인트 등)
 
     /**
@@ -43,13 +40,6 @@ public class Report extends BaseTimeEntity{
      */
     @Column(columnDefinition = "json")
     private String detailedAnalysis;
-
-    /**
-     * 이전 기록과의 비교 데이터 (JSON)
-     * 예: { "syncRateChange": +5.2, "repChange": -2 }
-     */
-    @Column(columnDefinition = "json")
-    private String comparisonWithPrevious;
 
     /** @param detailedAnalysis 상세 분석 JSON. 저장할 분석이 없으면 null — 조회할 때 다시 계산한다 */
     public static Report of(Session session, String detailedAnalysis) {
