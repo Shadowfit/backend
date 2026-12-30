@@ -14,6 +14,7 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -100,6 +101,10 @@ public class GeminiClient {
             // 503 "high demand"(2026-09-14 실측에서 3.8-flash 가 11회 연속)·타임아웃 — 상대 사정이다.
             throw new GeminiTransportException("Gemini 에 닿지 못함 — " + e.getMessage(), e);
         } catch (RestClientException e) {
+            // 연결은 됐는데 답이 없으면 ResourceAccessException 이 아니라 여기로 온다(#1479).
+            if (e.contains(IOException.class)) {
+                throw new GeminiTransportException("Gemini 가 답하지 않음 — " + e.getMessage(), e);
+            }
             throw new GeminiRejectedException("Gemini 응답 해석 실패 — " + e.getMessage(), e);
         }
         if (response == null || response.candidates() == null || response.candidates().isEmpty()) {
