@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,6 +39,43 @@ class SessionTransitionTest {
 
     private SyncStats sync() {
         return SyncStats.of(82.5, 95.0, 40.0);
+    }
+
+    /** 표는 docs/decisions/session-lifecycle-checklist.md §2 와 같다. 한쪽을 바꾸면 같이 바꾼다(#1463). */
+    @Nested
+    @DisplayName("모든 상태에서의 이동은 문서의 표와 같다")
+    class EveryStatus {
+
+        @Test
+        void complete() {
+            assertThat(outcomes(s -> s.complete(3, sync(), BigDecimal.TEN, AT))).isEqualTo(Map.of(
+                    Status.IN_PROGRESS, "COMPLETED",
+                    Status.FAILED, "COMPLETED",
+                    Status.CANCELLED, "COMPLETED",
+                    Status.COMPLETED, "그대로"));
+        }
+
+        @Test
+        void fail() {
+            assertThat(outcomes(s -> s.fail(AT))).isEqualTo(Map.of(
+                    Status.IN_PROGRESS, "FAILED",
+                    Status.FAILED, "그대로",
+                    Status.CANCELLED, "그대로",
+                    Status.COMPLETED, "그대로"));
+        }
+
+        /** 옮기지 않았으면 «그대로» — 그때는 종료 시각도 그대로여야 한다. */
+        private Map<Status, String> outcomes(Predicate<Session> move) {
+            Map<Status, String> result = new TreeMap<>();
+            for (Status from : Status.values()) {
+                Session s = Session.builder().startTime(START).status(from).build();
+                boolean moved = move.test(s);
+                assertThat(s.getStatus() != from).as("%s 의 반환값", from).isEqualTo(moved);
+                assertThat(s.getEndTime()).as("%s 의 종료 시각", from).isEqualTo(moved ? AT : null);
+                result.put(from, moved ? s.getStatus().name() : "그대로");
+            }
+            return result;
+        }
     }
 
     @Nested
