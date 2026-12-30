@@ -21,6 +21,7 @@ public enum DailyJob {
     REPORT_POSE_RECOVERY("reportPoseRecovery", "대표 자세 보존본 복구", Cron.REPORT_POSE_RECOVERY, false),
     POSE_DATA_PARTITION("poseDataPartition", "좌표 월 파티션 정리", Cron.POSE_DATA_PARTITION, false),
     POSE_DATA_ORPHAN("poseDataOrphanMonitor", "주인 없는 좌표 세기", Cron.POSE_DATA_ORPHAN, true),
+    APP_FUNNEL("appFunnel", "운동 화면 단계 집계", Cron.APP_FUNNEL, false),
     ERASURE_REPLAY("erasureReplay", "탈퇴 회원 재삭제", Cron.ERASURE_REPLAY, false),
     HEALTH_WITHDRAWAL_REPLAY("healthWithdrawalReplay", "거둔 건강정보 재삭제", Cron.HEALTH_WITHDRAWAL_REPLAY, false),
     DATA_RULE("dataRuleMonitor", "데이터 규칙 점검", Cron.DATA_RULE, true),
@@ -34,6 +35,7 @@ public enum DailyJob {
         public static final String POSE_DATA_ORPHAN = "${pose-data.orphan-monitor.check-cron:0 30 4 * * *}";
         public static final String ERASURE_REPLAY = "${shadowfit.erasure.replay-cron:0 40 4 * * *}";
         public static final String HEALTH_WITHDRAWAL_REPLAY = "${shadowfit.health-withdrawal.replay-cron:0 45 4 * * *}";
+        public static final String APP_FUNNEL = "${app-events.funnel-cron:0 35 4 * * *}";
         public static final String DATA_RULE = "${data-rule-monitor.cron:0 40 4 * * *}";
         public static final String ORPHAN_FILE = "${orphan-file-monitor.cron:0 50 4 * * *}";
         public static final String JUDGEMENT_DRIFT = "${judgement-drift-monitor.cron:0 55 4 * * *}";

@@ -3,10 +3,12 @@ package com.shadowfit.controller;
 import com.shadowfit.dto.admin.AdminActivationWeekDto;
 import com.shadowfit.dto.admin.AdminCommunityStatsDto;
 import com.shadowfit.dto.admin.AdminDailyStatDto;
+import com.shadowfit.dto.admin.AdminExerciseFunnelDto;
 import com.shadowfit.dto.admin.AdminStatsOverviewDto;
 import com.shadowfit.service.admin.AdminActivationService;
 import com.shadowfit.service.admin.AdminInsightService;
 import com.shadowfit.service.admin.AdminStatsService;
+import com.shadowfit.service.appevent.AppFunnelService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -32,6 +34,7 @@ public class AdminStatsController {
     private final AdminStatsService adminStatsService;
     private final AdminInsightService adminInsightService;
     private final AdminActivationService adminActivationService;
+    private final AppFunnelService appFunnelService;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Operation(summary = "대시보드 통계 조회",
@@ -61,6 +64,16 @@ public class AdminStatsController {
             @Parameter(description = "기간 (주, 1~26)") @RequestParam(defaultValue = "8") int weeks
     ) {
         return ResponseEntity.ok(adminActivationService.weekly(weeks));
+    }
+
+    @Operation(summary = "운동 화면에서 멈춘 단계",
+               description = "최근 days 일(오늘 포함, 최대 365)에 운동 화면을 연 횟수를 가장 멀리 간 단계별로 센다. "
+                       + "이용 기록 수집에 동의한 회원만 세므로 전체 회원의 비율과 다를 수 있다.")
+    @GetMapping("/exercise-funnel")
+    public ResponseEntity<AdminExerciseFunnelDto> getExerciseFunnel(
+            @Parameter(description = "기간 (일, 1~365)") @RequestParam(defaultValue = "30") int days
+    ) {
+        return ResponseEntity.ok(appFunnelService.funnel(days));
     }
 
     @Operation(summary = "커뮤니티 지표",

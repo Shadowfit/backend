@@ -318,7 +318,8 @@ class AdminConsoleIntegrationTest {
     @DisplayName("일반 회원은 새 관리자 API 전부 403")
     void nonAdminForbidden() throws Exception {
         for (String path : List.of("/admin/members/" + minho.getId(), "/admin/groups", "/admin/feed-posts",
-                "/admin/stats/daily", "/admin/stats/community", "/admin/stats/activation")) {
+                "/admin/stats/daily", "/admin/stats/community", "/admin/stats/activation",
+                "/admin/stats/exercise-funnel")) {
             mockMvc.perform(auth(get(path), jiwoo)).andExpect(status().isForbidden());
         }
         mockMvc.perform(auth(delete("/admin/groups/1"), jiwoo)).andExpect(status().isForbidden());
@@ -373,6 +374,10 @@ class AdminConsoleIntegrationTest {
         mockMvc.perform(auth(get("/admin/stats/activation").param("weeks", "2"), admin))
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[0].weekStart").isString());
+        mockMvc.perform(auth(get("/admin/stats/exercise-funnel").param("days", "7"), admin))
+                .andExpect(jsonPath("$.agreedMembers").value(0))
+                .andExpect(jsonPath("$.stages[0].stage").value("OPENED"))
+                .andExpect(jsonPath("$.stages[0].attempts").value(0));
         mockMvc.perform(auth(get("/admin/stats/community"), admin))
                 .andExpect(jsonPath("$.sharedPostCount").value(1));
 
