@@ -99,7 +99,7 @@ class MemberControllerIntegrationTest {
     @Test
     @DisplayName("회원가입 — 인증 없이 호출 가능, 200 + {username} JSON")
     void signup_noAuthRequired_returns200() throws Exception {
-        MemberRequestDto dto = new MemberRequestDto("newuser", "new@test.com", "pw1234", Sex.MALE);
+        MemberRequestDto dto = new MemberRequestDto("newuser", "new@test.com", "pw1234", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
 
         mockMvc.perform(post("/member/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -112,7 +112,7 @@ class MemberControllerIntegrationTest {
     @Test
     @DisplayName("🔴 회원가입 응답은 Accept: text/html 이어도 HTML 로 나가지 않는다 — 입력값 반사형 XSS (CodeQL java/xss)")
     void signup_neverRespondsAsHtml() throws Exception {
-        MemberRequestDto dto = new MemberRequestDto("xssprobe", "xss@test.com", "pw1234", Sex.MALE);
+        MemberRequestDto dto = new MemberRequestDto("xssprobe", "xss@test.com", "pw1234", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
 
         // 예전엔 username 문자열을 그대로 돌려줘서 Accept 에 따라 text/html 로도 나갔다.
         mockMvc.perform(post("/member/signup")
@@ -137,7 +137,7 @@ class MemberControllerIntegrationTest {
     @DisplayName("#195 이미 쓰는 username 으로 가입하면 500 이 아니라 400 + 닉네임 문구")
     void signup_duplicateUsername_returns400() throws Exception {
         // setUp 이 username="httpuser" 를 이미 저장해뒀다. email 은 새 값이라 email 검사는 통과한다.
-        MemberRequestDto dto = new MemberRequestDto("httpuser", "another@test.com", "pw1234", Sex.MALE);
+        MemberRequestDto dto = new MemberRequestDto("httpuser", "another@test.com", "pw1234", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
 
         mockMvc.perform(post("/member/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -152,7 +152,7 @@ class MemberControllerIntegrationTest {
     void signup_persistsSex() throws Exception {
         // FEMALE 로 검증한다 — 이 상수가 스키마 ENUM 과 어긋나 있던(FEAMALE) 값이라
         // 철자 정정이 되돌려지면 여기가 같이 깨진다. 스키마 대조는 SchemaEnumConsistencyTest.
-        MemberRequestDto dto = new MemberRequestDto("sexuser", "sex@test.com", "pw1234", Sex.FEMALE);
+        MemberRequestDto dto = new MemberRequestDto("sexuser", "sex@test.com", "pw1234", Sex.FEMALE, java.time.LocalDate.of(2000, 1, 1));
 
         mockMvc.perform(post("/member/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -179,7 +179,7 @@ class MemberControllerIntegrationTest {
     void signup_withAdminRole_isIgnored() throws Exception {
         String rawJsonWithRole = """
                 {"username":"attacker","email":"attacker@test.com","password":"pw1234",
-                 "sex":"MALE","role":"ADMIN"}
+                 "sex":"MALE","birthDate":"2000-01-01","role":"ADMIN"}
                 """;
 
         mockMvc.perform(post("/member/signup")
@@ -203,7 +203,7 @@ class MemberControllerIntegrationTest {
     void signup_withAdminRole_cannotAccessAdminApi() throws Exception {
         String rawJsonWithRole = """
                 {"username":"attacker2","email":"attacker2@test.com","password":"pw1234",
-                 "sex":"MALE","role":"ADMIN"}
+                 "sex":"MALE","birthDate":"2000-01-01","role":"ADMIN"}
                 """;
         mockMvc.perform(post("/member/signup")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -98,7 +98,7 @@ class MemberServiceTest {
         @Test
         @DisplayName("닉네임에 금칙어 — M001, 중복 검사·저장 전에 거절(문서 40 R5)")
         void signup_bannedUsername_rejected() {
-            MemberRequestDto dto = new MemberRequestDto("fuck_you", EMAIL, "raw-pw", Sex.MALE);
+            MemberRequestDto dto = new MemberRequestDto("fuck_you", EMAIL, "raw-pw", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
 
             assertThatThrownBy(() -> memberService.signup(dto))
                     .isInstanceOf(BusinessException.class)
@@ -111,7 +111,7 @@ class MemberServiceTest {
         @Test
         @DisplayName("정상 가입 — 비밀번호 인코딩 후 저장, username 반환")
         void signup_success() {
-            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE);
+            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
             when(memberRepository.existsByEmail(EMAIL)).thenReturn(false);
             when(passwordEncoder.encode("raw-pw")).thenReturn("encoded-pw");
 
@@ -139,7 +139,7 @@ class MemberServiceTest {
         @Test
         @DisplayName("#138 가입 권한은 서버가 USER 로 고정한다 — 클라이언트가 정할 수 없다")
         void signup_ignoresClientSuppliedRole() {
-            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE);
+            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
             when(memberRepository.existsByEmail(EMAIL)).thenReturn(false);
             when(passwordEncoder.encode("raw-pw")).thenReturn("encoded-pw");
 
@@ -153,7 +153,7 @@ class MemberServiceTest {
         @Test
         @DisplayName("이미 가입된 이메일이면 USERID_DUPLICATION, 저장 안 함")
         void signup_duplicateEmail_throws() {
-            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE);
+            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
             when(memberRepository.existsByEmail(EMAIL)).thenReturn(true);
 
             assertThatThrownBy(() -> memberService.signup(dto))
@@ -174,7 +174,7 @@ class MemberServiceTest {
         @Test
         @DisplayName("#195 이미 쓰는 닉네임이면 USERNAME_DUPLICATION, 저장 안 함")
         void signup_duplicateUsername_throws() {
-            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE);
+            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
             when(memberRepository.existsByEmail(EMAIL)).thenReturn(false);
             when(memberRepository.existsByUsername("user1")).thenReturn(true);
 
@@ -200,7 +200,7 @@ class MemberServiceTest {
         @Test
         @DisplayName("#195 경합 — username 제약에 걸리면 USERNAME_DUPLICATION 으로 옮긴다")
         void signup_usernameConstraintRace_mapsTo4xx() {
-            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE);
+            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
             when(memberRepository.existsByEmail(EMAIL)).thenReturn(false);
             when(memberRepository.existsByUsername("user1")).thenReturn(false);
             when(passwordEncoder.encode("raw-pw")).thenReturn("encoded-pw");
@@ -215,7 +215,7 @@ class MemberServiceTest {
         @Test
         @DisplayName("#195 경합 — email 제약에 걸리면 USERID_DUPLICATION 으로 옮긴다")
         void signup_emailConstraintRace_mapsTo4xx() {
-            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE);
+            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
             when(memberRepository.existsByEmail(EMAIL)).thenReturn(false);
             when(memberRepository.existsByUsername("user1")).thenReturn(false);
             when(passwordEncoder.encode("raw-pw")).thenReturn("encoded-pw");
@@ -239,7 +239,7 @@ class MemberServiceTest {
         @Test
         @DisplayName("#195 모르는 제약 위반은 4xx 로 감추지 않고 그대로 올려보낸다")
         void signup_unknownConstraint_isNotSwallowed() {
-            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE);
+            MemberRequestDto dto = new MemberRequestDto("user1", EMAIL, "raw-pw", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
             when(memberRepository.existsByEmail(EMAIL)).thenReturn(false);
             when(memberRepository.existsByUsername("user1")).thenReturn(false);
             when(passwordEncoder.encode("raw-pw")).thenReturn("encoded-pw");

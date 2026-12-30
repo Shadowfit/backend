@@ -27,7 +27,7 @@ import javax.sql.DataSource;
  *   <tr><td>{@code TrainerConnectionRegistry} 하트비트</td><td>❌</td><td>각 서버가 자기 연결에 보낸다 — 서버마다 돌아야 한다</td></tr>
  * </table>
  *
- * <p>하루 한 번 도는 여섯 작업은 잠금 안에서 실행 기록({@code job_runs})도 남기고, 빠지면 {@code DailyJobCatchUp} 이 다시 돌린다(#1453).
+ * <p>하루 한 번 도는 일곱 작업은 잠금 안에서 실행 기록({@code job_runs})도 남기고, 빠지면 {@code DailyJobCatchUp} 이 다시 돌린다(#1453).
  *
  * <p>시각은 DB 시계({@code usingDbTime})를 쓴다 — 서버마다 시계가 어긋나도 «잠금이 아직 유효한가» 판정이 갈리지 않는다.
  * 잠금 테이블은 Flyway {@code V38__add_shedlock.sql}.

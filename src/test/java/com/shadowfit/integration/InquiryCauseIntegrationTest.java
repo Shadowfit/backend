@@ -11,6 +11,7 @@ import com.shadowfit.model.member.SelectedPersona;
 import com.shadowfit.model.member.UserRole;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.service.inquiry.InquiryService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,7 @@ class InquiryCauseIntegrationTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtUtil jwtUtil;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private EntityManager entityManager;
     @Autowired private MemberRepository memberRepository;
     @Autowired private InquiryService inquiryService;
 
@@ -140,7 +142,8 @@ class InquiryCauseIntegrationTest {
     }
 
     private Map<String, Object> row(long id) {
-        memberRepository.flush();
+        entityManager.flush();
+        entityManager.clear(); // 시험이 DB 를 직접 고치므로 JPA 가 들고 있던 옛 값으로 덮어쓰지 않게 비운다
         return jdbc.queryForMap("SELECT * FROM inquiries WHERE id = ?", id);
     }
 

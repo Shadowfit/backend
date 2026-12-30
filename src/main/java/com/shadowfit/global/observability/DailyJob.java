@@ -10,7 +10,7 @@ import java.time.LocalTime;
 /**
  * 하루 한 번 도는 작업. 실행 기록({@code job_runs})의 이름과 도는 시각의 정본이다 (#1453).
  *
- * <p>여섯 모두 «지금 상태» 를 보고 할 일을 정하므로 <b>빠진 날을 날짜별로 따로 돌릴 필요가 없다</b> — 가장 최근 것 한 번이
+ * <p>일곱 모두 «지금 상태» 를 보고 할 일을 정하므로 <b>빠진 날을 날짜별로 따로 돌릴 필요가 없다</b> — 가장 최근 것 한 번이
  * 지난 며칠 치를 메운다. 날짜별 결과를 만드는 작업(하루 집계 등)이 생기면 그 작업은 빠진 날마다 돌려야 하니 여기에 구분을 더한다.
  *
  * <p>1분·1시간마다 도는 작업(세션 타임아웃, outbox 정리·발행)은 다음 실행이 곧 메우므로 기록하지 않는다.
@@ -22,6 +22,7 @@ public enum DailyJob {
     POSE_DATA_PARTITION("poseDataPartition", "좌표 월 파티션 정리", Cron.POSE_DATA_PARTITION, false),
     POSE_DATA_ORPHAN("poseDataOrphanMonitor", "주인 없는 좌표 세기", Cron.POSE_DATA_ORPHAN, true),
     ERASURE_REPLAY("erasureReplay", "탈퇴 회원 재삭제", Cron.ERASURE_REPLAY, false),
+    HEALTH_WITHDRAWAL_REPLAY("healthWithdrawalReplay", "거둔 건강정보 재삭제", Cron.HEALTH_WITHDRAWAL_REPLAY, false),
     DATA_RULE("dataRuleMonitor", "데이터 규칙 점검", Cron.DATA_RULE, true),
     ORPHAN_FILE("orphanFileMonitor", "파일과 DB 대조", Cron.ORPHAN_FILE, true);
 
@@ -31,6 +32,7 @@ public enum DailyJob {
         public static final String POSE_DATA_PARTITION = "${pose-data.partition.check-cron:0 0 4 * * *}";
         public static final String POSE_DATA_ORPHAN = "${pose-data.orphan-monitor.check-cron:0 30 4 * * *}";
         public static final String ERASURE_REPLAY = "${shadowfit.erasure.replay-cron:0 40 4 * * *}";
+        public static final String HEALTH_WITHDRAWAL_REPLAY = "${shadowfit.health-withdrawal.replay-cron:0 45 4 * * *}";
         public static final String DATA_RULE = "${data-rule-monitor.cron:0 40 4 * * *}";
         public static final String ORPHAN_FILE = "${orphan-file-monitor.cron:0 50 4 * * *}";
 

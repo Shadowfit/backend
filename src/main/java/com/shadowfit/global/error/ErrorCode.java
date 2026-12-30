@@ -77,6 +77,8 @@ public enum ErrorCode {
     CONSENT_COMMUNITY_REQUIRED(403, "U010", "모임을 이용하려면 커뮤니티 이용 규칙에 동의해야 합니다."),
     // 본인을 포함한 관리자 계정의 정지 — 운영자를 잠그는 사고를 막는다(U009 와 같은 결).
     ADMIN_SUSPEND_ADMIN_FORBIDDEN(409, "U011", "관리자 계정은 정지할 수 없습니다."),
+    // 가입할 때 받은 생년월일로 확인한다. 생년월일은 저장하지 않는다(#1514).
+    SIGNUP_AGE_RESTRICTED(400, "U012", "만 14세 이상만 가입할 수 있습니다."),
 
     // --- Workout Session  ---
     EXERCISE_NOT_FOUND(404, "W001", "존재하지 않는 운동 종목입니다."),
