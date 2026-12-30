@@ -84,6 +84,17 @@ class OutboxRollbackCompatibilityTest {
     }
 
     @Test
+    @DisplayName("아는 항목에 모르는 항목이 섞여 있으면 보낸 것으로 치지 않는다")
+    void purgeWithMixedFields_isNotTreatedAsDone() {
+        insert("PURGE_MEMBER_DATA", "PENDING", "{\"photos\":[\"없는-파일.jpg\"],\"videos\":[\"a\"]}");
+
+        publisher.dispatchPending();
+
+        assertThat(status("PURGE_MEMBER_DATA")).isEqualTo("PENDING");
+        assertThat(jdbcTemplate.queryForObject("SELECT retry_count FROM outbox_events", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("종류마다 적어 둔 옛 본문이 지금 만드는 본문과 같다")
     void everyType_hasStoredExample() throws IOException {
         for (OutboxEventType type : OutboxEventType.values()) {
