@@ -88,7 +88,7 @@ class DoubleTapAndHistoryRaceTest extends MySqlContainerSupport {
         return exercises.findAll().stream().filter(e -> "SQUAT".equals(e.getCode())).findFirst().orElseThrow();
     }
     Session session(Member m, LocalDateTime start, Status st, BigDecimal avg) {
-        return sessions.saveAndFlush(Session.builder().member(m).exercise(squat()).startTime(start)
+        return sessions.saveAndFlush(Session.builder().targetRepsPerSet(10).member(m).exercise(squat()).startTime(start)
                 .endTime(st == Status.COMPLETED ? start.plusMinutes(10) : null).status(st).totalReps(avg == null ? 0 : 10)
                 .avgSyncRate(avg).maxSyncRate(avg).minSyncRate(avg).build());
     }
