@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -56,7 +57,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "scheduling.enabled=false"
+        "scheduling.enabled=false",
+        "support.email=help@test.com"
 })
 @DisplayName("회원 정지·해제 통합테스트 (문서 40 R4)")
 class MemberSuspensionIntegrationTest {
@@ -119,9 +121,11 @@ class MemberSuspensionIntegrationTest {
 
         call(get("/groups/mine"), badToken).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("A009"))
-                .andExpect(jsonPath("$.message").value(containsString("까지 이용할 수 없습니다")));
+                .andExpect(jsonPath("$.message").value(containsString("까지 이용할 수 없습니다")))
+                .andExpect(jsonPath("$.message").value(containsString("help@test.com")));
         reissue(badRefresh).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("A009"));
-        login(bad, PASSWORD).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("A009"));
+        login(bad, PASSWORD).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("A009"))
+                .andExpect(jsonPath("$.message").value(containsString("help@test.com")));
         // 비밀번호를 모르는 사람에게는 정지 여부를 말하지 않는다
         login(bad, "wrong-password").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("A005"));
         // 다른 회원은 그대로
@@ -218,6 +222,27 @@ class MemberSuspensionIntegrationTest {
         Member now = memberRepository.findById(bad.getId()).orElseThrow();
         assertThat(now.isOnboardingCompleted()).isTrue();
         assertThat(now.isSuspendedAt(LocalDateTime.now())).isTrue();
+    }
+
+    @Test
+    @DisplayName("⑧ 정지된 그룹장을 관리자가 삭제하면 모임을 남은 멤버에게 넘긴다 — 정지가 아니면 거절")
+    void adminDeleteOfSuspendedOwnerHandsOver() throws Exception {
+        tx.executeWithoutResult(s -> groupMemberRepository.findByGroupIdAndMemberId(group.getId(), bad.getId())
+                .orElseThrow().promoteToOwner());
+        String confirm = "{\"confirmEmail\":\"" + bad.getEmail() + "\"}";
+
+        adminDelete(confirm).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("G010"));
+
+        suspend("PERMANENT", null);
+        adminDelete(confirm).andExpect(status().isNoContent());
+
+        assertThat(memberRepository.findById(bad.getId())).isEmpty();
+        assertThat(groupMemberRepository.findByGroupIdAndMemberId(group.getId(), viewer.getId()).orElseThrow().getRole())
+                .isEqualTo(GroupRole.OWNER);
+    }
+
+    private ResultActions adminDelete(String json) throws Exception {
+        return call(delete("/admin/members/" + bad.getId()).contentType(MediaType.APPLICATION_JSON).content(json), adminToken);
     }
 
     @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
