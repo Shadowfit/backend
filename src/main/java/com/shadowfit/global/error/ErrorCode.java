@@ -231,6 +231,9 @@ public enum ErrorCode {
     INQUIRY_LIMIT_EXCEEDED(409, "IQ001", "답변을 기다리는 문의가 많거나 오늘 보낼 수 있는 문의를 모두 보냈어요. 답변을 받은 뒤 다시 보내 주세요."),
     INQUIRY_NOT_FOUND(404, "IQ002", "문의를 찾을 수 없습니다."),
 
+    // 관리자 설정 변경 이력(docs/42-change-history.md)
+    ADMIN_CHANGE_NOT_FOUND(404, "AC001", "변경 기록을 찾을 수 없습니다."),
+
     // 판정 오류 신고(docs/decisions/verdict-report.md)
     VERDICT_REP_NOT_FOUND(404, "VR001", "이 리포트에 없는 회차입니다."),
     VERDICT_ALREADY_REVIEWED(409, "VR002", "이미 확인한 신고라 바꿀 수 없습니다."),
