@@ -8,6 +8,7 @@ import com.shadowfit.model.member.Member;
 import com.shadowfit.repository.member.MemberRepository;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -18,10 +19,15 @@ public class OnboardingService {
     private final ConsentService consentService;
 
     //온보딩 업데이트
-    @Transactional
+    // READ COMMITTED — 아래 회원 행 락을 기다리는 동안 커밋된 «동의 철회» 를 봐야 한다(#1512).
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OnboardingDto updateOnboarding(String email, OnboardingRequestDto dto){
         Member member = memberRepository.findByEmail(email)
                 .orElseThrow(()->new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (dto.getHeight() != null || dto.getWeight() != null || dto.getWorkoutLevel() != null) {
+            memberRepository.findByIdForUpdate(member.getId());
+            consentService.requireHealthNotWithdrawn(member.getId());
+        }
         // 키·몸무게는 건강에 관한 정보라 일반 동의와 분리해 받는다(HEALTH_INFO). 강제가 꺼져 있으면 통과한다.
         if (dto.getHeight() != null || dto.getWeight() != null) {
             consentService.requireHealthInfo(member.getId());

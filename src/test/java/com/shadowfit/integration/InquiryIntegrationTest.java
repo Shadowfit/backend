@@ -138,7 +138,7 @@ class InquiryIntegrationTest {
         for (int i = 0; i < 5; i++) answer(send(mine, "또 문의 " + i), "답변").andExpect(status().isNoContent());
         tryCreate(mine, "BUG", "열한 번째").andExpect(status().isConflict());
 
-        Inquiry old = new Inquiry(memberRepository.findByEmail("iq-other@example.test").orElseThrow(), InquiryCategory.BUG, "어제",
+        Inquiry old = new Inquiry(memberRepository.findByEmail("iq-other@example.test").orElseThrow(), InquiryCategory.BUG, "어제", null,
                 LocalDateTime.now().minusDays(2));
         inquiryRepository.save(old);
         call(get("/admin/inquiries"), admin).andExpect(jsonPath("$.totalElements").value(2));
@@ -165,6 +165,30 @@ class InquiryIntegrationTest {
         answer(999_999L, "답변").andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("IQ002"));
         call(get("/admin/inquiries").param("page", String.valueOf(Integer.MAX_VALUE)), admin)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("⑧ 기기 정보는 관리자에게만 보이고, 없어도 받고, 정한 모양이 아니면 400 이다 (#1507)")
+    void diagnostics() throws Exception {
+        withDiagnostics("{\"appVersion\":\"1.0.0\",\"os\":\"Android 14\",\"device\":\"SM-S918N\",\"poseModel\":\"lite\","
+                + "\"fps\":8.4,\"network\":\"wifi\",\"errorId\":\"3f2a-01\"}").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.diagnostics").doesNotExist());
+        withDiagnostics("{\"os\":\"iOS 18.1\"}").andExpect(status().isCreated());
+        send(mine, "옛 앱에서 보낸 문의");
+        call(get("/admin/inquiries"), admin).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].diagnostics.device").value("SM-S918N"))
+                .andExpect(jsonPath("$.content[0].diagnostics.fps").value(8.4))
+                .andExpect(jsonPath("$.content[1].diagnostics.os").value("iOS 18.1"))
+                .andExpect(jsonPath("$.content[2].diagnostics").value(nullValue()));
+
+        withDiagnostics("{\"poseModel\":\"[{x:0.1}]\"}").andExpect(status().isBadRequest());
+        withDiagnostics("{\"errorId\":\"회원 이메일\"}").andExpect(status().isBadRequest());
+        withDiagnostics("{\"device\":\"" + "가".repeat(61) + "\"}").andExpect(status().isBadRequest());
+        withDiagnostics("{\"fps\":1000}").andExpect(status().isBadRequest());
+    }
+
+    private ResultActions withDiagnostics(String diagnostics) throws Exception {
+        return call(json(post("/inquiries"), "{\"category\":\"BUG\",\"content\":\"안 돼요\",\"diagnostics\":" + diagnostics + "}"), mine);
     }
 
     @Test

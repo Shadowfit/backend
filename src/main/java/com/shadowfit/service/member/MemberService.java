@@ -27,7 +27,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.time.Clock;
@@ -91,6 +93,8 @@ public class MemberService{
      * 유도해야 한다. 그때까지 이 10초는 «타임아웃 1회분» 이고 그 이상을 주장하지 않는다.
      */
     private static final long REISSUE_RETRY_GRACE_SECONDS = 10;
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     //로그인 로직
     @Transactional
     public LoginResponseDto login(LoginRequestDto dto){
@@ -331,6 +335,10 @@ public class MemberService{
      */
     @Transactional
     public String signup(MemberRequestDto dto) {
+        // 나이가 가장 먼저다 — 가입할 수 없는 사람의 이메일로 아무것도 조회하지 않는다. 날짜는 한국 기준.
+        if (!SignupAgePolicy.isAllowed(dto.getBirthDate(), LocalDate.now(clock.withZone(KST)))) {
+            throw new BusinessException(ErrorCode.SIGNUP_AGE_RESTRICTED);
+        }
         // 동의부터 본다 — 필수 약관에 동의하지 않은 요청이 «이미 가입된 이메일» 같은 정보를 알아내는 데 쓰이지 않게.
         // 강제가 꺼져 있으면(기본) 아무것도 하지 않는다 — 동의 화면이 없는 현재 앱의 가입을 막지 않는다.
         consentService.requireAtSignup(dto.getConsents());

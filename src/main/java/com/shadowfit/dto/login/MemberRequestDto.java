@@ -14,6 +14,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.util.List;
 
 //회원가입용 Dto
@@ -48,15 +49,20 @@ public class MemberRequestDto {
     @Schema(description = "성별", example = "MALE",requiredMode = Schema.RequiredMode.REQUIRED)
     private Sex sex;
 
+    // 만 14세 확인에만 쓰고 저장하지 않는다(#1514). 필수라서 앱을 거치지 않고 API 로 가입해도 같은 규칙에 걸린다.
+    @Schema(description = "생년월일. 만 14세 이상인지 확인한 뒤 버린다(저장하지 않음)", example = "2000-01-31", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotNull(message = "생년월일은 필수 입력 값입니다.")
+    private LocalDate birthDate;
+
     // 약관·개인정보 동의 (V36). 서버가 동의를 강제하는 중(consent.enforce=true)이면 이용약관·개인정보 둘이 현재 버전으로
     // 있어야 가입된다. 꺼져 있는 동안은 비어 있어도 되고, 보내면 기록한다 — 앱이 동의 화면을 갖추기 전의 호환 구간이다.
     @Valid
     @Schema(description = "가입 시 동의한 문서들(이용약관·개인정보 필수 — 서버가 강제할 때)")
     private List<@NotNull(message = "동의 항목이 비어 있습니다.") ConsentItemDto> consents;   // 목록 안의 null 은 400 (전에는 500)
 
-    /** 동의 필드 이전의 4-인자 형태 — 호출부 호환용. */
-    public MemberRequestDto(String username, String email, String password, Sex sex) {
-        this(username, email, password, sex, null);
+    /** 동의 없이 만드는 형태 — 호출부 호환용. */
+    public MemberRequestDto(String username, String email, String password, Sex sex, LocalDate birthDate) {
+        this(username, email, password, sex, birthDate, null);
     }
 
     // role 은 여기에 없다 — 있으면 안 된다 (이슈 #138).

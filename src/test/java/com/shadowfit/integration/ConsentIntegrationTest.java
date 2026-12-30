@@ -180,7 +180,7 @@ class ConsentIntegrationTest {
                         .with(req -> { req.setRemoteAddr("10.55.0." + NEXT_IP.getAndIncrement()); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new MemberRequestDto("legacyapp", "legacy-app@test.com", "pw123456", Sex.MALE))))
+                                new MemberRequestDto("legacyapp", "legacy-app@test.com", "pw123456", Sex.MALE, java.time.LocalDate.of(2000, 1, 1)))))
                 .andExpect(status().isOk());
 
         Member created = memberRepository.findByEmail("legacy-app@test.com").orElseThrow();
@@ -194,7 +194,7 @@ class ConsentIntegrationTest {
                         .with(req -> { req.setRemoteAddr("10.55.0." + NEXT_IP.getAndIncrement()); return req; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new MemberRequestDto(
-                                "newapp", "new-app@test.com", "pw123456", Sex.MALE,
+                                "newapp", "new-app@test.com", "pw123456", Sex.MALE, java.time.LocalDate.of(2000, 1, 1),
                                 List.of(item(ConsentType.TERMS, "v1"), item(ConsentType.PRIVACY, "v1"))))))
                 .andExpect(status().isOk());
 
