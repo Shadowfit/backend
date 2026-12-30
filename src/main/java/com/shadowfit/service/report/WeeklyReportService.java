@@ -7,6 +7,7 @@ import com.shadowfit.model.member.Member;
 import com.shadowfit.model.report.WeeklyReport;
 import com.shadowfit.model.report.WeeklyReportSource;
 import com.shadowfit.repository.member.MemberRepository;
+import com.shadowfit.service.report.llm.GeminiClient;
 import com.shadowfit.service.report.llm.WeeklyReportStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +18,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.time.Clock;
+import java.util.Optional;
 
 /**
  * 끝난 주의 리포트 조회 — 템플릿 요약은 즉시, LLM 문장은 «있으면 같이, 없으면 만들라고 걸어두고» (report-generation-llm.md §14-2 B-a+a-1).
@@ -32,6 +34,7 @@ public class WeeklyReportService {
     private final WeeklySummaryService weeklySummaryService;
     private final WeeklyReportStore weeklyReportStore;
     private final MemberRepository memberRepository;
+    private final GeminiClient geminiClient;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /**
@@ -46,8 +49,15 @@ public class WeeklyReportService {
             throw new BusinessException(ErrorCode.WEEKLY_REPORT_WEEK_NOT_COMPLETED);
         }
 
-        WeeklyReport report = weeklyReportStore.find(memberId, start).orElseGet(() -> request(memberId, start));
+        Optional<WeeklyReport> saved = weeklyReportStore.find(memberId, start);
         var summary = weeklySummaryService.getWeeklySummary(memberId, start);
+        // LLM 이 꺼져 있으면 «준비 중»(PENDING)이라고 답하지 않는다 — 오지 않을 총평을 기다리게 된다. 행도 만들지 않아
+        // 나중에 키를 넣으면 그 주의 총평을 만들 수 있다. 이미 끝난 행은 그대로 보여 준다.
+        if (!geminiClient.isEnabled() && saved.filter(r -> r.getSummarySource().isTerminal()).isEmpty()) {
+            return new WeeklyReportResponseDto(start, end, summary, null, WeeklyReportSource.TEMPLATE_FALLBACK, null);
+        }
+
+        WeeklyReport report = saved.orElseGet(() -> request(memberId, start));
         String aiSummary = report.getSummarySource() == WeeklyReportSource.LLM ? report.getSummary() : null;
         return new WeeklyReportResponseDto(start, end, summary, aiSummary, report.getSummarySource(), report.getGeneratedAt());
     }

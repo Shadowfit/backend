@@ -128,6 +128,36 @@ class WeeklyReportLlmOutboxIntegrationTest {
     }
 
     @Test
+    @DisplayName("LLM 이 꺼져 있으면 «준비 중» 이라 답하지 않고 행·아웃박스도 안 만든다. 켜면 그 주를 그때 예약한다")
+    void llmDisabled_neverPending() throws Exception {
+        when(gemini.isEnabled()).thenReturn(false);
+        read().andExpect(status().isOk())
+                .andExpect(jsonPath("$.aiSummarySource").value("TEMPLATE_FALLBACK"))
+                .andExpect(jsonPath("$.aiSummary").doesNotExist())
+                .andExpect(jsonPath("$.summary.sentences[0]").value("이번 주 3일 동안 4번 운동했어요."));
+        assertThat(weeklyReportRepository.findAll()).isEmpty();
+        assertThat(outboxRepository.findAll()).isEmpty();
+
+        when(gemini.isEnabled()).thenReturn(true);
+        read().andExpect(jsonPath("$.aiSummarySource").value("PENDING"));
+
+        // 예약해 둔 뒤 끈 경우 — 행은 아직 PENDING 이어도 화면에는 «준비 중» 이 나가지 않는다
+        when(gemini.isEnabled()).thenReturn(false);
+        read().andExpect(jsonPath("$.aiSummarySource").value("TEMPLATE_FALLBACK"));
+    }
+
+    @Test
+    @DisplayName("꺼도 이미 만든 총평은 그대로 보여 준다")
+    void llmDisabled_keepsFinishedSummary() throws Exception {
+        read();
+        WeeklyReport row = weeklyReportRepository.findAll().get(0);
+        store.completeWithLlm(row.getId(), "지난 총평이에요.", "[]", "m", "v1");
+        when(gemini.isEnabled()).thenReturn(false);
+        read().andExpect(jsonPath("$.aiSummarySource").value("LLM"))
+                .andExpect(jsonPath("$.aiSummary").value("지난 총평이에요."));
+    }
+
+    @Test
     @DisplayName("기본 차선 발행기는 이 이벤트를 집지 않는다 — 주간 리포트 차선 tick 이 집어 LLM 문장을 저장하고 재조회에 실린다")
     void laneSeparation_thenLlmStored() throws Exception {
         when(gemini.generate(anyString(), anyString(), any(), anyDouble())).thenReturn(new GeminiResult(

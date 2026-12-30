@@ -520,7 +520,7 @@ push:
 # 숫자의 원천은 loadtest/results/gemini-latency-2026-09-14/README.md — 실측(baseline)과 약속(threshold)을 아래에 가른다.
 llm:
   gemini:
-    # 비어 있으면 LLM 을 안 부르고 주간 리포트는 전부 TEMPLATE_FALLBACK(reason=disabled). 서비스는 그대로 선다(§9).
+    # 비어 있으면 LLM 을 안 부르고 조회는 행 없이 TEMPLATE_FALLBACK 으로 답한다. 서비스는 그대로 선다(§9).
     api-key: ${GEMINI_API_KEY:}
     base-url: https://generativelanguage.googleapis.com/v1beta
     # 실측: flash-lite p95 1.66s·thinking 없음·검증 3종 10/10 / 3.5-flash p95 26s·max 39s(thinking 2k tok) /
