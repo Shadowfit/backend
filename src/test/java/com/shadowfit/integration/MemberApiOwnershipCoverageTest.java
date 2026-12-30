@@ -99,6 +99,7 @@ class MemberApiOwnershipCoverageTest {
                 "POST /member/password/reset-request", "POST /member/password/reset");
         allow(Access.SELF,
                 "POST /member/logout", "GET /member/consents", "POST /member/consents", "DELETE /member/consents/health-info",
+                "DELETE /member/consents/usage-analytics", "POST /app-events",
                 "GET /attendance/mine",
                 "GET /reports/weekly-summary", "GET /reports/weekly-report", "GET /reports/calendar",
                 "GET /reports/daily", "POST /reports/daily-logs",

@@ -17,4 +17,6 @@ public interface MemberConsentRepository extends JpaRepository<MemberConsent, Lo
 
     /** 회원의 동의 이력 전부 — 개정 전 버전과 거둔 동의도 포함한다(언제 어떤 버전에 동의했는지가 기록의 목적이다). */
     List<MemberConsent> findAllByMemberIdOrderByAgreedAtAsc(Long memberId);
+
+    long countByConsentTypeAndVersionAndActiveTrue(ConsentType consentType, String version);
 }
