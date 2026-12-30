@@ -153,7 +153,7 @@ class MvcFrameworkErrorStatusTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"consents\":[null]}"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(post("/member/signup").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"nullconsent\",\"email\":\"nullconsent@test.com\",\"password\":\"Test1234!\",\"sex\":\"NONE\",\"consents\":[null]}"))
+                        .content("{\"username\":\"nullconsent\",\"email\":\"nullconsent@test.com\",\"password\":\"Test1234!\",\"sex\":\"NONE\",\"birthDate\":\"2000-01-01\",\"consents\":[null]}"))
                 .andExpect(status().isBadRequest());
         assertNoErrorLog();
     }

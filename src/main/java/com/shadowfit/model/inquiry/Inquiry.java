@@ -2,6 +2,7 @@ package com.shadowfit.model.inquiry;
 
 import com.shadowfit.model.member.Member;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -60,10 +61,15 @@ public class Inquiry {
     @Column(name = "answer_read_at")
     private LocalDateTime answerReadAt;
 
-    public Inquiry(Member member, InquiryCategory category, String content, LocalDateTime now) {
+    /** 회원이 함께 보낸 기기 정보. null 이면 붙이지 않았다. */
+    @Embedded
+    private InquiryDiagnostics diagnostics;
+
+    public Inquiry(Member member, InquiryCategory category, String content, InquiryDiagnostics diagnostics, LocalDateTime now) {
         this.member = member;
         this.category = category;
         this.content = content;
+        this.diagnostics = diagnostics;
         this.createdAt = now;
     }
 

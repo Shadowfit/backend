@@ -299,4 +299,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, Long> 
      */
     boolean existsByAggregateIdAndEventTypeAndStatusIn(Long aggregateId, OutboxEventType eventType,
                                                         Collection<OutboxStatus> statuses);
+
+    /** 관리자 운동 시간표(#1508). (aggregate_type, aggregate_id) 색인이 없어 표를 훑는다 — 보낸 행은 며칠 뒤 지워지고 관리자만 가끔 부른다. */
+    List<OutboxEvent> findByAggregateTypeAndAggregateIdOrderByIdAsc(String aggregateType, Long aggregateId);
 }

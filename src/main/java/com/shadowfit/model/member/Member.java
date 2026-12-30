@@ -108,6 +108,13 @@ public class Member {
         return suspendedUntil != null && suspendedUntil.isAfter(now);
     }
 
+    /** 건강정보 동의를 거뒀다(#1512). 온보딩을 마쳤다는 표시는 남긴다 — 지우면 앱이 온보딩으로 되돌려 보낸다. */
+    public void clearHealthInfo() {
+        this.height = null;
+        this.weight = null;
+        this.workoutLevel = null;
+    }
+
     public void completeOnboarding(){
         this.onboardingCompleted = true;
     }

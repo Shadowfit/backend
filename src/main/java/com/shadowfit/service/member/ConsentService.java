@@ -7,6 +7,7 @@ import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.model.member.ConsentType;
 import com.shadowfit.model.member.Member;
 import com.shadowfit.model.member.MemberConsent;
+import com.shadowfit.repository.member.HealthConsentWithdrawalRepository;
 import com.shadowfit.repository.member.MemberConsentRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -38,12 +39,14 @@ public class ConsentService {
 
     private final MemberConsentRepository consentRepository;
     private final MemberRepository memberRepository;
+    private final HealthConsentWithdrawalRepository healthWithdrawalRepository;
     private final boolean enforce;
     private final Map<ConsentType, String> currentVersions = new EnumMap<>(ConsentType.class);
     private final Clock clock; // 동의 시각의 기준 — ClockConfig 빈(#640)
 
     public ConsentService(MemberConsentRepository consentRepository,
                           MemberRepository memberRepository,
+                          HealthConsentWithdrawalRepository healthWithdrawalRepository,
                           @Value("${consent.enforce:false}") boolean enforce,
                           @Value("${consent.version.terms:v1}") String termsVersion,
                           @Value("${consent.version.privacy:v1}") String privacyVersion,
@@ -53,6 +56,7 @@ public class ConsentService {
         this.clock = clock;
         this.consentRepository = consentRepository;
         this.memberRepository = memberRepository;
+        this.healthWithdrawalRepository = healthWithdrawalRepository;
         this.enforce = enforce;
         currentVersions.put(ConsentType.TERMS, termsVersion);
         currentVersions.put(ConsentType.PRIVACY, privacyVersion);
@@ -89,9 +93,19 @@ public class ConsentService {
         if (!enforce) {
             return;
         }
-        if (!consentRepository.existsByMemberIdAndConsentTypeAndVersion(
+        if (!consentRepository.existsByMemberIdAndConsentTypeAndVersionAndActiveTrue(
                 memberId, ConsentType.COMMUNITY, currentVersions.get(ConsentType.COMMUNITY))) {
             throw new BusinessException(ErrorCode.CONSENT_COMMUNITY_REQUIRED);
+        }
+    }
+
+    /**
+     * 건강정보 동의를 거둔 회원의 건강정보는 받지 않는다(#1512). <b>{@code consent.enforce} 와 상관없이 막는다</b> — 거둔 것을 모르는 옛 앱이나
+     * 켜 둔 화면이 다시 저장하지 못하게. 다시 동의하면({@link #record}) 풀린다.
+     */
+    public void requireHealthNotWithdrawn(Long memberId) {
+        if (healthWithdrawalRepository.existsById(memberId)) {
+            throw new BusinessException(ErrorCode.CONSENT_HEALTH_REQUIRED);
         }
     }
 
@@ -100,7 +114,7 @@ public class ConsentService {
         if (!enforce) {
             return;
         }
-        if (!consentRepository.existsByMemberIdAndConsentTypeAndVersion(
+        if (!consentRepository.existsByMemberIdAndConsentTypeAndVersionAndActiveTrue(
                 memberId, ConsentType.HEALTH_INFO, currentVersions.get(ConsentType.HEALTH_INFO))) {
             throw new BusinessException(ErrorCode.CONSENT_HEALTH_REQUIRED);
         }
@@ -118,7 +132,10 @@ public class ConsentService {
         validateVersions(items);
         LocalDateTime now = LocalDateTime.now(clock);
         for (ConsentItemDto item : items) {
-            if (consentRepository.existsByMemberIdAndConsentTypeAndVersion(
+            if (item.getType() == ConsentType.HEALTH_INFO) {
+                healthWithdrawalRepository.findById(member.getId()).ifPresent(healthWithdrawalRepository::delete);
+            }
+            if (consentRepository.existsByMemberIdAndConsentTypeAndVersionAndActiveTrue(
                     member.getId(), item.getType(), item.getVersion())) {
                 continue;
             }
@@ -137,7 +154,9 @@ public class ConsentService {
     }
 
     public ConsentStatusDto status(Long memberId) {
-        List<MemberConsent> history = consentRepository.findAllByMemberIdOrderByAgreedAtAsc(memberId);
+        // 거둔 동의는 뺀다 — 앱은 agreed 에 있으면 «동의한 상태» 로 읽는다.
+        List<MemberConsent> history = consentRepository.findAllByMemberIdOrderByAgreedAtAsc(memberId).stream()
+                .filter(c -> c.getWithdrawnAt() == null).toList();
         List<ConsentStatusDto.Agreed> agreed = new ArrayList<>();
         for (MemberConsent c : history) {
             agreed.add(new ConsentStatusDto.Agreed(c.getConsentType(), c.getVersion(), c.getAgreedAt()));

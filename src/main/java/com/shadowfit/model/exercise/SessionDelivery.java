@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 
 /**
- * 한 세션이 휴대폰 → AI → 백엔드 → DB 를 지나며 어디서 빠졌는지 맞춰 본 결과(V60, #1454).
+ * 한 세션이 휴대폰 → AI → 백엔드 → DB 를 지나며 어디서 빠졌는지 맞춰 본 결과(V61, #1454).
  *
  * <p>모르는 값은 {@code null} 이다. 0 으로 채우면 «하나도 안 빠졌다» 로 읽힌다. 결정: docs/decisions/session-delivery-counts.md
  */

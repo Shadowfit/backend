@@ -79,7 +79,7 @@ class SignupUsernameRaceTest extends MySqlContainerSupport {
         doReturn(false).when(memberRepository).existsByUsername(TAKEN_USERNAME);
 
         MemberRequestDto dto = new MemberRequestDto(
-                TAKEN_USERNAME, "race195-b@test.local", "E1passw0rd!", Sex.MALE);
+                TAKEN_USERNAME, "race195-b@test.local", "E1passw0rd!", Sex.MALE, java.time.LocalDate.of(2000, 1, 1));
 
         assertThatThrownBy(() -> memberService.signup(dto))
                 .isInstanceOf(BusinessException.class)

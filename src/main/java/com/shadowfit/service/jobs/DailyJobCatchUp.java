@@ -10,6 +10,7 @@ import com.shadowfit.repository.jobs.JobRunRepository;
 import com.shadowfit.service.exercise.PoseDataOrphanMonitor;
 import com.shadowfit.service.exercise.PoseDataPartitionScheduler;
 import com.shadowfit.service.member.ErasureReplayService;
+import com.shadowfit.service.member.HealthWithdrawalReplayService;
 import com.shadowfit.service.report.ReportPoseRecovery;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -52,6 +53,7 @@ public class DailyJobCatchUp {
     public DailyJobCatchUp(JobRunRepository repository, DailyJobRuns runs,
                            ReportPoseRecovery reportPoseRecovery, PoseDataPartitionScheduler partitionScheduler,
                            PoseDataOrphanMonitor poseDataOrphanMonitor, ErasureReplayService erasureReplayService,
+                           HealthWithdrawalReplayService healthWithdrawalReplayService,
                            DataRuleMonitor dataRuleMonitor, OrphanFileMonitor orphanFileMonitor) {
         this.repository = repository;
         this.runs = runs;
@@ -60,6 +62,7 @@ public class DailyJobCatchUp {
         jobs.put(DailyJob.POSE_DATA_PARTITION, partitionScheduler::checkAndMaintainPartitions);
         jobs.put(DailyJob.POSE_DATA_ORPHAN, poseDataOrphanMonitor::refresh);
         jobs.put(DailyJob.ERASURE_REPLAY, erasureReplayService::daily);
+        jobs.put(DailyJob.HEALTH_WITHDRAWAL_REPLAY, healthWithdrawalReplayService::daily);
         jobs.put(DailyJob.DATA_RULE, dataRuleMonitor::refresh);
         jobs.put(DailyJob.ORPHAN_FILE, orphanFileMonitor::refresh);
     }
