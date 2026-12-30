@@ -14,7 +14,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -45,13 +47,14 @@ class RecommendationSimulationTest {
     enum Odd { 출렁임, 지나침, 멈춤, 못_채웠는데_올림, 쉬고_와서_그대로, 하루_때문에_내림, 급하게_늘림 }
 
     /** 바꿔 볼 규칙. window = 최근 몇 번, needReps = 횟수를 보나, restDrop = 4주 넘게 쉬면 몇 단계, lowTwice = 두 번 이어 낮아야 내리나,
-     * extra = 결과를 본 뒤 더한 둘: 세 번 모두 목표의 80%를 못 채우면 내리고, 올린 지 7일 안에는 또 올리지 않는다. */
+     * extra = 처음 실험의 결과를 본 뒤 더한 둘: 세 번 모두 목표의 80%를 못 채우면 내리고, 올린 지 7일 안에는 또 올리지 않는다. */
     record Rule(String name, int window, boolean needReps, int restDrop, boolean lowTwice, boolean extra) {}
 
-    private static final Rule NOW = new Rule("지금 규칙", 3, true, 0, false, false);
-    private static final List<Rule> RULES = List.of(NOW, new Rule("최근 5번", 5, true, 0, false, false),
+    private static final Rule OLD = new Rule("2026-12-30 규칙", 3, true, 0, false, false);
+    private static final Rule NOW = new Rule("지금 규칙", 3, true, 2, true, true);
+    private static final List<Rule> RULES = List.of(OLD, new Rule("최근 5번", 5, true, 0, false, false),
             new Rule("횟수 안 봄", 3, false, 0, false, false), new Rule("쉬면 -2", 3, true, 2, false, false),
-            new Rule("두 번 낮으면", 3, true, 0, true, false), new Rule("합침 (결과를 본 뒤 더함)", 3, true, 2, true, true));
+            new Rule("두 번 낮으면", 3, true, 0, true, false), NOW);
 
     enum Persona {
         꾸준함(WorkoutLevel.BEGINNER, d -> 5 + d / 42, 90, 3),
@@ -117,13 +120,14 @@ class RecommendationSimulationTest {
         Done last = h.getLast();
         if (rule.restDrop > 0 && day - last.day > 28) return Math.max(1, last.level - rule.restDrop);
         List<Done> same = new ArrayList<>();
-        for (int i = h.size() - 1; i >= 0 && same.size() < rule.window && h.get(i).level == last.level; i--) same.add(h.get(i));
+        for (int i = h.size() - 1; i >= 0 && same.size() < rule.window && h.get(i).level == last.level
+                && (rule.restDrop == 0 || same.isEmpty() || same.getLast().day - h.get(i).day <= 28); i--) same.add(h.get(i));
         double avg = BigDecimal.valueOf(same.stream().mapToDouble(Done::score).sum() / same.size()).setScale(2, RoundingMode.HALF_UP).doubleValue();
         if (rule.lowTwice ? same.size() >= 2 && same.get(0).score < 60 && same.get(1).score < 60 : avg < 60) return Math.max(1, last.level - 1);
         if (rule.extra) {
             if (same.size() == rule.window && same.stream().allMatch(d -> d.reps < goal(d.level) * 0.8)) return Math.max(1, last.level - 1);
             int first = h.size() - 1;
-            while (first > 0 && h.get(first - 1).level == last.level) first--;
+            while (first > 0 && h.get(first - 1).level == last.level && h.get(first).day - h.get(first - 1).day <= 28) first--;
             if (first > 0 && h.get(first - 1).level < last.level && day - h.get(first).day < 7) return last.level;
         }
         boolean full = !rule.needReps || same.stream().allMatch(d -> d.reps >= goal(d.level));
@@ -133,11 +137,12 @@ class RecommendationSimulationTest {
     /** 실제 서비스를 그대로 부른다. 저장소만 메모리로 바꾼다. */
     static int service(Persona p, List<Done> h, int day) {
         Member member = Member.builder().id(1L).workoutLevel(p.chosen).selectedPersona(SelectedPersona.BEGINNER).build();
-        List<Session> newest = new ArrayList<>(h.subList(Math.max(0, h.size() - 3), h.size()).stream()
+        List<Session> newest = new ArrayList<>(h.subList(Math.max(0, h.size() - 30), h.size()).stream()
                 .map(d -> Session.builder().startTime(d.at).difficultyLevel(d.level).targetRepsPerSet(goal(d.level)).totalReps(d.reps)
                         .avgSyncRate(BigDecimal.valueOf(d.score).setScale(2, RoundingMode.HALF_UP)).build()).toList());
         Collections.reverse(newest);
-        return new RecommendationService(fake(SessionRepository.class, newest), fake(MemberRepository.class, Optional.of(member)))
+        return new RecommendationService(fake(SessionRepository.class, newest), fake(MemberRepository.class, Optional.of(member)),
+                Clock.fixed(START.plusDays(day).atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault()))
                 .getNextSessionRecommendation(1L, 1L).difficultyLevel();
     }
 
@@ -227,37 +232,35 @@ class RecommendationSimulationTest {
         assertThat(out.toString().lines().filter(l -> l.contains(" 끝 "))).hasSize(RULES.size() * Persona.values().length);
     }
 
-    // 아래 넷은 «지금 규칙은 이렇게 움직인다» 를 재현한 것이다. 바람직하다는 뜻이 아니다 — 규칙을 고치면 기대값도 함께 고친다(§12-3).
+    // 아래 넷은 처음 실험에서 이상했던 경우다. 2026-12-31 에 규칙을 고쳐 막았다(§12-4).
 
     @Test
-    @DisplayName("재현: 목표의 절반만 채워도 60점 이상이면 난이도가 내려가지 않는다")
-    void staysTooHigh() {
-        assertThat(service(Persona.너무_높게_고름, List.of(done(0, 7, 65, 11), done(2, 7, 65, 11), done(4, 7, 65, 11)), 7)).isEqualTo(7);
+    @DisplayName("목표의 절반만 채우면 점수가 60점 이상이어도 난이도가 내려간다")
+    void doesNotStayTooHigh() {
+        assertThat(service(Persona.너무_높게_고름, List.of(done(0, 7, 65, 11), done(2, 7, 65, 11), done(4, 7, 65, 11)), 7)).isEqualTo(6);
     }
 
     @Test
-    @DisplayName("재현: 여덟 주를 쉬어도 쉬기 전 난이도에서 한 단계 더 올린다")
-    void ignoresLongRest() {
-        assertThat(service(Persona.다쳤다_돌아옴, List.of(done(0, 7, 90, 22), done(2, 7, 90, 22), done(4, 7, 90, 22)), 60)).isEqualTo(8);
+    @DisplayName("여덟 주를 쉬면 쉬기 전보다 두 단계 낮게 시작한다")
+    void dropsAfterLongRest() {
+        assertThat(service(Persona.다쳤다_돌아옴, List.of(done(0, 7, 90, 22), done(2, 7, 90, 22), done(4, 7, 90, 22)), 60)).isEqualTo(5);
     }
 
     @Test
-    @DisplayName("재현: 난이도가 바뀐 직후에는 낮은 점수 하루로 내려가고, 세 번 쌓인 뒤에는 버틴다")
+    @DisplayName("난이도가 바뀐 직후에도 낮은 점수 하루로는 내려가지 않는다")
     void oneBadDayRightAfterChange() {
-        assertThat(service(Persona.점수_오류, List.of(done(0, 5, 88, 18), done(2, 5, 88, 18), done(4, 5, 88, 18), done(7, 6, 15, 20)), 9)).isEqualTo(5);
-        assertThat(service(Persona.점수_오류, List.of(done(0, 6, 88, 20), done(2, 6, 88, 20), done(4, 6, 15, 20)), 7)).isEqualTo(6);
+        assertThat(service(Persona.점수_오류, List.of(done(0, 5, 88, 18), done(2, 5, 88, 18), done(4, 5, 88, 18), done(7, 6, 15, 20)), 9)).isEqualTo(6);
     }
 
     @Test
-    @DisplayName("재현: 매일 하면 7일 안에 세트당 10회가 14회가 된다")
-    void risesFastWhenDaily() {
+    @DisplayName("매일 해도 7일 안에는 한 단계만 오른다")
+    void risesOneLevelAWeek() {
         List<Done> h = new ArrayList<>();
-        for (int day = 0; day < 6; day++) {
+        for (int day = 0; day < 11; day++) {
             int level = service(Persona.매일_함, h, day);
             h.add(done(day, level, 92, goal(level)));
         }
-        assertThat(goal(h.getFirst().level)).isEqualTo(10);
-        assertThat(goal(service(Persona.매일_함, h, 6))).isEqualTo(14);
+        assertThat(h.stream().map(Done::level)).containsExactly(1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 3);
     }
 
     private static Done done(int day, int level, double score, int reps) {
