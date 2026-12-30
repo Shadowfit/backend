@@ -50,6 +50,7 @@ public class SessionCompletionTx {
     private final SessionSetRepository sessionSetRepository;
     private final CalorieEstimator calorieEstimator;
     private final RejectedAttemptRepository rejectedAttemptRepository;
+    private final SessionDeliveryService sessionDeliveryService;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
     private final com.shadowfit.service.report.llm.WeeklyReportStore weeklyReportStore;
 
@@ -103,6 +104,9 @@ public class SessionCompletionTx {
         session.recordJudgementRule(request.judgementRule());
 
         finishCompletion(session, reps, rejectedAttempts, calories, "ai-callback");
+        // 어디서 빠졌는지 맞춰 본다(#1454). 완료 뒤에 온 좌표는 저장하지 않으므로 지금 읽은 회차가 마지막 값이다.
+        sessionDeliveryService.compare(session, request.delivery(), request.totalReps(),
+                reps.stream().map(RepSummaryProjection::getRepNumber).collect(java.util.stream.Collectors.toSet()));
     }
 
     /**

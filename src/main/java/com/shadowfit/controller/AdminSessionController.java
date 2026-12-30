@@ -1,10 +1,12 @@
 package com.shadowfit.controller;
 
+import com.shadowfit.dto.admin.AdminSessionDeliveryDto;
 import com.shadowfit.dto.admin.AdminSessionListItemDto;
 import com.shadowfit.dto.admin.AdminSessionSearchCondition;
 import com.shadowfit.dto.admin.AdminSessionSortKey;
 import com.shadowfit.dto.common.PageResponse;
 import com.shadowfit.service.exercise.AdminSessionService;
+import com.shadowfit.service.exercise.SessionDeliveryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,6 +27,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminSessionController {
 
     private final AdminSessionService adminSessionService;
+    private final SessionDeliveryService sessionDeliveryService;
+
+    @Operation(summary = "전달 중 빠진 세션 요약",
+               description = "최근 며칠 동안 완료된 세션을 휴대폰→AI→백엔드→DB 구간별로 맞춰 본 결과. days 는 1~90.")
+    @GetMapping("/delivery")
+    public ResponseEntity<AdminSessionDeliveryDto> getDelivery(@RequestParam(defaultValue = "7") int days) {
+        return ResponseEntity.ok(sessionDeliveryService.summary(days));
+    }
 
     @Operation(summary = "세션 목록 조회",
                description = "필터 4종(상태·운동종목·기간·회원검색어)의 임의 조합으로 조회한다. "

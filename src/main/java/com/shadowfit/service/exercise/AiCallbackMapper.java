@@ -1,6 +1,7 @@
 package com.shadowfit.service.exercise;
 
 import com.google.protobuf.util.Timestamps;
+import com.shadowfit.grpc.DeliveryCounts;
 import com.shadowfit.grpc.FeedbackBatchRequest;
 import com.shadowfit.grpc.FeedbackEvent;
 import com.shadowfit.grpc.PoseDataRequest;
@@ -8,6 +9,7 @@ import com.shadowfit.grpc.RejectedAttemptRequest;
 import com.shadowfit.grpc.SessionCompleteRequest;
 import com.shadowfit.model.exercise.AnalysisSource;
 import com.shadowfit.model.exercise.MeasurementStatus;
+import com.shadowfit.model.exercise.SessionDelivery.AiDeliveryCounts;
 import com.shadowfit.service.exercise.callback.FeedbackBatch;
 import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.service.exercise.callback.RejectedAttemptReport;
@@ -37,7 +39,14 @@ final class AiCallbackMapper {
                 toMeasurementStatus(proto.getMeasurementStatus()),
                 toAnalysisSource(proto.getAnalysisSource()),
                 proto.getPoseModel(),
-                proto.getJudgementRule());
+                proto.getJudgementRule(),
+                proto.hasDelivery() ? toDeliveryCounts(proto.getDelivery()) : null);
+    }
+
+    /** 보내지 않은 옛 AI 의 완료는 여기 오지 않는다({@code hasDelivery}). */
+    private static AiDeliveryCounts toDeliveryCounts(DeliveryCounts proto) {
+        return new AiDeliveryCounts(proto.getFramesReceived(), proto.getFramesJudged(), proto.getFramesWhole(),
+                proto.getFirstRepNumber(), proto.getRepsNoAnswerList());
     }
 
     static List<PoseFrame> toFrames(List<PoseDataRequest> protos) {

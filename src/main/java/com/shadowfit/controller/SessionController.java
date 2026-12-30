@@ -1,6 +1,7 @@
 package com.shadowfit.controller;
 
 import com.shadowfit.dto.exercises.session.ActiveSessionResponseDto;
+import com.shadowfit.dto.exercises.session.EndSessionRequestDto;
 import com.shadowfit.dto.exercises.session.ReattachSessionResponseDto;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.service.exercise.SessionReattachService;
@@ -53,13 +54,15 @@ public class SessionController {
     }
 
     @Operation(summary = "세션 종료 (사용자 명시 / 목표 달성 자동)",
-               description = "클라가 운동 종료 시 호출 → endTime 기록 + AI gRPC 통보. 본인 세션 아니면 403, 이미 종료된 세션 재호출은 멱등 (200 OK).")
+               description = "클라가 운동 종료 시 호출 → endTime 기록 + AI gRPC 통보. 본인 세션 아니면 403, 이미 종료된 세션 재호출은 멱등 (200 OK). "
+                       + "본문은 앱이 센 프레임 수이고 없어도 된다.")
     @PatchMapping("/{sessionId}/end")
     public ResponseEntity<Void> endSession(
             @PathVariable Long sessionId,
+            @RequestBody(required = false) EndSessionRequestDto counts,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        sessionService.endSession(sessionId, userDetails.getMember().getId());
+        sessionService.endSession(sessionId, userDetails.getMember().getId(), counts);
         return ResponseEntity.ok().build();
     }
 
