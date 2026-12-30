@@ -45,6 +45,7 @@ public class SessionMetrics {
      * <b>값 자체가 이상한</b> 배치 — AI 오작동·손상 전송 등.
      */
     private static final String POSE_BATCH_INVALID = "shadowfit.pose.batch.invalid";
+    private static final String SESSION_DELIVERY = "shadowfit.session.delivery";
 
     /**
      * pose_data 배치 INSERT 가 만난 데드락과 그 재시도 결과. tags: outcome(retried/recovered/exhausted)
@@ -369,6 +370,11 @@ public class SessionMetrics {
     /** @param outcome stored / duplicate / dropped / invalid — {@link #REJECTED_ATTEMPTS} 참고. */
     public void rejectedAttempt(String outcome) {
         registry.counter(REJECTED_ATTEMPTS, "outcome", outcome).increment();
+    }
+
+    /** 완료된 세션의 단계별 숫자를 맞춰 본 결과(#1454) — 구간별 내역은 관리자 화면에 있다. */
+    public void sessionDelivery(com.shadowfit.model.exercise.DeliveryResult result) {
+        registry.counter(SESSION_DELIVERY, "result", result.name()).increment();
     }
 
     private DistributionSummary frames(String stage) {

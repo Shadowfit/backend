@@ -2,6 +2,7 @@ package com.shadowfit.service.exercise.callback;
 
 import com.shadowfit.model.exercise.AnalysisSource;
 import com.shadowfit.model.exercise.MeasurementStatus;
+import com.shadowfit.model.exercise.SessionDelivery.AiDeliveryCounts;
 import lombok.Builder;
 
 /**
@@ -11,6 +12,7 @@ import lombok.Builder;
  *
  * @param measurementStatus 측정이 안 된 이유. {@code null} = 측정됨 또는 모름
  * @param analysisSource    프레임 입력 방식. {@code null} = 모름
+ * @param delivery          단계별 숫자(#1454). {@code null} = 모름
  */
 @Builder
 public record SessionCompletion(
@@ -22,7 +24,8 @@ public record SessionCompletion(
         MeasurementStatus measurementStatus,
         AnalysisSource analysisSource,
         String poseModel,
-        String judgementRule
+        String judgementRule,
+        AiDeliveryCounts delivery
 ) {
     /** 문자열의 «안 보냄» 은 proto3 와 같이 빈 문자열이다. */
     public SessionCompletion {

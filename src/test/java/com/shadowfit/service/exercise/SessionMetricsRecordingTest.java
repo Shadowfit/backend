@@ -450,6 +450,7 @@ SessionMetricsRecordingTest {
                     mock(com.shadowfit.repository.exercise.PoseDataRepository.class),
                     metrics,
                     mock(com.shadowfit.repository.outbox.OutboxEventRepository.class),
+                    mock(SessionDeliveryService.class),
                     new com.shadowfit.global.security.SessionNonceGenerator(),
                     mock(com.shadowfit.repository.exercise.SessionSetRepository.class),
                     mock(com.shadowfit.service.recommendation.RecommendationService.class),
