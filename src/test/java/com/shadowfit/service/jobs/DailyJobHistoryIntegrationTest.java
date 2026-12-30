@@ -83,7 +83,7 @@ class DailyJobHistoryIntegrationTest extends MySqlContainerSupport {
     }
 
     @Test
-    @DisplayName("일곱 작업 모두 한 번에 메우고, 다시 불러도 또 돌지 않는다")
+    @DisplayName("여덟 작업 모두 한 번에 메우고, 다시 불러도 또 돌지 않는다")
     void fillsAllOnce() {
         catchUp.sweep();
         assertThat(repository.findAll()).hasSize(DailyJob.values().length)
