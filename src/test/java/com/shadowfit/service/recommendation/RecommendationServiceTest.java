@@ -17,7 +17,9 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,7 +42,8 @@ class RecommendationServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new RecommendationService(sessionRepository, memberRepository);
+        service = new RecommendationService(sessionRepository, memberRepository,
+                Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault()));
     }
 
     @Test
@@ -114,12 +117,79 @@ class RecommendationServiceTest {
     }
 
     @Test
-    @DisplayName("60% 미만이면 한 번만 해도 직전 난이도에서 내리고, 1 아래로는 안 내린다")
+    @DisplayName("같은 난이도에서 두 번 이어 60% 미만이면 내리고, 1 아래로는 안 내린다")
     void stepsDown() {
-        assertThat(recommend(WorkoutLevel.EXPERT, null, at(4, "59.99", 16), at(5, "90", 18), at(5, "90", 18)).difficultyLevel()).isEqualTo(3);
-        var lowest = recommend(WorkoutLevel.STARTER, null, at(1, "40", 10));
+        assertThat(recommend(WorkoutLevel.EXPERT, null, at(4, "59.99", 16), at(4, "59.99", 16), at(4, "90", 16)).difficultyLevel()).isEqualTo(3);
+        var lowest = recommend(WorkoutLevel.STARTER, null, at(1, "40", 10), at(1, "40", 10));
         assertThat(lowest.difficultyLevel()).isEqualTo(1);
         assertThat(lowest.reason()).contains("폼 안정이 우선").contains("유지");
+    }
+
+    @Test
+    @DisplayName("한 번만 60% 미만이면 유지하고 지켜본다 — 난이도가 막 바뀌었어도, 떨어져서 두 번이어도")
+    void oneLowScoreKeepsLevel() {
+        var result = recommend(WorkoutLevel.EXPERT, null, at(6, "15", 20), at(5, "50", 18), at(5, "90", 18));
+        assertThat(result.difficultyLevel()).isEqualTo(6);
+        assertThat(result.reason()).contains("한 번 더 지켜봅니다");
+        assertThat(recommend(WorkoutLevel.EXPERT, null, at(6, "15", 20), at(6, "90", 20), at(6, "15", 20)).difficultyLevel()).isEqualTo(6);
+    }
+
+    @Test
+    @DisplayName("세 번 모두 목표의 80%를 못 채우면 점수가 좋아도 내린다")
+    void stepsDownWhenRepsFallShort() {
+        var result = recommend(WorkoutLevel.EXPERT, null, short7(17), short7(17), short7(17)); // 목표 22, 80% = 17.6
+        assertThat(result.difficultyLevel()).isEqualTo(6);
+        assertThat(result.reason()).contains("목표 횟수에 많이 모자람");
+        assertThat(recommend(WorkoutLevel.EXPERT, null, short7(17), short7(18), short7(17)).difficultyLevel()).isEqualTo(7);
+        assertThat(recommend(WorkoutLevel.EXPERT, null, short7(17), short7(17)).difficultyLevel()).isEqualTo(7);
+        assertThat(recommend(WorkoutLevel.EXPERT, null, short7(17), short7(null), short7(17)).difficultyLevel()).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("스스로 낮춰 잡은 목표를 채운 사람은 모자란 것으로 보지 않는다")
+    void ownLowerTargetIsNotShort() {
+        // at() 의 목표는 10회. 난이도 7 의 추천은 22회다.
+        assertThat(recommend(WorkoutLevel.EXPERT, null, at(7, "90", 10), at(7, "90", 10), at(7, "90", 10)).difficultyLevel()).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("28일 넘게 쉬면 두 단계 낮추고, 1 아래로는 안 내린다")
+    void dropsAfterLongRest() {
+        LocalDateTime edge = NOW.minusDays(28);
+        assertThat(recommend(WorkoutLevel.EXPERT, null, at(7, "80", 22, edge)).difficultyLevel()).isEqualTo(7);
+        var rested = recommend(WorkoutLevel.EXPERT, null, at(7, "90", 22, edge.minusSeconds(1)), at(7, "90", 22, edge.minusDays(2)), at(7, "90", 22, edge.minusDays(4)));
+        assertThat(rested.difficultyLevel()).isEqualTo(5);
+        assertThat(rested.reason()).contains("4주 넘게 쉬어 난이도 7에서 5로");
+        var lowest = recommend(WorkoutLevel.EXPERT, null, at(1, "90", 10, edge.minusDays(1)));
+        assertThat(lowest.difficultyLevel()).isEqualTo(1);
+        assertThat(lowest.reason()).contains("가장 낮은 난이도에서 다시");
+    }
+
+    @Test
+    @DisplayName("쉬고 돌아온 첫날의 기록에 쉬기 전 기록을 더해 올리지 않는다")
+    void restBreaksTheStreak() {
+        LocalDateTime before = NOW.minusDays(40);
+        var result = recommend(WorkoutLevel.STARTER, null, at(1, "90", 10), at(1, "90", 10, before), at(1, "90", 10, before));
+        assertThat(result.difficultyLevel()).isEqualTo(1);
+        assertThat(result.reason()).contains("난이도 1로 1번");
+    }
+
+    @Test
+    @DisplayName("올린 지 7일 안에는 또 올리지 않는다 — 내려온 뒤에는 상관없다")
+    void waitsAWeekBetweenUpgrades() {
+        LocalDateTime weekAgo = NOW.minusDays(7);
+        var early = recommend(WorkoutLevel.STARTER, null, at(2, "90", 12), at(2, "90", 12), at(2, "90", 12, weekAgo.plusSeconds(1)), at(1, "90", 10, weekAgo));
+        assertThat(early.difficultyLevel()).isEqualTo(2);
+        assertThat(early.reason()).contains("7일이 지나면");
+        assertThat(recommend(WorkoutLevel.STARTER, null, at(2, "90", 12), at(2, "90", 12), at(2, "90", 12, weekAgo), at(1, "90", 10, weekAgo)).difficultyLevel()).isEqualTo(3);
+        assertThat(recommend(WorkoutLevel.STARTER, null, at(2, "90", 12), at(2, "90", 12), at(2, "90", 12), at(3, "50", 14)).difficultyLevel()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("회원이 스스로 운동 수준을 높인 것은 «올린 지 7일» 로 세지 않는다")
+    void ownLevelChangeDoesNotStartTheWait() {
+        LocalDateTime changed = NOW.minusDays(1);
+        assertThat(recommend(WorkoutLevel.INTERMEDIATE, changed, at(5, "90", 18), at(5, "90", 18), at(5, "90", 18), at(2, "90", 12, changed.minusSeconds(1))).difficultyLevel()).isEqualTo(6);
     }
 
     @Test
@@ -179,6 +249,11 @@ class RecommendationServiceTest {
         when(sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
                 eq(MEMBER_ID), anyLong(), eq(Status.COMPLETED), any())).thenReturn(List.of(newestFirst));
         return service.getNextSessionRecommendation(MEMBER_ID);
+    }
+
+    /** 난이도 7(목표 22회)에서 점수는 좋은데 횟수가 이만큼인 세션. */
+    private static Session short7(Integer totalReps) {
+        return Session.builder().difficultyLevel(7).targetRepsPerSet(22).avgSyncRate(new BigDecimal("90")).totalReps(totalReps).startTime(NOW).build();
     }
 
     private static Session at(int level, String syncRate, int totalReps) {

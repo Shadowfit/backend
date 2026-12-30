@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -27,9 +28,11 @@ import java.util.List;
  * {@code difficultyLevel}(세션 시작 때 {@code SessionService.createSession} 이 이 추천으로 채운다)에서 한 단계씩
  * 오르내린다. 회원이 운동 수준을 바꾸면 그 전 세션은 보지 않고 새 수준에서 다시 시작한다.
  *
- * <p>올릴 때는 신중하게, 내릴 때는 바로: 같은 난이도로 {@value #RECENT_SESSION_WINDOW}번, 매번 세트당 목표 횟수를
- * 채우고 평균이 기준 이상이어야 올린다. 평균은 지금 난이도로 한 것만 낸다 — 섞으면 한 번 올라간 뒤 옛 점수로 매번
- * 또 오른다. 저장은 하지 않으므로 GET 은 여전히 멱등하다.
+ * <p>같은 난이도로 {@value #RECENT_SESSION_WINDOW}번, 매번 세트당 목표 횟수를 채우고 평균이 기준 이상이어야 올린다.
+ * 올린 지 {@value #MIN_DAYS_BETWEEN_UPGRADES}일 안에는 또 올리지 않는다. 평균은 지금 난이도로 한 것만 낸다 — 섞으면 한 번
+ * 올라간 뒤 옛 점수로 매번 또 오른다. 내리는 것은 {@value #LOW_SCORE_STREAK}번 이어서 점수가 낮거나
+ * {@value #RECENT_SESSION_WINDOW}번 모두 목표 횟수에 많이 모자랄 때다. {@value #LONG_REST_DAYS}일 넘게 쉬면
+ * {@value #LONG_REST_LEVEL_DROP}단계 낮춰 다시 시작한다(§12). 저장은 하지 않으므로 GET 은 여전히 멱등하다.
  *
  * <p>원 규칙(§6)의 «하락 추세» 는 구현하지 않는다 — 3개로는 추세를 판정하기에 얇다.
  */
@@ -47,13 +50,23 @@ public class RecommendationService {
     // 실사용자 데이터 확보 후 재조정 대상.
     private static final int RECENT_SESSION_WINDOW = 3;
     private static final double UPGRADE_AVG_SYNC_RATE_THRESHOLD = 85.0;
-    private static final double DOWNGRADE_AVG_SYNC_RATE_THRESHOLD = 60.0;
+    private static final double DOWNGRADE_SYNC_RATE_THRESHOLD = 60.0;
+
+    // 가상 회원 실험(§12)에서 찾은 네 경우를 막는 값 — 🔴 미검증. 규칙 넷은 2026-12-31 사용자 confirm.
+    private static final int LOW_SCORE_STREAK = 2;
+    private static final double SHORTFALL_RATIO = 0.8;
+    private static final int LONG_REST_DAYS = 28;
+    private static final int LONG_REST_LEVEL_DROP = 2;
+    private static final int MIN_DAYS_BETWEEN_UPGRADES = 7;
+    // «올린 지 7일» 을 알려면 지금 난이도의 첫 세션까지 봐야 한다. 하루 네 번씩 해도 닿는 수.
+    private static final int FETCH_LIMIT = 30;
 
     private static final int MIN_LEVEL = 1;
     private static final int MAX_LEVEL = 10;
 
     private final SessionRepository sessionRepository;
     private final MemberRepository memberRepository;
+    private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     @Transactional(readOnly = true)
     public NextSessionRecommendationResponseDto getNextSessionRecommendation(Long memberId) {
@@ -71,10 +84,11 @@ public class RecommendationService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         List<Session> recentCompleted = sessionRepository.findByMemberIdAndExerciseIdAndStatusAndAvgSyncRateIsNotNullOrderByStartTimeDesc(
-                memberId, exerciseId, Status.COMPLETED, Limit.of(RECENT_SESSION_WINDOW));
+                memberId, exerciseId, Status.COMPLETED, Limit.of(FETCH_LIMIT));
 
         SelectedPersona persona = member.getSelectedPersona();
-        List<Session> current = atCurrentLevel(recentCompleted, member.getWorkoutLevelChangedAt());
+        List<Session> usable = usable(recentCompleted, member.getWorkoutLevelChangedAt());
+        List<Session> current = atCurrentLevel(usable);
         if (current.isEmpty()) {
             return buildRecommendation(coldStartLevel(member.getWorkoutLevel()), persona,
                     recentCompleted.isEmpty()
@@ -82,26 +96,44 @@ public class RecommendationService {
                             : "지금 고른 운동 수준에 맞춘 시작 난이도로 추천합니다.");
         }
 
+        LocalDateTime now = LocalDateTime.now(clock);
         int level = clamp(current.getFirst().getDifficultyLevel());
-        int count = current.size();
-        double avg = averageSyncRate(current).doubleValue();
+        if (current.getFirst().getStartTime().isBefore(now.minusDays(LONG_REST_DAYS))) {
+            int lowered = clamp(level - LONG_REST_LEVEL_DROP);
+            return buildRecommendation(lowered, persona, lowered == level
+                    ? "%d주 넘게 쉬어 가장 낮은 난이도에서 다시 시작합니다.".formatted(LONG_REST_DAYS / 7)
+                    : "%d주 넘게 쉬어 난이도 %d에서 %d로 낮춰 다시 시작합니다.".formatted(LONG_REST_DAYS / 7, level, lowered));
+        }
+
+        List<Session> recent = current.subList(0, Math.min(RECENT_SESSION_WINDOW, current.size()));
+        int count = recent.size();
+        double avg = averageSyncRate(recent).doubleValue();
         int goalReps = targetReps(level, persona);
         String head = "난이도 %d로 %d번, 평균 싱크로율 %.1f%%".formatted(level, count, avg);
         String reason;
 
-        if (avg < DOWNGRADE_AVG_SYNC_RATE_THRESHOLD) {
-            reason = level == MIN_LEVEL
-                    ? head + "로 폼 안정이 우선 → 가장 낮은 난이도를 유지합니다."
-                    : head + "로 폼 안정이 우선 → 난이도를 한 단계 내립니다.";
+        boolean lowTwice = count >= LOW_SCORE_STREAK
+                && recent.stream().limit(LOW_SCORE_STREAK).allMatch(RecommendationService::isLowScore);
+        boolean fellShort = count == RECENT_SESSION_WINDOW && recent.stream().allMatch(s -> fellShort(s, goalReps));
+
+        if (lowTwice || fellShort) {
+            String why = lowTwice ? "로 폼 안정이 우선" : "이지만 매번 목표 횟수에 많이 모자람";
+            reason = head + why + (level == MIN_LEVEL
+                    ? " → 가장 낮은 난이도를 유지합니다."
+                    : " → 난이도를 한 단계 내립니다.");
             level = clamp(level - 1);
+        } else if (isLowScore(recent.getFirst())) {
+            reason = head + " → 직전 점수가 낮아 난이도를 유지하고 한 번 더 지켜봅니다.";
         } else if (avg < UPGRADE_AVG_SYNC_RATE_THRESHOLD) {
             reason = head + "로 꾸준히 수행 중 → 현재 난이도를 유지합니다.";
         } else if (level == MAX_LEVEL) {
             reason = head + "로 안정적 → 가장 높은 난이도를 유지합니다.";
         } else if (count < RECENT_SESSION_WINDOW) {
             reason = head + "로 안정적 → %d번 채우면 난이도를 올립니다.".formatted(RECENT_SESSION_WINDOW);
-        } else if (current.stream().anyMatch(s -> s.getTotalReps() == null || s.getTotalReps() < goalReps)) {
+        } else if (recent.stream().anyMatch(s -> s.getTotalReps() == null || s.getTotalReps() < goalReps)) {
             reason = head + "로 안정적 → 매번 %d회를 채우면 난이도를 올립니다.".formatted(goalReps);
+        } else if (raisedRecently(usable, current, now)) {
+            reason = head + "로 안정적 → 올린 지 %d일이 지나면 난이도를 또 올립니다.".formatted(MIN_DAYS_BETWEEN_UPGRADES);
         } else {
             reason = head + "로 안정적 → 난이도를 한 단계 올립니다.";
             level = clamp(level + 1);
@@ -110,17 +142,43 @@ public class RecommendationService {
     }
 
     /**
-     * 가장 최근 세션과 같은 난이도로 이어서 한 세션들. 비면 시작 난이도를 쓴다.
-     * 세트 도입(V26) 전 세션은 난이도가 늘 1 로 저장돼 있어 믿지 않는다 — 세트당 목표가 비어 있는 것으로 가린다.
+     * 회원이 운동 수준을 바꾼 뒤의 세션들. 세트 도입(V26) 전 세션은 난이도가 늘 1 로 저장돼 있어 믿지 않는다 —
+     * 세트당 목표가 비어 있는 것으로 가린다.
      */
-    private static List<Session> atCurrentLevel(List<Session> newestFirst, LocalDateTime levelChangedAt) {
-        List<Session> usable = newestFirst.stream()
+    private static List<Session> usable(List<Session> newestFirst, LocalDateTime levelChangedAt) {
+        return newestFirst.stream()
                 .takeWhile(s -> s.getTargetRepsPerSet() != null && s.getDifficultyLevel() != null)
                 .takeWhile(s -> levelChangedAt == null || !s.getStartTime().isBefore(levelChangedAt))
                 .toList();
-        return usable.stream()
-                .takeWhile(s -> s.getDifficultyLevel().equals(usable.getFirst().getDifficultyLevel()))
-                .toList();
+    }
+
+    /** 가장 최근 세션과 같은 난이도로, 오래 쉬지 않고 이어서 한 세션들. 비면 시작 난이도를 쓴다. */
+    private static List<Session> atCurrentLevel(List<Session> usable) {
+        int end = 0;
+        while (end < usable.size()
+                && usable.get(end).getDifficultyLevel().equals(usable.getFirst().getDifficultyLevel())
+                // 쉬기 전 점수로 돌아온 첫날에 바로 올리지 않게 끊는다 (난이도 1·2 는 내려도 같은 난이도일 수 있다)
+                && (end == 0 || !usable.get(end).getStartTime().isBefore(usable.get(end - 1).getStartTime().minusDays(LONG_REST_DAYS)))) {
+            end++;
+        }
+        return usable.subList(0, end);
+    }
+
+    /** 지금 난이도가 «올라서» 시작됐고 그 첫 세션이 아직 {@value #MIN_DAYS_BETWEEN_UPGRADES}일이 안 됐나. */
+    private static boolean raisedRecently(List<Session> usable, List<Session> current, LocalDateTime now) {
+        return current.size() < usable.size()
+                && usable.get(current.size()).getDifficultyLevel() < current.getLast().getDifficultyLevel()
+                && current.getLast().getStartTime().isAfter(now.minusDays(MIN_DAYS_BETWEEN_UPGRADES));
+    }
+
+    private static boolean isLowScore(Session s) {
+        return s.getAvgSyncRate().doubleValue() < DOWNGRADE_SYNC_RATE_THRESHOLD;
+    }
+
+    /** 목표에 많이 모자랐나. 회원이 스스로 낮춰 잡은 목표를 채운 것은 모자란 것이 아니고, 횟수를 모르면 모자라다고 보지 않는다. */
+    private static boolean fellShort(Session s, int goalReps) {
+        return s.getTotalReps() != null
+                && s.getTotalReps() < Math.min(goalReps, s.getTargetRepsPerSet()) * SHORTFALL_RATIO;
     }
 
     // workoutLevel(자기신고 숙련도 5단계) → 시작 level(1~10) 매핑. 🔴 근거 없는 잠정치 —
