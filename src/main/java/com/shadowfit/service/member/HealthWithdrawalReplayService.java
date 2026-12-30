@@ -1,5 +1,7 @@
 package com.shadowfit.service.member;
 
+import com.shadowfit.global.observability.DailyJob;
+import com.shadowfit.global.observability.JobRunRecorder;
 import com.shadowfit.repository.member.HealthConsentWithdrawalRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,16 +24,17 @@ public class HealthWithdrawalReplayService {
 
     private final HealthConsentWithdrawalRepository withdrawalRepository;
     private final HealthConsentWithdrawalService withdrawalService;
+    private final JobRunRecorder jobRuns;
 
     @EventListener(ApplicationReadyEvent.class)
     public void onStartup() {
         replay();
     }
 
-    @Scheduled(cron = "0 50 4 * * *", zone = "Asia/Seoul")
+    @Scheduled(cron = DailyJob.Cron.HEALTH_WITHDRAWAL_REPLAY)
     @SchedulerLock(name = "healthWithdrawalReplay", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void daily() {
-        replay();
+        jobRuns.record(DailyJob.HEALTH_WITHDRAWAL_REPLAY, this::replay);
     }
 
     /** @return 다시 지운 회원 수 */

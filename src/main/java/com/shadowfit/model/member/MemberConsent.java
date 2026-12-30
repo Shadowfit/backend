@@ -24,7 +24,7 @@ import java.time.LocalDateTime;
 
 /**
  * «이 회원이 이 종류의 문서를 이 버전으로 동의했다» 의 기록 (V36). 한 번 쌓이면 지우지 않는다 — 개정되거나 거둔 뒤 다시
- * 동의하면 새 행이 쌓이고, 거두면 {@link #withdraw} 가 시각만 적는다(V58).
+ * 동의하면 새 행이 쌓이고, 거두면 {@link #withdraw} 가 시각만 적는다(V59).
  */
 @Entity
 @Table(name = "member_consents",

@@ -1,6 +1,8 @@
 package com.shadowfit.service.report;
 
 import com.shadowfit.global.observability.CorrelationIds;
+import com.shadowfit.global.observability.DailyJob;
+import com.shadowfit.global.observability.JobRunRecorder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -60,14 +62,13 @@ public class ReportPoseRecovery {
             """;
 
     private final JdbcTemplate jdbcTemplate;
+    private final JobRunRecorder jobRuns;
 
-    @Scheduled(cron = "${pose-data.report-pose-recovery.cron:0 30 3 * * *}", zone = "Asia/Seoul")
+    @Scheduled(cron = DailyJob.Cron.REPORT_POSE_RECOVERY, zone = "Asia/Seoul")
     @SchedulerLock(name = "reportPoseRecovery", lockAtMostFor = "PT20M", lockAtLeastFor = "PT1M")
     public void daily() {
         try (CorrelationIds.Scope tick = CorrelationIds.startTask("report-pose-recovery")) {
-            recoverMissing();
-        } catch (Exception e) {
-            log.error("대표 자세 보존본 복구 실패 — 다음 날 다시 한다", e);
+            jobRuns.record(DailyJob.REPORT_POSE_RECOVERY, this::recoverMissing);
         }
     }
 

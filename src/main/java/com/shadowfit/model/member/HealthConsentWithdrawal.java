@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * 건강정보 동의를 거둔 상태인 회원(V58, #1512). 다시 동의하면 행을 지운다. 언제 동의하고 거뒀는지의 이력은 {@link MemberConsent} 에 있다.
+ * 건강정보 동의를 거둔 상태인 회원(V59, #1512). 다시 동의하면 행을 지운다. 언제 동의하고 거뒀는지의 이력은 {@link MemberConsent} 에 있다.
  */
 @Entity
 @Table(name = "health_consent_withdrawals")

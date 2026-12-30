@@ -76,6 +76,7 @@ public class OrphanFileMonitor {
     private final Clock clock;
     private final FeedPhotoBucket photoBucket; // null 이면 사진은 디스크에만 있다
     private final Map<Store, Path> roots;
+    private final JobRunRecorder jobRuns;
     private final Map<Store, AtomicLong> orphans = new HashMap<>();
     private final Map<Store, AtomicLong> missing = new HashMap<>();
 
@@ -83,13 +84,14 @@ public class OrphanFileMonitor {
     public OrphanFileMonitor(JdbcTemplate jdbc, MeterRegistry registry, Clock clock,
                              @Value("${feed-photo.dir:./data/feed-photos}") String feedPhotoDir,
                              @Value("${reference-video.dir:./data/reference-videos}") String referenceVideoDir,
-                             ObjectProvider<FeedPhotoBucket> photoBucket) {
-        this(jdbc, registry, clock, feedPhotoDir, referenceVideoDir, photoBucket.getIfAvailable());
+                             ObjectProvider<FeedPhotoBucket> photoBucket, JobRunRecorder jobRuns) {
+        this(jdbc, registry, clock, feedPhotoDir, referenceVideoDir, photoBucket.getIfAvailable(), jobRuns);
     }
 
     OrphanFileMonitor(JdbcTemplate jdbc, MeterRegistry registry, Clock clock, String feedPhotoDir, String referenceVideoDir,
-                      FeedPhotoBucket photoBucket) {
+                      FeedPhotoBucket photoBucket, JobRunRecorder jobRuns) {
         this.jdbc = jdbc;
+        this.jobRuns = jobRuns;
         this.clock = clock;
         this.photoBucket = photoBucket;
         this.roots = Map.of(Store.FEED_PHOTO, Paths.get(feedPhotoDir), Store.REFERENCE_VIDEO, Paths.get(referenceVideoDir));
@@ -105,21 +107,32 @@ public class OrphanFileMonitor {
 
     /** 매일 04:50 — 다른 야간 점검(04:30·04:40) 뒤. 한쪽이 실패해도 다른 쪽은 센다. */
     @SchedulerLock(name = "orphanFileMonitor", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
-    @Scheduled(cron = "${orphan-file-monitor.cron:0 50 4 * * *}", zone = "Asia/Seoul")
+    @Scheduled(cron = DailyJob.Cron.ORPHAN_FILE, zone = "Asia/Seoul")
     public void refresh() {
         try (CorrelationIds.Scope tick = CorrelationIds.startTask("orphan-file-check")) {
-            for (Store s : Store.values()) {
-                try {
-                    check(s);
-                } catch (Exception e) {
-                    // 값은 직전 것을 그대로 둔다 — 0 으로 덮으면 «풀렸다» 로 보인다.
-                    log.error("파일 점검 실패 — {}", s.tag, e);
-                }
-            }
+            jobRuns.record(DailyJob.ORPHAN_FILE, this::checkAll);
         }
     }
 
-    private void check(Store s) {
+    private long checkAll() {
+        long found = 0;
+        int failed = 0;
+        for (Store s : Store.values()) {
+            try {
+                found += check(s);
+            } catch (Exception e) {
+                // 값은 직전 것을 그대로 둔다 — 0 으로 덮으면 «풀렸다» 로 보인다.
+                log.error("파일 점검 실패 — {}", s.tag, e);
+                failed++;
+            }
+        }
+        if (failed > 0) {
+            throw new IllegalStateException("파일 점검 " + failed + "개 실패");
+        }
+        return found;
+    }
+
+    private long check(Store s) {
         // 파일 목록을 먼저 읽는다. DB 를 먼저 읽으면 그 사이 올라온 글의 사진이 «행 없는 파일» 로 보일 수 있다(GRACE 가 한 번 더 막는다).
         Map<String, Instant> files = filesOf(s);
         Set<String> referenced = new HashSet<>();
@@ -139,6 +152,7 @@ public class OrphanFileMonitor {
         if (orphan > 0 || gone > 0) {
             log.warn("파일과 DB 가 어긋난다 — {} 행 없는 파일 {}개, 파일 없는 행 {}개 (§2-2)", s.tag, orphan, gone);
         }
+        return orphan + gone;
     }
 
     private boolean exists(Store s, String name) {

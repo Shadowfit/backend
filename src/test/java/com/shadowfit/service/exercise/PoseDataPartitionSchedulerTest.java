@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.support.JobRunRecorders;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class PoseDataPartitionSchedulerTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         // 보존 1개월, lookahead 2개월 (2026-07-24 확정값)
-        scheduler = new PoseDataPartitionScheduler(jdbcTemplate, 1, 2);
+        scheduler = new PoseDataPartitionScheduler(jdbcTemplate, 1, 2, JobRunRecorders.NONE);
     }
 
     private PoseDataPartitionScheduler.PartitionInfo partition(String yyyymm, long rows) {
@@ -45,7 +46,7 @@ class PoseDataPartitionSchedulerTest {
     @DisplayName("보존 개월 수가 1보다 작으면 만들지 않는다 — 0 은 지난달, -1 은 이번 달 좌표까지 지운다")
     void rejectsRetentionBelowOne() {
         for (int months : new int[]{0, -1}) {
-            assertThatThrownBy(() -> new PoseDataPartitionScheduler(jdbcTemplate, months, 2))
+            assertThatThrownBy(() -> new PoseDataPartitionScheduler(jdbcTemplate, months, 2, JobRunRecorders.NONE))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("retention-buffer-months");
         }

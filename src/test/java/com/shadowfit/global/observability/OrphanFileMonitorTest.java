@@ -1,5 +1,6 @@
 package com.shadowfit.global.observability;
 
+import com.shadowfit.support.JobRunRecorders;
 import com.shadowfit.service.photo.FeedPhotoBucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +44,7 @@ class OrphanFileMonitorTest {
         jdbc.execute("CREATE TABLE exercises (id BIGINT AUTO_INCREMENT PRIMARY KEY, reference_video_path VARCHAR(500))");
         registry = new SimpleMeterRegistry();
         monitor = new OrphanFileMonitor(jdbc, registry, Clock.fixed(NOW, ZoneOffset.UTC),
-                dir.resolve("photos").toString(), dir.resolve("videos").toString(), (FeedPhotoBucket) null);
+                dir.resolve("photos").toString(), dir.resolve("videos").toString(), (FeedPhotoBucket) null, JobRunRecorders.NONE);
     }
 
     private String file(String relative, Duration age) throws IOException {
@@ -91,7 +92,7 @@ class OrphanFileMonitorTest {
         }
         registry = new SimpleMeterRegistry();
         monitor = new OrphanFileMonitor(jdbc, registry, Clock.fixed(NOW, ZoneOffset.UTC),
-                dir.resolve("photos").toString(), dir.resolve("videos").toString(), bucket);
+                dir.resolve("photos").toString(), dir.resolve("videos").toString(), bucket, JobRunRecorders.NONE);
 
         monitor.refresh();
 
