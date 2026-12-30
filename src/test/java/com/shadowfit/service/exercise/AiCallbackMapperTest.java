@@ -32,12 +32,16 @@ class AiCallbackMapperTest {
                 .setSessionId(1).setTotalReps(2).setAvgSyncRate(3).setMaxSyncRate(4).setMinSyncRate(5)
                 .setMeasurementStatus(MeasurementStatus.MEASUREMENT_NO_REP)
                 .setAnalysisSource(AnalysisSource.ANALYSIS_SOURCE_DEVICE)
-                .setPoseModel("model").setJudgementRule("rule").build()))
+                .setPoseModel("model").setJudgementRule("rule")
+                .setDelivery(com.shadowfit.grpc.DeliveryCounts.newBuilder().setFramesReceived(6).setFramesJudged(7)
+                        .setFramesWhole(true).setFirstRepNumber(8).addRepsNoAnswer(9)).build()))
                 .isEqualTo(SessionCompletion.builder()
                         .sessionId(1).totalReps(2).avgSyncRate(3).maxSyncRate(4).minSyncRate(5)
                         .measurementStatus(com.shadowfit.model.exercise.MeasurementStatus.NO_REP)
                         .analysisSource(com.shadowfit.model.exercise.AnalysisSource.DEVICE)
-                        .poseModel("model").judgementRule("rule").build());
+                        .poseModel("model").judgementRule("rule")
+                        .delivery(new com.shadowfit.model.exercise.SessionDelivery.AiDeliveryCounts(6, 7, true, 8, List.of(9)))
+                        .build());
     }
 
     @Test

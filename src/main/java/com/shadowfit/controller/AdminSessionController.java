@@ -1,5 +1,6 @@
 package com.shadowfit.controller;
 
+import com.shadowfit.dto.admin.AdminSessionDeliveryDto;
 import com.shadowfit.dto.admin.AdminSessionListItemDto;
 import com.shadowfit.dto.admin.AdminSessionSearchCondition;
 import com.shadowfit.dto.admin.AdminSessionSortKey;
@@ -8,6 +9,7 @@ import com.shadowfit.dto.common.PageResponse;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.service.exercise.AdminSessionService;
 import com.shadowfit.service.exercise.AdminSessionTimelineService;
+import com.shadowfit.service.exercise.SessionDeliveryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,7 +32,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminSessionController {
 
     private final AdminSessionService adminSessionService;
+    private final SessionDeliveryService sessionDeliveryService;
     private final AdminSessionTimelineService timelineService;
+
+    @Operation(summary = "전달 중 빠진 세션 요약",
+               description = "최근 며칠 동안 완료된 세션을 휴대폰→AI→백엔드→DB 구간별로 맞춰 본 결과. days 는 1~90.")
+    @GetMapping("/delivery")
+    public ResponseEntity<AdminSessionDeliveryDto> getDelivery(@RequestParam(defaultValue = "7") int days) {
+        return ResponseEntity.ok(sessionDeliveryService.summary(days));
+    }
 
     @Operation(summary = "운동 한 건의 시간표", description = "문의에 답할 때 본다(#1508). 관절 좌표와 몸 정보는 없다. 누가 열었는지 서버 로그에 남는다. 없는 세션 404(W003).")
     @GetMapping("/{sessionId}/timeline")
