@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.support.JobRunRecorders;
 import com.shadowfit.support.MySqlContainerSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -147,7 +148,7 @@ class PoseDataPartitionMaintenanceRaceTest extends MySqlContainerSupport {
     }
 
     private PoseDataPartitionScheduler scheduler() {
-        return new PoseDataPartitionScheduler(scratch, RETENTION_BUFFER_MONTHS, LOOKAHEAD_MONTHS);
+        return new PoseDataPartitionScheduler(scratch, RETENTION_BUFFER_MONTHS, LOOKAHEAD_MONTHS, JobRunRecorders.NONE);
     }
 
     /** 그 달 1일 0시 행 — 파티션 경계 바로 위라 경계식이 틀리면 옆 파티션으로 간다. */

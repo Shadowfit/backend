@@ -1,6 +1,8 @@
 package com.shadowfit.service.exercise;
 
 import com.shadowfit.global.observability.CorrelationIds;
+import com.shadowfit.global.observability.DailyJob;
+import com.shadowfit.global.observability.JobRunRecorder;
 import com.shadowfit.global.observability.SessionMetrics;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -67,16 +69,19 @@ public class PoseDataOrphanMonitor {
     private final JdbcTemplate jdbcTemplate;
     private final SessionMetrics sessionMetrics;
     private final int lookbackMonths;
+    private final JobRunRecorder jobRuns;
 
     /** 게이지가 읽는 값. 스케줄러가 채우고 스크레이프는 이 값만 본다(SessionMetrics 주석 참고). */
     private final AtomicLong lastCount = new AtomicLong(0);
 
     public PoseDataOrphanMonitor(JdbcTemplate jdbcTemplate,
                                  SessionMetrics sessionMetrics,
-                                 @Value("${pose-data.orphan-monitor.lookback-months:2}") int lookbackMonths) {
+                                 @Value("${pose-data.orphan-monitor.lookback-months:2}") int lookbackMonths,
+                                 JobRunRecorder jobRuns) {
         this.jdbcTemplate = jdbcTemplate;
         this.sessionMetrics = sessionMetrics;
         this.lookbackMonths = lookbackMonths;
+        this.jobRuns = jobRuns;
     }
 
     @PostConstruct
@@ -90,11 +95,12 @@ public class PoseDataOrphanMonitor {
      */
     // 서버가 둘 이상이어도 한 곳에서만 돈다(문서 38 D7, SchedulerLockConfig). 전체 스캔이 두 번 도는 것을 막는다.
     @SchedulerLock(name = "poseDataOrphanMonitor", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
-    @Scheduled(cron = "${pose-data.orphan-monitor.check-cron:0 30 4 * * *}")
+    @Scheduled(cron = DailyJob.Cron.POSE_DATA_ORPHAN)
     public void refresh() {
         // 요청 원점이 없는 흐름이라 실행 1회를 하나의 cid 로 묶는다(SessionTimeoutScheduler 패턴).
         try (CorrelationIds.Scope tick = CorrelationIds.startTask("pose-orphan-scan")) {
-            try {
+            // 관측 실패가 서비스에 번지면 안 된다 — 기록기가 삼키고 실패로 남긴다.
+            jobRuns.record(DailyJob.POSE_DATA_ORPHAN, () -> {
                 long count = countOrphans();
                 lastCount.set(count);
 
@@ -106,10 +112,8 @@ public class PoseDataOrphanMonitor {
                 } else {
                     log.debug("고아 pose_data 행 없음 (최근 {}개월 범위)", lookbackMonths);
                 }
-            } catch (Exception e) {
-                // 관측 실패가 서비스에 번지면 안 된다 — 다음 tick 에 다시 센다.
-                log.error("고아 pose_data 행 관측 실패", e);
-            }
+                return count;
+            });
         }
     }
 

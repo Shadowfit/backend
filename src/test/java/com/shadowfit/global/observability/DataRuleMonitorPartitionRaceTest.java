@@ -1,5 +1,6 @@
 package com.shadowfit.global.observability;
 
+import com.shadowfit.support.JobRunRecorders;
 import com.shadowfit.global.observability.DataRuleMonitor.Rule;
 import com.shadowfit.service.exercise.PoseDataPartitionScheduler;
 import com.shadowfit.support.MySqlContainerSupport;
@@ -61,7 +62,7 @@ class DataRuleMonitorPartitionRaceTest extends MySqlContainerSupport {
         root.execute("CREATE TABLE " + SCRATCH + ".pose_data LIKE " + MYSQL.getDatabaseName() + ".pose_data");
         scratch = new JdbcTemplate(dataSource(SCRATCH));
         monitor = new DataRuleMonitor(scratch, new SimpleMeterRegistry(), Clock.system(SEOUL), RETENTION_BUFFER_MONTHS,
-                java.time.Duration.ofDays(7), java.time.Duration.ofDays(90));
+                java.time.Duration.ofDays(7), java.time.Duration.ofDays(90), JobRunRecorders.NONE);
     }
 
     @AfterEach
@@ -89,7 +90,7 @@ class DataRuleMonitorPartitionRaceTest extends MySqlContainerSupport {
                 .as("pfuture 행 2 · 만료 달(now-3, now-2) 2 · 없는 달(now, now+1) 2")
                 .containsExactly(2L, 2L, 2L);
 
-        new PoseDataPartitionScheduler(scratch, RETENTION_BUFFER_MONTHS, 2).checkAndMaintainPartitions();
+        new PoseDataPartitionScheduler(scratch, RETENTION_BUFFER_MONTHS, 2, JobRunRecorders.NONE).checkAndMaintainPartitions();
 
         assertThat(counts()).as("스케줄러가 돈 뒤 — 감시와 스케줄러의 보존 기준이 같다").containsExactly(0L, 0L, 0L);
         assertThat(scratch.queryForObject("SELECT COUNT(*) FROM pose_data", Long.class))
