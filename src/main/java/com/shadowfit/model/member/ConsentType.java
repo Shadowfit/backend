@@ -22,7 +22,13 @@ public enum ConsentType {
      * 커뮤니티 이용 규칙(문서 40 R6) — 모임 기능에 처음 들어갈 때 한 번 받는다. 가입 필수가 아니라서 거절해도 운동 기능은 그대로
      * 쓰고, {@code ConsentStatusDto.missing} 에도 안 잡힌다(기존 회원이 재동의 화면에 막히지 않는다).
      */
-    COMMUNITY(false);
+    COMMUNITY(false),
+
+    /**
+     * 이용 기록 수집(#1452) — 운동 시작 과정에서 어디서 멈추는지 세는 데만 쓴다. 선택이라 거절하거나 거둬도 운동은 똑같이 된다.
+     * 거두면 모아 둔 기록을 지운다({@code UsageConsentWithdrawalService}).
+     */
+    USAGE_ANALYTICS(false);
 
     private final boolean requiredAtSignup;
 

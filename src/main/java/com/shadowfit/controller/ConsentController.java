@@ -5,6 +5,7 @@ import com.shadowfit.dto.consent.ConsentStatusDto;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.service.member.ConsentService;
 import com.shadowfit.service.member.HealthConsentWithdrawalService;
+import com.shadowfit.service.member.UsageConsentWithdrawalService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,6 +31,7 @@ public class ConsentController {
 
     private final ConsentService consentService;
     private final HealthConsentWithdrawalService healthConsentWithdrawalService;
+    private final UsageConsentWithdrawalService usageConsentWithdrawalService;
 
     @Operation(summary = "동의 현황",
             description = "현재 문서 버전, 내 동의 이력, 현재 버전에 아직 동의하지 않은 가입 필수 문서(missing)를 돌려준다. "
@@ -54,5 +56,12 @@ public class ConsentController {
     @DeleteMapping("/health-info")
     public ResponseEntity<ConsentStatusDto> withdrawHealthInfo(@AuthenticationPrincipal CustomUserDetails userDetails) {
         return ResponseEntity.ok(healthConsentWithdrawalService.withdraw(userDetails.getMember().getId()));
+    }
+
+    @Operation(summary = "이용 기록 수집 동의 거두기",
+            description = "모아 둔 이용 기록을 바로 지우고 더 모으지 않는다. 운동은 똑같이 할 수 있다. 여러 번 불러도 같다(멱등).")
+    @DeleteMapping("/usage-analytics")
+    public ResponseEntity<ConsentStatusDto> withdrawUsage(@AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(usageConsentWithdrawalService.withdraw(userDetails.getMember().getId()));
     }
 }
