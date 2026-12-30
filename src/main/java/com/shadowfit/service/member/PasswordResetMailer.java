@@ -87,14 +87,14 @@ public class PasswordResetMailer {
         SimpleMailMessage mail = new SimpleMailMessage();
         mail.setFrom(from);
         mail.setTo(to);
-        mail.setSubject("[ShadowFit] 비밀번호 재설정 코드");
+        mail.setSubject("[Shadowpose] 비밀번호 재설정 코드");
         mail.setText("""
                 비밀번호 재설정 코드: %s
 
                 앱에 이 숫자 6자리를 입력해 주세요. %d분 동안 쓸 수 있어요.
 
                 요청한 적이 없다면 이 메일을 무시하세요. 비밀번호는 바뀌지 않아요.
-                코드를 다른 사람에게 알려 주지 마세요. ShadowFit은 코드를 묻지 않아요.
+                코드를 다른 사람에게 알려 주지 마세요. Shadowpose는 코드를 묻지 않아요.
                 """.formatted(code, VALID_MINUTES));
         mailSender.getObject().send(mail);
     }

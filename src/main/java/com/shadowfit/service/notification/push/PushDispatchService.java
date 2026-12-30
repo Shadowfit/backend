@@ -38,7 +38,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PushDispatchService {
 
-    static final String TITLE = "ShadowFit";
+    static final String TITLE = "Shadowpose";
 
     private final PushDispatchStore store;
     private final ExpoPushClient client;
