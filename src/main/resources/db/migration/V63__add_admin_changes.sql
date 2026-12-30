@@ -1,4 +1,4 @@
--- 관리자 웹에서 바꾼 판정 설정의 이력 (#1474, docs/42-change-history.md).
+-- 관리자 웹에서 바꾼 판정 설정의 이력 (#1474, docs/46-change-history.md).
 -- 지금 값은 exercises 에 있지만 언제 누가 무엇에서 바꿨는지는 로그에만 있었고, 로그는 14일 뒤 지워진다.
 -- 종목을 지워도 이력은 남아야 해서 FK 를 두지 않는다.
 CREATE TABLE admin_changes (
