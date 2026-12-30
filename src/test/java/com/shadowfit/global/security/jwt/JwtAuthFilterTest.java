@@ -49,7 +49,7 @@ class JwtAuthFilterTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         filter = new JwtAuthFilter(customUserDetailsService, jwtUtil, JacksonConfig.createMapper(),
-                java.time.Clock.systemDefaultZone());
+                java.time.Clock.systemDefaultZone(), "");
     }
 
     @AfterEach

@@ -60,7 +60,8 @@ public class SecurityConfig {
             PathPatternRequestMatcher.withDefaults().matcher("/v3/api-docs/**"));
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http,
+                                           @org.springframework.beans.factory.annotation.Value("${support.email:}") String supportEmail) throws Exception {
         // CSRF 를 끄는 것은 의도다 — 인증이 Authorization Bearer 헤더(JWT)뿐이고 세션·쿠키가 없어(STATELESS),
         // 브라우저가 자동으로 실어 보내는 자격증명이 없다. CodeQL(java/spring-disabled-csrf-protection) 알림 #1 을
         // 이 이유로 오탐 처리했다(2026-12-04). 🔴 쿠키 기반 인증을 도입하면 다시 켤 것.
@@ -91,7 +92,7 @@ public class SecurityConfig {
 
 
         // JWT 필터 추가
-        http.addFilterBefore(new JwtAuthFilter(customUserDetailsService, jwtUtil, objectMapper, clock),
+        http.addFilterBefore(new JwtAuthFilter(customUserDetailsService, jwtUtil, objectMapper, clock, supportEmail),
                 UsernamePasswordAuthenticationFilter.class);
 
         // CSP (보안 점검 2026-12-02). 이 서버는 JSON·이미지만 돌려주므로 문서가 아무것도 불러오지 못하고

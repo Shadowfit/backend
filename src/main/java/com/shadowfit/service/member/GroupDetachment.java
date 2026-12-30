@@ -15,6 +15,9 @@ public interface GroupDetachment {
     /** @throws BusinessException {@code OWNER_MUST_TRANSFER_FIRST} — 다른 ACTIVE 멤버가 있는 모임의 그룹장일 때 */
     List<String> detachMember(Long memberId);
 
-    /** 백업 복원으로 되살아난 탈퇴 회원용 — 그룹장이면 거절하지 않고 가장 먼저 가입한 멤버에게 넘긴다. */
-    List<String> detachResurrectedMember(Long memberId);
+    /**
+     * 스스로 그룹장을 넘길 수 없는 회원용(백업 복원으로 되살아난 탈퇴 회원, 정지 중 삭제 요청) —
+     * 그룹장이면 거절하지 않고 가장 먼저 가입한 멤버에게 넘긴다.
+     */
+    List<String> detachHandingOver(Long memberId);
 }

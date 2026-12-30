@@ -80,6 +80,10 @@ public class MemberService{
     @Value("${member.withdrawal.active-workout-idle-seconds:180}")
     private long activeWorkoutIdleSeconds;
 
+    /** 정지 안내에 붙일 계정 삭제 요청 메일. 비면 안 붙인다. */
+    @Value("${support.email:}")
+    private String supportEmail;
+
     /**
      * 재발급 재시도를 «탈취» 가 아니라 «응답을 못 받은 클라» 로 봐주는 유예 (이슈 #135).
      *
@@ -132,7 +136,7 @@ public class MemberService{
 
     private void rejectIfSuspended(Member member) {
         if (member.isSuspendedAt(LocalDateTime.now(clock))) {
-            throw new AccountSuspendedException(member.getSuspendedUntil());
+            throw new AccountSuspendedException(member.getSuspendedUntil(), supportEmail);
         }
     }
 
@@ -440,8 +444,10 @@ public class MemberService{
 
         // 그룹 정리 — FK CASCADE 에 맡기면 ① 생성자 탈퇴로 모임 전체가 사라지고 ② 그룹장이 멤버를 두고 나가고
         // ③ 피드 사진 파일이 남는다. 회원 행을 지우기 전에 해야 한다(GroupWithdrawalService 문서 참조).
-        List<String> feedPhotos = resurrected
-                ? groupDetachment.detachResurrectedMember(member.getId())
+        // 정지된 회원도 넘긴다: 로그인할 수 없어 그룹장을 스스로 넘길 수 없고, 거절하면 관리자도 지울 수 없다(2026-12-29).
+        boolean handOver = resurrected || member.isSuspendedAt(LocalDateTime.now(clock));
+        List<String> feedPhotos = handOver
+                ? groupDetachment.detachHandingOver(member.getId())
                 : groupDetachment.detachMember(member.getId());
 
         // pose_data는 파티셔닝을 위해 FK(ON DELETE CASCADE)를 제거했음 — 세션이 지워지기 전에

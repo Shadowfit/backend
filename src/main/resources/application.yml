@@ -264,6 +264,10 @@ springdoc:
     path: /swagger-ui.html
     enabled: false
 
+# 정지 안내 문구에 붙이는 계정 삭제 요청 메일. 계정 삭제 페이지(infra/edge)와 같은 SUPPORT_EMAIL 을 쓴다. 비면 안 붙는다.
+support:
+  email: ${SUPPORT_EMAIL:}
+
 # 비밀번호 재설정 메일의 보내는 주소(문서 41). 발송 업체에 등록·인증한 주소여야 한다.
 password-reset:
   mail-from: ${MAIL_FROM:}
