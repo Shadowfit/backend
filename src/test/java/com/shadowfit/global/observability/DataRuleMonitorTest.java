@@ -1,5 +1,6 @@
 package com.shadowfit.global.observability;
 
+import com.shadowfit.support.JobRunRecorders;
 import com.shadowfit.global.observability.DataRuleMonitor.Rule;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,10 +40,12 @@ class DataRuleMonitorTest {
                 + "payload VARCHAR(1000) NOT NULL, status VARCHAR(20) NOT NULL, created_at TIMESTAMP NOT NULL)");
         jdbc.execute("CREATE TABLE exercise_sessions (id BIGINT AUTO_INCREMENT PRIMARY KEY, status VARCHAR(20), "
                 + "start_time DATETIME NOT NULL)");
+        jdbc.execute("CREATE TABLE job_runs (id BIGINT AUTO_INCREMENT PRIMARY KEY, job_name VARCHAR(64), "
+                + "target_date DATE, status VARCHAR(20))");
         registry = new SimpleMeterRegistry();
         Clock clock = Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL);
         monitor = new DataRuleMonitor(jdbc, registry, clock, 1,
-                Duration.ofDays(7).plusHours(1), Duration.ofDays(90).plusHours(1));
+                Duration.ofDays(7).plusHours(1), Duration.ofDays(90).plusHours(1), JobRunRecorders.NONE);
         monitor.registerGauges();
     }
 
@@ -94,6 +97,25 @@ class DataRuleMonitorTest {
         outbox("STOP_ANALYSIS", "PENDING", "{}", NOW.minusDays(200));             // PENDING 은 지우지 않는다
         monitor.refresh();
         assertThat(gauge("outbox_retention_overdue")).isEqualTo(2);
+    }
+
+    private void jobRun(String job, int daysAgo, String status) {
+        jdbc.update("INSERT INTO job_runs (job_name, target_date, status) VALUES (?, ?, ?)",
+                job, NOW.toLocalDate().minusDays(daysAgo), status);
+    }
+
+    @Test
+    @DisplayName("하루 작업: 어제 성공이 없는 작업만 센다 — 실패 뒤 성공, 오늘 처음 생긴 작업은 안 센다 (#1453)")
+    void dailyJobMissed() {
+        jobRun("done", 2, "SUCCESS");
+        jobRun("done", 1, "FAILED");
+        jobRun("done", 1, "SUCCESS");
+        jobRun("not-run", 2, "SUCCESS");
+        jobRun("not-run", 0, "SUCCESS");
+        jobRun("died", 1, "ABANDONED");
+        jobRun("new-today", 0, "SUCCESS");
+        monitor.refresh();
+        assertThat(gauge("daily_job_missed")).isEqualTo(2);
     }
 
     @Test

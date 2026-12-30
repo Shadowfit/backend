@@ -1,6 +1,8 @@
 package com.shadowfit.service.member;
 
 import com.shadowfit.global.error.BusinessException;
+import com.shadowfit.global.observability.DailyJob;
+import com.shadowfit.global.observability.JobRunRecorder;
 import com.shadowfit.repository.member.MemberErasureRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +43,7 @@ public class ErasureReplayService {
     private final MemberErasureRepository erasureRepository;
     private final MemberService memberService;
     private final Clock clock;
+    private final JobRunRecorder jobRuns;
 
     /** 기동 직후 한 번 — 복원 직후 바로 지우는 것이 이 서비스의 본래 목적이다. */
     @EventListener(ApplicationReadyEvent.class)
@@ -49,11 +52,10 @@ public class ErasureReplayService {
     }
 
     /** 매일 — 기동 때 운동 중이라 못 지운 사람을 다시 보고, 보관 기간이 지난 기록을 지운다. */
-    @Scheduled(cron = "${shadowfit.erasure.replay-cron:0 40 4 * * *}")
+    @Scheduled(cron = DailyJob.Cron.ERASURE_REPLAY)
     @SchedulerLock(name = "erasureReplay", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void daily() {
-        replay();
-        purgeOldRecords();
+        jobRuns.record(DailyJob.ERASURE_REPLAY, () -> replay() + purgeOldRecords());
     }
 
     /** @return 다시 지운 회원 수 */
