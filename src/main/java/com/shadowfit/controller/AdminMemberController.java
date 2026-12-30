@@ -52,7 +52,7 @@ public class AdminMemberController {
     @Operation(summary = "회원 삭제",
                description = "메일로 받은 계정 삭제 요청을 처리한다. 사용자 탈퇴와 같은 삭제를 하고 되돌릴 수 없다. "
                        + "본문 confirmEmail 이 회원 이메일과 다르면 400(U008), 관리자 계정이면 409(U009), "
-                       + "운동 중이면 409(W010), 멤버가 남은 그룹장이면 409(G010).")
+                       + "운동 중이면 409(W010), 멤버가 남은 그룹장이면 409(G010). 단 정지 중인 회원은 그룹장을 다른 멤버에게 넘기고 삭제한다.")
     @DeleteMapping("/{memberId}")
     public ResponseEntity<Void> deleteMember(@PathVariable Long memberId,
                                              @Valid @RequestBody AdminMemberDeleteRequestDto body) {
