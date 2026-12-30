@@ -47,7 +47,7 @@ public class InquiryService {
             throw new BusinessException(ErrorCode.INQUIRY_LIMIT_EXCEEDED);
         }
         return InquiryDto.from(inquiryRepository.save(new Inquiry(
-                memberRepository.getReferenceById(memberId), request.category(), request.content().strip(), now)));
+                memberRepository.getReferenceById(memberId), request.category(), request.content().strip(), request.diagnostics(), now)));
     }
 
     /** 내 문의, 최근 것부터 100건. */

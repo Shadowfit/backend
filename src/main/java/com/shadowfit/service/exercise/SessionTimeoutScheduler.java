@@ -35,6 +35,8 @@ public class SessionTimeoutScheduler {
     private final SessionCompletionTx sessionCompletionTx;
     /** 지표의 scheduler 태그 값 — 알람 규칙이 이 이름을 쓴다. */
     static final String SCHEDULER_NAME = "session-timeout";
+    /** 이 스케줄러가 남긴 종료 통보의 cid 앞부분. 관리자 시간표가 «시간 초과» 를 이걸로 알아본다. */
+    static final String CID_PREFIX = "timeout-sweep";
 
     private final SessionMetrics sessionMetrics;
     private final Integer idleMinutes;
@@ -76,7 +78,7 @@ public class SessionTimeoutScheduler {
         // "다른 cid + 같은 sessionId" 로 남아, 경쟁이 실제로 일어난 순간을 사후에 짚을 수 있다.
         // (try-with-resources 는 catch 보다 자원을 먼저 닫으므로, 실패 로그가 cid 를 잃지 않도록
         //  스코프를 바깥에 두고 try/catch 를 안쪽에 둔다.)
-        try (CorrelationIds.Scope tick = CorrelationIds.startTask("timeout-sweep")) {
+        try (CorrelationIds.Scope tick = CorrelationIds.startTask(CID_PREFIX)) {
             sweep();
         }
     }

@@ -43,7 +43,7 @@ class SignupInputValidationTest {
         return mockMvc.perform(post("/member/signup")
                 .with(req -> { req.setRemoteAddr(ip); return req; })
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(new MemberRequestDto(username, email, password, Sex.MALE))));
+                .content(objectMapper.writeValueAsString(new MemberRequestDto(username, email, password, Sex.MALE, java.time.LocalDate.of(2000, 1, 1)))));
     }
 
     @Test
@@ -83,5 +83,19 @@ class SignupInputValidationTest {
         signup("pwuser3", "p3@test.com", "가".repeat(25))   // 25자 = 75바이트 — @Size(max=72) 로는 못 잡는다
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(containsString("너무 깁니다")));
+    }
+
+    @Test
+    @DisplayName("만 14세 미만은 400(U012)이고 회원이 생기지 않는다. 생년월일이 없어도 400 — API 로 직접 가입해도 같다(#1514)")
+    void underage_rejected() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+        for (Object[] c : new Object[][]{{"\"" + today.minusYears(14).plusDays(1) + "\"", "U012"}, {"null", "C001"}}) {
+            mockMvc.perform(post("/member/signup")
+                            .with(req -> { req.setRemoteAddr("10.99.14.1"); return req; })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"under14\",\"email\":\"under14@test.com\",\"password\":\"pw123456\",\"sex\":\"NONE\",\"birthDate\":" + c[0] + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value(c[1]));
+        }
     }
 }

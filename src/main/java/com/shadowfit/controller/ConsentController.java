@@ -4,12 +4,14 @@ import com.shadowfit.dto.consent.ConsentRequestDto;
 import com.shadowfit.dto.consent.ConsentStatusDto;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.service.member.ConsentService;
+import com.shadowfit.service.member.HealthConsentWithdrawalService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ConsentController {
 
     private final ConsentService consentService;
+    private final HealthConsentWithdrawalService healthConsentWithdrawalService;
 
     @Operation(summary = "동의 현황",
             description = "현재 문서 버전, 내 동의 이력, 현재 버전에 아직 동의하지 않은 가입 필수 문서(missing)를 돌려준다. "
@@ -43,5 +46,13 @@ public class ConsentController {
     public ResponseEntity<ConsentStatusDto> record(@AuthenticationPrincipal CustomUserDetails userDetails,
                                                    @Valid @RequestBody ConsentRequestDto request) {
         return ResponseEntity.ok(consentService.record(userDetails.getMember().getId(), request.getConsents()));
+    }
+
+    @Operation(summary = "건강정보 동의 거두기",
+            description = "키·몸무게·운동 수준과 지난 운동의 칼로리를 지운다. 운동 횟수·싱크로율·시간은 남고 운동은 계속할 수 있다. "
+                    + "다시 동의하기 전에는 건강정보 저장을 400(U007)으로 거절한다. 여러 번 불러도 같다(멱등).")
+    @DeleteMapping("/health-info")
+    public ResponseEntity<ConsentStatusDto> withdrawHealthInfo(@AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(healthConsentWithdrawalService.withdraw(userDetails.getMember().getId()));
     }
 }

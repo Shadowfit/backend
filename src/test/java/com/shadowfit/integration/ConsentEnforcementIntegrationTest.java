@@ -62,7 +62,7 @@ class ConsentEnforcementIntegrationTest {
                 .with(req -> { req.setRemoteAddr("10.66.0." + NEXT_IP.getAndIncrement()); return req; })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(
-                        new MemberRequestDto(username, email, "pw123456", Sex.MALE, consents))));
+                        new MemberRequestDto(username, email, "pw123456", Sex.MALE, java.time.LocalDate.of(2000, 1, 1), consents))));
     }
 
     private static ConsentItemDto item(ConsentType type, String version) {
