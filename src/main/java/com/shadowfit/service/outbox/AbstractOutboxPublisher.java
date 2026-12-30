@@ -18,12 +18,13 @@ import java.util.UUID;
  * 아웃박스 발행기의 공통 골격 — 선점(트랜잭션) → 송신(트랜잭션 밖) → 결과 기록(트랜잭션).
  * 하위 클래스는 «어느 이벤트 타입을 어떻게 보내나»({@link #dispatch})와 폴링 스케줄만 갖는다.
  *
- * <p><b>왜 차선(lane)이 둘인가</b> (report-generation-llm.md §5-1·§5-2 안 A, 2026-08-27 사용자 결정).
+ * <p><b>왜 차선(lane)을 나누나</b> (report-generation-llm.md §5-1·§5-2 안 A, 2026-08-27 사용자 결정).
  * 기존 발행기 하나가 STOP_ANALYSIS·REATTACH·PUSH·SESSION_COMPLETED 를 한 tick 에 순차로 보냈고,
  * 그 넷은 호출당 ms~수 초라 lease 60초 안에 배치 20건이 끝났다. LLM 호출은 실측 p95 1.7초(flash-lite),
  * 다른 모델은 최대 39초(loadtest/results/gemini-latency-2026-09-14)라 같은 tick 에 섞이면 «한 타입이
  * 느려서 다른 타입의 lease 를 잡아먹는» 일이 트랜잭션 대신 tick 수준에서 재현된다 — #66 이 트랜잭션에서
  * 배운 것과 같은 모양의 사고다. 그래서 타입 집합·배치·lease·재시도 설정을 차선마다 따로 갖는다.
+ * 푸시도 Expo 가 답하지 않으면 종료 알림을 최대 25초 붙잡아 2026-12-30 에 갈랐다(#1664).
  *
  * <p>선점·상태 전이의 세부(SKIP LOCKED, CAS 펜싱, lease 회수)는 {@link OutboxEventStore} 와
  * {@code OutboxEventRepository} 주석에, 전체 설계는 docs/decisions/outbox-reliable-messaging.md §4-3-1 에 있다.

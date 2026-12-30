@@ -61,6 +61,15 @@ class SettingsStartupCheckTest {
     }
 
     @Test
+    @DisplayName("함께 지켜야 하는 규칙 — 푸시 묶음이 선점 시간의 절반을 넘으면 띄우지 않는다")
+    void pushLease() {
+        Map<String, Long> ok = Map.of("outbox.push.batch-size", 6L, "push.expo.timeout-seconds", 5L, "outbox.push.lock-timeout-seconds", 60L);
+        assertThat(SettingsStartupCheck.problems(ok::get)).isEmpty();
+        Map<String, Long> bad = Map.of("outbox.push.batch-size", 7L, "push.expo.timeout-seconds", 5L, "outbox.push.lock-timeout-seconds", 60L);
+        assertThat(SettingsStartupCheck.problems(bad::get)).singleElement().asString().contains("outbox.push.batch-size(7)");
+    }
+
+    @Test
     @DisplayName("설정에 없는 값은 건너뛰고, 0 이 «안 함» 인 값은 받는다")
     void allowsMissingAndZero() {
         runner.run(context -> assertThat(context).hasNotFailed());

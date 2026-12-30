@@ -3,10 +3,12 @@ package com.shadowfit.service.jobs;
 import com.shadowfit.global.observability.CorrelationIds;
 import com.shadowfit.global.observability.DailyJob;
 import com.shadowfit.global.observability.DataRuleMonitor;
+import com.shadowfit.global.observability.JudgementDriftMonitor;
 import com.shadowfit.global.observability.OrphanFileMonitor;
 import com.shadowfit.model.jobs.JobRun;
 import com.shadowfit.model.jobs.JobRunStatus;
 import com.shadowfit.repository.jobs.JobRunRepository;
+import com.shadowfit.service.appevent.AppFunnelService;
 import com.shadowfit.service.exercise.PoseDataOrphanMonitor;
 import com.shadowfit.service.exercise.PoseDataPartitionScheduler;
 import com.shadowfit.service.member.ErasureReplayService;
@@ -54,17 +56,20 @@ public class DailyJobCatchUp {
                            ReportPoseRecovery reportPoseRecovery, PoseDataPartitionScheduler partitionScheduler,
                            PoseDataOrphanMonitor poseDataOrphanMonitor, ErasureReplayService erasureReplayService,
                            HealthWithdrawalReplayService healthWithdrawalReplayService,
-                           DataRuleMonitor dataRuleMonitor, OrphanFileMonitor orphanFileMonitor) {
+                           DataRuleMonitor dataRuleMonitor, OrphanFileMonitor orphanFileMonitor,
+                           JudgementDriftMonitor judgementDriftMonitor, AppFunnelService appFunnelService) {
         this.repository = repository;
         this.runs = runs;
         this.bootedAt = runs.now();
         jobs.put(DailyJob.REPORT_POSE_RECOVERY, reportPoseRecovery::daily);
         jobs.put(DailyJob.POSE_DATA_PARTITION, partitionScheduler::checkAndMaintainPartitions);
         jobs.put(DailyJob.POSE_DATA_ORPHAN, poseDataOrphanMonitor::refresh);
+        jobs.put(DailyJob.APP_FUNNEL, appFunnelService::daily);
         jobs.put(DailyJob.ERASURE_REPLAY, erasureReplayService::daily);
         jobs.put(DailyJob.HEALTH_WITHDRAWAL_REPLAY, healthWithdrawalReplayService::daily);
         jobs.put(DailyJob.DATA_RULE, dataRuleMonitor::refresh);
         jobs.put(DailyJob.ORPHAN_FILE, orphanFileMonitor::refresh);
+        jobs.put(DailyJob.JUDGEMENT_DRIFT, judgementDriftMonitor::refresh);
     }
 
     @Scheduled(fixedDelayString = "${daily-job.catch-up.interval-minutes:10}m",

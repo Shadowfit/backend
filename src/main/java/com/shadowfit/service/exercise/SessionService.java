@@ -12,6 +12,7 @@ import com.shadowfit.dto.report.record.CalendarMainResponseDto;
 import com.shadowfit.dto.report.record.DailyActivityResponseDto;
 import com.shadowfit.dto.report.record.DailyLogSummaryDto;
 import com.shadowfit.dto.exercises.session.ActiveSessionResponseDto;
+import com.shadowfit.dto.exercises.session.EndSessionRequestDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.CorrelationIds;
@@ -54,6 +55,7 @@ public class SessionService {
     private final PoseDataRepository poseDataRepository;
     private final SessionMetrics sessionMetrics;
     private final OutboxEventRepository outboxRepository;
+    private final SessionDeliveryService sessionDeliveryService;
     private final SessionNonceGenerator sessionNonceGenerator;
     private final SessionSetRepository sessionSetRepository;
     private final RecommendationService recommendationService;
@@ -323,6 +325,12 @@ public class SessionService {
      */
     @Transactional
     public void endSession(Long sessionId, Long currentMemberId) {
+        endSession(sessionId, currentMemberId, null);
+    }
+
+    /** @param counts 앱이 센 프레임 수(#1454). {@code null} = 모름 */
+    @Transactional
+    public void endSession(Long sessionId, Long currentMemberId, EndSessionRequestDto counts) {
         Session session = sessionRepository.findByIdAndMemberId(sessionId, currentMemberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 
@@ -340,6 +348,7 @@ public class SessionService {
         // cid 를 행에 실어야 한다 — 발행기는 @Scheduled 스레드라 MDC 가 비어 있고, 아웃박스는
         // 스레드가 아니라 시간·프로세스 경계를 넘으므로 런타임 캡처로는 원리상 이을 수 없다.
         outboxRepository.save(OutboxEvent.stopAnalysis(sessionId, CorrelationIds.current()));
+        sessionDeliveryService.recordApp(sessionId, counts);
     }
 
     /**

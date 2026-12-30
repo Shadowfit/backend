@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 회원 탈퇴 뒤 <b>DB 가 자동으로 못 지우는 것</b>(pose_data 좌표, 피드 사진 파일)을 아웃박스로 지운다.
@@ -38,6 +39,8 @@ public class MemberPurgeService {
 
     /** 컬럼 한도는 1000자 — 여유를 두고 900 에서 끊는다(JSON 틀·구분자 포함 길이로 센다). */
     static final int MAX_PAYLOAD_CHARS = 900;
+
+    private static final Set<String> KNOWN_FIELDS = Set.of("sessionIds", "photos");
 
     private final OutboxEventRepository outboxRepository;
     private final PoseDataCleanupService poseDataCleanupService;
@@ -81,6 +84,9 @@ public class MemberPurgeService {
             throw new IllegalArgumentException("삭제 이벤트 페이로드를 읽을 수 없다 (id=" + event.getId() + ")", e);
         }
 
+        // 새 버전이 더한 지울 대상은 여기서 알 수 없다(#1409). 아는 것은 지우되(멱등) 끝났다고 적지는 않는다.
+        List<String> unknown = node.propertyNames().stream().filter(f -> !KNOWN_FIELDS.contains(f)).toList();
+
         boolean handled = false;
         if (node.has("sessionIds")) {
             List<Long> ids = new ArrayList<>();
@@ -93,6 +99,9 @@ public class MemberPurgeService {
                 feedPhotoStorage.deleteOrThrow(n.asString());     // 없는 파일은 성공, 지우다 I/O 가 실패하면 예외
             }
             handled = true;
+        }
+        if (!unknown.isEmpty()) {
+            throw new IllegalArgumentException("삭제 이벤트에 모르는 항목이 있다 (id=" + event.getId() + ", 항목=" + unknown + ")");
         }
         if (!handled) {
             throw new IllegalArgumentException("삭제 대상이 없는 이벤트 (id=" + event.getId() + ")");

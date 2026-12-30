@@ -15,6 +15,7 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -91,6 +92,10 @@ public class ExpoPushClient {
         } catch (HttpServerErrorException | ResourceAccessException e) {
             throw new ExpoPushTransportException("Expo 에 닿지 못함 — " + e.getMessage(), e);
         } catch (RestClientException e) {
+            // 연결은 됐는데 답이 없으면 ResourceAccessException 이 아니라 여기로 온다(#1479).
+            if (e.contains(IOException.class)) {
+                throw new ExpoPushTransportException("Expo 가 답하지 않음 — " + e.getMessage(), e);
+            }
             // 응답 본문을 못 읽은 경우 등 — 규격 밖 응답이라 다시 보내도 같다.
             throw new ExpoPushRejectedException("Expo 응답 해석 실패 — " + e.getMessage(), e);
         }

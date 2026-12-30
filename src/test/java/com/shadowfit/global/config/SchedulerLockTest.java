@@ -8,6 +8,7 @@ import com.shadowfit.service.exercise.PoseDataPartitionScheduler;
 import com.shadowfit.service.exercise.SessionTimeoutScheduler;
 import com.shadowfit.service.coaching.TrainerConnectionRegistry;
 import com.shadowfit.service.report.ReportPoseRecovery;
+import com.shadowfit.service.notification.push.PushOutboxPublisher;
 import com.shadowfit.service.report.llm.WeeklyReportOutboxPublisher;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.junit.jupiter.api.BeforeEach;
@@ -102,7 +103,8 @@ class SchedulerLockTest {
             }
         }
         // 이미 행 단위로 나눠 잡는(SKIP LOCKED) 발행기와, 서버마다 돌아야 하는 하트비트는 잠그면 안 된다.
-        for (Class<?> c : List.of(OutboxPublisher.class, WeeklyReportOutboxPublisher.class, TrainerConnectionRegistry.class)) {
+        for (Class<?> c : List.of(OutboxPublisher.class, WeeklyReportOutboxPublisher.class, PushOutboxPublisher.class,
+                TrainerConnectionRegistry.class)) {
             for (Method m : scheduledMethods(c)) {
                 assertThat(m.getAnnotation(SchedulerLock.class)).as(c.getSimpleName() + "." + m.getName()).isNull();
             }

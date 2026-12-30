@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.service.admin.AdminChangeService;
 import com.shadowfit.service.report.ReferenceDepth;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
@@ -54,6 +55,7 @@ public class AdminExerciseService {
     private final ExerciseReferenceRepository exerciseReferenceRepository;
     private final CategoryRepository categoryRepository;
     private final ObjectMapper objectMapper;
+    private final AdminChangeService adminChangeService; // 판정에 영향을 주는 변경의 이력(#1474)
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     // ─── 조회 ──────────────────────────────────────────────────────────────────────
@@ -193,6 +195,7 @@ public class AdminExerciseService {
             }
         });
 
+        adminChangeService.record(exerciseId, exercise.getName(), "기준 영상", previous == null ? "없음" : "이전 영상", "새 영상");
         log.info("기준 영상 경로 갱신: exerciseId={}, {} -> {}", exerciseId, previous, relativePath);
         return AdminExerciseDetailDto.fromEntity(exercise);
     }
@@ -224,9 +227,15 @@ public class AdminExerciseService {
         log.info("운동 {} 판정 기준 변경: good {} -> {}, warn {} -> {}", exerciseId,
                 exercise.getSyncGoodThreshold(), dto.good(), exercise.getSyncWarnThreshold(), dto.warn());
 
+        String before = thresholdsOf(exercise);
         exercise.updateThresholds(dto.good(), dto.warn());
+        adminChangeService.record(exerciseId, exercise.getName(), "판정 기준(정석/위험)", before, thresholdsOf(exercise));
 
         return ExerciseThresholdResponseDto.fromEntity(exercise);
+    }
+
+    private static String thresholdsOf(Exercise e) {
+        return e.getSyncGoodThreshold().stripTrailingZeros().toPlainString() + "/" + e.getSyncWarnThreshold().stripTrailingZeros().toPlainString();
     }
 
     private static final java.math.BigDecimal MAX_SYNC_THRESHOLD = new java.math.BigDecimal("100");
@@ -279,6 +288,7 @@ public class AdminExerciseService {
         }
 
         boolean before = exercise.changeAnalysisSupport(supported);
+        adminChangeService.record(exerciseId, exercise.getName(), "AI 분석", before ? "켬" : "끔", supported ? "켬" : "끔");
 
         if (supported && !before) {
             // 켜는 것만 WARN 이다. Spring 은 ai-server 에 이 코드의 분석기가 있는지 물을 수 없다 —
@@ -447,6 +457,7 @@ public class AdminExerciseService {
         exerciseReferenceRepository.saveAll(rows);
         // 직접 등록은 AI 를 거치지 않아 그 자리에서 끝난다 — 진행 중이던 영상 추출이 있었다면 이 등록이 최신이다.
         exercise.markReferenceReady();
+        adminChangeService.record(exerciseId, exercise.getName(), "기준 동작", "이전 " + removed + "장", "직접 등록 " + rows.size() + "장");
         log.info("운동 ID {} : 기준 좌표 {}개 직접 등록 (출처 {}, 기존 {}개 교체)", exerciseId, rows.size(), dto.source(), removed);
         return summarizeReference(rows, exercise);
     }

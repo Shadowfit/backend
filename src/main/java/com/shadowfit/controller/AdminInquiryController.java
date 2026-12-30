@@ -3,6 +3,8 @@ package com.shadowfit.controller;
 import com.shadowfit.dto.common.PageResponse;
 import com.shadowfit.dto.inquiry.AdminInquiryDto;
 import com.shadowfit.dto.inquiry.InquiryAnswerRequestDto;
+import com.shadowfit.dto.inquiry.InquiryCauseStatsDto;
+import com.shadowfit.dto.inquiry.InquiryTriageDto;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.model.inquiry.InquiryStatus;
 import com.shadowfit.service.inquiry.InquiryService;
@@ -20,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.YearMonth;
 
 @Tag(name = "관리자 - 문의", description = "1:1 문의 목록과 답변 (운영자 전용, 문서 42)")
 @RestController
@@ -43,7 +47,20 @@ public class AdminInquiryController {
     @PutMapping("/{id}/answer")
     public ResponseEntity<Void> answer(@PathVariable Long id, @Valid @RequestBody InquiryAnswerRequestDto request,
                                        @AuthenticationPrincipal CustomUserDetails admin) {
-        inquiryService.answer(id, request.answer(), admin.getMember().getEmail());
+        inquiryService.answer(id, request.answer(), request.triage(), admin.getMember().getEmail());
         return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "원인·이슈 번호·해결 여부만 바꾸기", description = "답변은 그대로라 회원에게 «답변 도착» 이 다시 뜨지 않는다. 없는 문의 404(IQ002).")
+    @PutMapping("/{id}/triage")
+    public ResponseEntity<Void> triage(@PathVariable Long id, @Valid @RequestBody InquiryTriageDto request) {
+        inquiryService.triage(id, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "한 달 동안 온 문의의 원인별 수와 걸린 시간", description = "month 는 yyyy-MM. 없으면 이번 달.")
+    @GetMapping("/causes")
+    public ResponseEntity<InquiryCauseStatsDto> causes(@RequestParam(required = false) YearMonth month) {
+        return ResponseEntity.ok(inquiryService.causes(month));
     }
 }

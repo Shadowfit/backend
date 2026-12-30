@@ -52,6 +52,7 @@ public class ConsentService {
                           @Value("${consent.version.privacy:v1}") String privacyVersion,
                           @Value("${consent.version.health-info:v1}") String healthInfoVersion,
                           @Value("${consent.version.community:v1}") String communityVersion,
+                          @Value("${consent.version.usage-analytics:v1}") String usageVersion,
                           Clock clock) {
         this.clock = clock;
         this.consentRepository = consentRepository;
@@ -62,6 +63,7 @@ public class ConsentService {
         currentVersions.put(ConsentType.PRIVACY, privacyVersion);
         currentVersions.put(ConsentType.HEALTH_INFO, healthInfoVersion);
         currentVersions.put(ConsentType.COMMUNITY, communityVersion);
+        currentVersions.put(ConsentType.USAGE_ANALYTICS, usageVersion);
     }
 
     public boolean isEnforced() {
@@ -107,6 +109,17 @@ public class ConsentService {
         if (healthWithdrawalRepository.existsById(memberId)) {
             throw new BusinessException(ErrorCode.CONSENT_HEALTH_REQUIRED);
         }
+    }
+
+    /** 이용 기록을 모아도 되는가(#1452). {@code consent.enforce} 와 상관없이 현재 버전에 동의한 회원만 true. */
+    public boolean hasUsageConsent(Long memberId) {
+        return consentRepository.existsByMemberIdAndConsentTypeAndVersionAndActiveTrue(
+                memberId, ConsentType.USAGE_ANALYTICS, currentVersions.get(ConsentType.USAGE_ANALYTICS));
+    }
+
+    public long countUsageConsents() {
+        return consentRepository.countByConsentTypeAndVersionAndActiveTrue(
+                ConsentType.USAGE_ANALYTICS, currentVersions.get(ConsentType.USAGE_ANALYTICS));
     }
 
     /** 건강정보 동의 없이는 몸 정보(키·몸무게)를 받지 않는다. 강제가 꺼져 있으면 통과. */

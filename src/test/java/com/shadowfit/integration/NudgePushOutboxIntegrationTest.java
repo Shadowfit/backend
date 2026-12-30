@@ -19,7 +19,7 @@ import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.notification.NotificationRepository;
 import com.shadowfit.repository.notification.PushTokenRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
-import com.shadowfit.service.dispatch.OutboxPublisher;
+import com.shadowfit.service.notification.push.PushOutboxPublisher;
 import com.shadowfit.service.notification.push.ExpoPushClient;
 import com.shadowfit.service.notification.push.ExpoPushMessage;
 import com.shadowfit.service.notification.push.ExpoPushTicket;
@@ -72,7 +72,7 @@ class NudgePushOutboxIntegrationTest {
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private PushTokenRepository pushTokenRepository;
     @Autowired private OutboxEventRepository outboxRepository;
-    @Autowired private OutboxPublisher publisher;
+    @Autowired private PushOutboxPublisher publisher;
 
     @MockitoBean private ExpoPushClient expoPushClient;
 

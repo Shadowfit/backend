@@ -1,5 +1,6 @@
 package com.shadowfit.service.member;
 
+import com.shadowfit.global.config.AsyncConfig;
 import com.shadowfit.global.security.ratelimit.EmailKey;
 import com.shadowfit.model.member.PasswordResetCode;
 import com.shadowfit.model.member.UserRole;
@@ -62,7 +63,7 @@ public class PasswordResetMailer {
         return enabled;
     }
 
-    @Async
+    @Async(AsyncConfig.MAIL_EXECUTOR)
     public void issue(String email) {
         try {
             memberRepository.findByEmail(email)

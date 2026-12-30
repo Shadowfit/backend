@@ -22,6 +22,8 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE(415, "C008", "지원하지 않는 Content-Type 입니다."),
     // 인증 필터가 회원 조회 중 DB 장애를 만났을 때(#848). 토큰이 틀린 것(401)이 아니라 서버가 잠시 못 받는 것이다.
     SERVICE_UNAVAILABLE(503, "C009", "일시적으로 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    // 점검 직전·점검 중의 운동 시작(#1470). 503 이 아닌 이유: 앱은 503 을 «시작됐는데 답만 잃었을 수 있다» 로 보고 이어할 세션을 찾는다.
+    MAINTENANCE(409, "C010", "곧 서비스 점검이 있어 새 운동을 시작할 수 없어요. 점검이 끝난 뒤 다시 시도해 주세요."),
 
     // --- Auth ---
     UNAUTHORIZED(401, "A001", "로그인이 필요한 서비스입니다."),
@@ -230,6 +232,9 @@ public enum ErrorCode {
     // 1:1 문의(문서 42)
     INQUIRY_LIMIT_EXCEEDED(409, "IQ001", "답변을 기다리는 문의가 많거나 오늘 보낼 수 있는 문의를 모두 보냈어요. 답변을 받은 뒤 다시 보내 주세요."),
     INQUIRY_NOT_FOUND(404, "IQ002", "문의를 찾을 수 없습니다."),
+
+    // 관리자 설정 변경 이력(docs/46-change-history.md)
+    ADMIN_CHANGE_NOT_FOUND(404, "AC001", "변경 기록을 찾을 수 없습니다."),
 
     // 판정 오류 신고(docs/decisions/verdict-report.md)
     VERDICT_REP_NOT_FOUND(404, "VR001", "이 리포트에 없는 회차입니다."),
