@@ -7,6 +7,7 @@ import com.shadowfit.support.MySqlContainerSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,7 +46,7 @@ class LlmBudgetMySqlTest extends MySqlContainerSupport {
         repository.deleteAll();
     }
 
-    @Test
+    @RepeatedTest(20) // 한 번만 돌리면 교착이 있어도 대개 통과한다
     @DisplayName("오늘 행이 없는 상태에서 동시에 20번 불러도 상한 5번만 통과한다")
     void concurrentCallsStopAtTheLimit() throws Exception {
         limit(5, 1_000_000);

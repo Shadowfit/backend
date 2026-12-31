@@ -1,10 +1,10 @@
 package com.shadowfit.service.llm;
 
 import com.shadowfit.repository.llm.LlmDailyUsageRepository;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -16,32 +16,44 @@ import java.time.LocalDate;
  * 상한에 닿는 순간 진행 중이던 호출만큼은 넘을 수 있다.
  */
 @Component
-@RequiredArgsConstructor
 public class LlmBudget {
 
     private final LlmDailyUsageRepository repository;
     private final LlmProperties properties;
     private final Clock clock;
+    private final TransactionTemplate tx;
 
-    /** @return 오늘 몫이 남아 한 건을 잡았으면 true */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public LlmBudget(LlmDailyUsageRepository repository, LlmProperties properties, Clock clock, PlatformTransactionManager txManager) {
+        this.repository = repository;
+        this.properties = properties;
+        this.clock = clock;
+        this.tx = new TransactionTemplate(txManager);
+        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /**
+     * 문장마다 트랜잭션을 따로 연다. 한 트랜잭션으로 묶으면 오늘 행이 없을 때의 UPDATE 가 빈자리를 잠근 채 INSERT 로 넘어가,
+     * 그날 첫 호출이 동시에 오면 서로 기다리다 교착이 난다(CI 에서 재현, 2026-12-31).
+     *
+     * @return 오늘 몫이 남아 한 건을 잡았으면 true
+     */
     public boolean tryReserveCall() {
         LocalDate today = LocalDate.now(clock);
         if (reserve(today)) {
             return true;
         }
         // 0행이면 상한에 닿았거나 오늘 행이 아직 없다. 행을 만들어 보고 한 번만 더 잡는다.
-        repository.insertIfAbsent(today);
+        tx.executeWithoutResult(s -> repository.insertIfAbsent(today));
         return reserve(today);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void addCost(long microUsd) {
-        repository.addCost(LocalDate.now(clock), microUsd);
+        tx.executeWithoutResult(s -> repository.addCost(LocalDate.now(clock), microUsd));
     }
 
     private boolean reserve(LocalDate today) {
         LlmProperties.Budget limit = properties.getBudget();
-        return repository.reserveCall(today, limit.getDailyCalls(), limit.getDailyCostMicroUsd()) > 0;
+        return Boolean.TRUE.equals(tx.execute(
+                s -> repository.reserveCall(today, limit.getDailyCalls(), limit.getDailyCostMicroUsd()) > 0));
     }
 }
