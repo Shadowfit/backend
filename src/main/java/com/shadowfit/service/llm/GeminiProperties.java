@@ -1,9 +1,11 @@
-package com.shadowfit.service.report.llm;
+package com.shadowfit.service.llm;
 
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
 
 /** {@code llm.gemini.*} — 값의 근거는 application.yml 주석. */
 @Component
@@ -21,6 +23,11 @@ public class GeminiProperties {
     private String model = "gemini-3.5-flash-lite";
 
     private int timeoutSeconds = 10;
+
+    /** 100만 토큰당 달러 — 모델을 바꾸면 같이 바꾼다. 비용 지표와 하루 상한이 이 값으로 계산된다. */
+    private BigDecimal inputUsdPerMillion = new BigDecimal("0.30");
+
+    private BigDecimal outputUsdPerMillion = new BigDecimal("2.50");
 
     public boolean isEnabled() {
         return apiKey != null && !apiKey.isBlank();

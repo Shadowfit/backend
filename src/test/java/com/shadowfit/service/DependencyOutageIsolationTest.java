@@ -16,9 +16,10 @@ import com.shadowfit.service.member.PasswordResetMailer;
 import com.shadowfit.service.notification.push.PushDispatchStore;
 import com.shadowfit.service.notification.push.PushOutboxPublisher;
 import com.shadowfit.service.notification.push.PushTarget;
-import com.shadowfit.service.report.llm.GeminiClient;
-import com.shadowfit.service.report.llm.GeminiProperties;
-import com.shadowfit.service.report.llm.GeminiTransportException;
+import com.shadowfit.service.llm.GeminiClient;
+import com.shadowfit.service.llm.GeminiProperties;
+import com.shadowfit.service.llm.LlmRequest;
+import com.shadowfit.service.llm.LlmTransportException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -163,8 +164,8 @@ class DependencyOutageIsolationTest {
         GeminiClient client = new GeminiClient(RestClient.builder().requestFactory(factory).build(), properties,
                 CircuitBreakerRegistry.ofDefaults());
 
-        assertThatThrownBy(() -> client.generate("지시", "{}", Map.of("type", "OBJECT"), 0.2))
-                .isInstanceOf(GeminiTransportException.class);
+        assertThatThrownBy(() -> client.generate(new LlmRequest("지시", "{}", Map.of("type", "object"), 0.2)))
+                .isInstanceOf(LlmTransportException.class);
     }
 
     private static long millisSince(long from) {

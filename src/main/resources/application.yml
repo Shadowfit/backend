@@ -499,7 +499,7 @@ resilience4j:
       gemini:
         baseConfig: default
         ignoreExceptions:
-          - com.shadowfit.service.report.llm.GeminiRejectedException
+          - com.shadowfit.service.llm.LlmRejectedException
 
 # [8] Expo Push (social-cheer-and-group-feed.md §3-C c 하위 ①, §4-3 ⑥·⑧)
 # 알림 행 → 아웃박스 → 이 URL 로 POST. Expo 가 FCM/APNs 로 중계한다.
@@ -519,6 +519,15 @@ push:
 # [9] 주간 리포트 LLM 문장 — Gemini (report-generation-llm.md §7 ③ Gemini 무료 티어, §14, 2026-09-14 사용자 결정)
 # 숫자의 원천은 loadtest/results/gemini-latency-2026-09-14/README.md — 실측(baseline)과 약속(threshold)을 아래에 가른다.
 llm:
+  # 어느 제공자를 부르나(#1680). 지금 있는 것은 gemini 하나. 바꾸면 그 제공자의 timeout 이 아래 outbox.weekly-report 의
+  # «batch × timeout ≤ lease 의 절반» 을 지키는지도 같이 본다.
+  provider: ${LLM_PROVIDER:gemini}
+  # 하루 상한(서울 날짜, 서비스 전체 합). 닿으면 부르지 않고 템플릿 문장으로 내려간다.
+  # 두 값은 Claude 선택(사용자 미확정)이다. 근거: 회원 1,000명이 한 주에 한 번이면 하루 평균 약 150건, 1건 약 0.001달러
+  # (docs/legal/external-processors.md §4 의 가정). 월요일에 몰리는 것과 재시도를 보고 넉넉히 잡았다.
+  budget:
+    daily-calls: ${LLM_DAILY_CALLS:500}
+    daily-cost-micro-usd: ${LLM_DAILY_COST_MICRO_USD:1000000} # 100만분의 1달러 — 1000000 = 1달러
   gemini:
     # 비어 있으면 LLM 을 안 부르고 조회는 행 없이 TEMPLATE_FALLBACK 으로 답한다. 서비스는 그대로 선다(§9).
     api-key: ${GEMINI_API_KEY:}
@@ -527,6 +536,9 @@ llm:
     # 3.8-flash 11회 전부 503 / 2.5-flash-lite 404(신규 사용자 불가). 이 작업(숫자 십수 개 → 3문장)은 thinking 이
     # 필요 없다 — flash-lite 로 (사용자 결정 2026-09-14). 모델을 바꾸면 아래 timeout·lease 를 그 모델의 max 로 다시 유도할 것.
     model: gemini-3.5-flash-lite
+    # 100만 토큰당 달러(공식 가격표 2026-12-30, external-processors.md §4). 모델을 바꾸면 같이 바꾼다.
+    input-usd-per-million: 0.30
+    output-usd-per-million: 2.50
     # 약속(threshold). 실측 max 1.66s 의 6배 — «여유 배수» 자체는 근거 없는 숫자다. 이 값의 실제 의미는 제약 쪽이다:
     # lease 60s 의 절반(30s) 안에 batch 3 × timeout 10s 가 들어와야 회수·중복 호출이 안 난다(아래 outbox.weekly-report).
     timeout-seconds: 10
