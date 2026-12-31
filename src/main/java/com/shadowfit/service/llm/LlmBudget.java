@@ -1,6 +1,8 @@
 package com.shadowfit.service.llm;
 
+import com.shadowfit.global.db.MySqlDeadlock;
 import com.shadowfit.repository.llm.LlmDailyUsageRepository;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -18,6 +20,9 @@ import java.time.LocalDate;
 @Component
 public class LlmBudget {
 
+    /** Claude 선택(사용자 미확정). */
+    static final int MAX_RETRIES = 5;
+
     private final LlmDailyUsageRepository repository;
     private final LlmProperties properties;
     private final Clock clock;
@@ -32,12 +37,24 @@ public class LlmBudget {
     }
 
     /**
-     * 문장마다 트랜잭션을 따로 연다. 한 트랜잭션으로 묶으면 오늘 행이 없을 때의 UPDATE 가 빈자리를 잠근 채 INSERT 로 넘어가,
-     * 그날 첫 호출이 동시에 오면 서로 기다리다 교착이 난다(CI 에서 재현, 2026-12-31).
+     * 그날 첫 호출이 동시에 오면 오늘 행을 만드는 INSERT 끼리 교착이 날 수 있다. 되돌려졌으면 처음부터 다시 한다 —
+     * 교착에는 늘 이긴 쪽이 있어 다시 할 때는 대개 행이 있다. 문장마다 트랜잭션을 따로 여는 것도 교착을 줄이려는 것이다.
      *
      * @return 오늘 몫이 남아 한 건을 잡았으면 true
      */
     public boolean tryReserveCall() {
+        for (int retry = 0; ; retry++) {
+            try {
+                return reserveOrCreate();
+            } catch (PessimisticLockingFailureException e) {
+                if (retry >= MAX_RETRIES || !MySqlDeadlock.isCauseOf(e)) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private boolean reserveOrCreate() {
         LocalDate today = LocalDate.now(clock);
         if (reserve(today)) {
             return true;
