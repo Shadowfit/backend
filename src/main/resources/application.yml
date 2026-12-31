@@ -543,6 +543,12 @@ llm:
     # lease 60s 의 절반(30s) 안에 batch 3 × timeout 10s 가 들어와야 회수·중복 호출이 안 난다(아래 outbox.weekly-report).
     timeout-seconds: 10
 
+# [9-1] 내 기록에 묻기 (#1684, docs/decisions/record-question.md) — 켜면 회원이 쓴 질문이 LLM 회사로 나간다.
+# 처리방침 5절을 고치고 #1513 을 정하기 전에는 켜지 않는다. LLM 키가 없으면 켜도 꺼진 것과 같다.
+record-question:
+  enabled: ${RECORD_QUESTION_ENABLED:false}
+  per-member-daily: ${RECORD_QUESTION_PER_MEMBER_DAILY:10} # Claude 선택(사용자 미확정)
+
 outbox:
   # 기본 차선(STOP_ANALYSIS·REATTACH·SESSION_COMPLETED·PURGE_MEMBER_DATA)은 코드 기본값(lease 60s·batch 20·max-retry 10·backoff ≤300s)
   # 그대로 — 여기 안 적는 건 값을 안 바꿨다는 뜻이다(OutboxLaneConfig·OutboxPublisher).

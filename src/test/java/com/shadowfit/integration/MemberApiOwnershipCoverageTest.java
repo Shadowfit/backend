@@ -109,7 +109,7 @@ class MemberApiOwnershipCoverageTest {
                 "POST /goals", "GET /goals",
                 "POST /groups", "POST /groups/join", "GET /groups/mine", "GET /invitations/mine",
                 "POST /inquiries", "GET /inquiries", "GET /inquiries/unread-count", "POST /inquiries/read",
-                "GET /blocks",
+                "GET /blocks", "GET /record-questions", "POST /record-questions",
                 "GET /notifications", "GET /notifications/unread-count",
                 "GET /patterns/periodicity", "GET /patterns/intensity-trend", "GET /patterns/consistency",
                 "GET /preferences/tts", "PATCH /preferences/tts",
