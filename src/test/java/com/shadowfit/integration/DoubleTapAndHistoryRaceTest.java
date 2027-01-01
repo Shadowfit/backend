@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.*;
  * 동시 요청·프록시·실제 SQL 이 있어야 드러나는 버그의 회귀 테스트 — 실제 MySQL, 클래스 단위 {@code @Transactional} 없음
  * (이유는 {@link SessionAndGroupIntegrityRaceTest}).
  */
-@SpringBootTest(properties = {"scheduling.enabled=false"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @ActiveProfiles("race")
 class DoubleTapAndHistoryRaceTest extends MySqlContainerSupport {
 

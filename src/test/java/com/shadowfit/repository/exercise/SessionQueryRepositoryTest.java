@@ -309,6 +309,29 @@ class SessionQueryRepositoryTest {
             assertThat(firstPage).doesNotContainAnyElementsOf(secondPage);
         }
 
+        @Test
+        @DisplayName("시작시각이 모두 같아도 쪽을 넘기며 한 번씩만 나오고, 조인한 이름이 제 세션에 붙는다")
+        void sameStartTime_eachRowOnce() {
+            Member hong = saveMember("hong", "hong@t.com");
+            Member kim = saveMember("kim", "kim@t.com");
+            for (int i = 0; i < 7; i++) {
+                saveSession(i % 2 == 0 ? hong : kim, squat, DAY.atTime(9, 0), Status.COMPLETED, i, "70.00");
+            }
+
+            for (Status status : new Status[]{null, Status.COMPLETED}) {
+                List<AdminSessionListItemDto> all = new java.util.ArrayList<>();
+                for (int page = 0; page < 4; page++) {
+                    all.addAll(sessionQueryRepository.searchForAdmin(
+                            new AdminSessionSearchCondition(status, null, null, null, null),
+                            AdminSessionSortKey.START_TIME, false, page, 3).content());
+                }
+                assertThat(all).extracting(AdminSessionListItemDto::totalReps)
+                        .containsExactlyInAnyOrder(0, 1, 2, 3, 4, 5, 6);
+                assertThat(all).allSatisfy(item -> assertThat(item.username())
+                        .isEqualTo(item.totalReps() % 2 == 0 ? "hong" : "kim"));
+            }
+        }
+
         private List<Long> idsOf(int page) {
             return sessionQueryRepository
                     .searchForAdmin(emptyCondition(), AdminSessionSortKey.AVG_SYNC_RATE, false, page, 3)

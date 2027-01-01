@@ -4,6 +4,8 @@ import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.core.types.dsl.Expressions;
+import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQuery;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.shadowfit.dto.admin.AdminSessionListItemDto;
@@ -20,6 +22,10 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
@@ -28,6 +34,13 @@ public class SessionQueryRepositoryImpl implements SessionQueryRepository {
     private static final QSession session = QSession.session;
     private static final QMember member = QMember.member;
     private static final QExercise exercise = QExercise.exercise;
+
+    /**
+     * 정렬용 {@code member_id}. {@code session.member.id} 를 {@code orderBy} 에 바로 넣으면 QueryDSL 이 {@code users} 를
+     * left join 으로 끼워 넣어 세션마다 회원을 찾는다(#1568 에서 0.9초 → 2.3초로 느려졌다).
+     */
+    private static final NumberExpression<Long> SESSION_MEMBER_ID =
+            Expressions.numberTemplate(Long.class, "{0}.member.id", session);
 
     private final JPAQueryFactory queryFactory;
 
@@ -39,7 +52,27 @@ public class SessionQueryRepositoryImpl implements SessionQueryRepository {
             int page,
             int size
     ) {
-        List<AdminSessionListItemDto> content = queryFactory
+        // 번호만 먼저 고른다 — 한 번에 조인하면 건너뛸 행까지 모두 회원을 찾아본 뒤 버려서 뒤쪽 쪽이 수 초 걸렸다(#1568).
+        JPAQuery<Long> idQuery = queryFactory.select(session.id).from(session);
+        if (StringUtils.hasText(condition.keyword())) {
+            idQuery.join(session.member, member);
+        }
+        List<Long> ids = idQuery
+                .where(whereOf(condition))
+                .orderBy(orderOf(sortKey, ascending, condition.status() != null))
+                .offset((long) page * size)
+                .limit(size)
+                .fetch();
+
+        return PageResponse.of(itemsOf(ids), page, size, countOf(condition));
+    }
+
+    /** 고른 세션에만 회원명·운동명을 붙인다. {@code IN} 은 순서를 지키지 않으므로 {@code ids} 순서로 되돌린다. */
+    private List<AdminSessionListItemDto> itemsOf(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, AdminSessionListItemDto> byId = queryFactory
                 .select(Projections.constructor(AdminSessionListItemDto.class,
                         session.id,
                         member.id,
@@ -52,18 +85,14 @@ public class SessionQueryRepositoryImpl implements SessionQueryRepository {
                         session.totalReps,
                         session.avgSyncRate))
                 .from(session)
-                // 둘 다 inner join 이다 — member_id·exercise_id 가 NOT NULL 이라 짝이 없는 세션이
-                // 존재할 수 없다. left join 으로 두면 옵티마이저가 조인 순서를 바꿀 여지가 줄어드는
-                // 대신 얻는 것이 없다.
+                // 둘 다 inner join 이다 — member_id·exercise_id 가 NOT NULL 이라 짝이 없는 세션이 존재할 수 없다.
                 .join(session.member, member)
                 .join(session.exercise, exercise)
-                .where(whereOf(condition))
-                .orderBy(orderOf(sortKey, ascending))
-                .offset((long) page * size)
-                .limit(size)
-                .fetch();
-
-        return PageResponse.of(content, page, size, countOf(condition));
+                .where(session.id.in(ids))
+                .fetch().stream()
+                .collect(Collectors.toMap(AdminSessionListItemDto::id, Function.identity()));
+        // 두 조회 사이에 지워진 세션은 빠진다.
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
     }
 
     /**
@@ -203,8 +232,12 @@ public class SessionQueryRepositoryImpl implements SessionQueryRepository {
      * 않아서, 그대로 두면 페이지 경계에서 같은 행이 두 번 나오거나 빠진다. 세션은 회원보다
      * 동점이 흔하다 — {@code totalReps} 는 정수라 값이 겹치기 쉽고, {@code avgSyncRate} 는
      * 분석 전이면 전부 null 이라 <b>한 덩어리로 동점</b>이 된다.
+     *
+     * <p>시작시각 정렬은 동점을 인덱스에 든 순서로 가른다. 상태를 걸면 {@code (status, start_time)}, 안 걸면
+     * {@code (start_time, member_id)} 를 읽는데, 뒤쪽은 회원 번호가 사이에 끼어 {@code start_time, id} 로 정렬하면
+     * 인덱스 순서를 못 쓰고 전체를 정렬한다(#1568).
      */
-    private OrderSpecifier<?>[] orderOf(AdminSessionSortKey sortKey, boolean ascending) {
+    private OrderSpecifier<?>[] orderOf(AdminSessionSortKey sortKey, boolean ascending, boolean statusFiltered) {
         Order direction = ascending ? Order.ASC : Order.DESC;
         AdminSessionSortKey key = sortKey == null ? AdminSessionSortKey.START_TIME : sortKey;
 
@@ -213,6 +246,9 @@ public class SessionQueryRepositoryImpl implements SessionQueryRepository {
             case AVG_SYNC_RATE -> new OrderSpecifier<>(direction, session.avgSyncRate);
             case TOTAL_REPS -> new OrderSpecifier<>(direction, session.totalReps);
         };
-        return new OrderSpecifier<?>[]{primary, new OrderSpecifier<>(direction, session.id)};
+        OrderSpecifier<?> last = new OrderSpecifier<>(direction, session.id);
+        return key == AdminSessionSortKey.START_TIME && !statusFiltered
+                ? new OrderSpecifier<?>[]{primary, new OrderSpecifier<>(direction, SESSION_MEMBER_ID), last}
+                : new OrderSpecifier<?>[]{primary, last};
     }
 }

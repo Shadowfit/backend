@@ -1,10 +1,9 @@
 package com.shadowfit.service.exercise;
 import com.shadowfit.repository.exercise.ExerciseReferenceReader;
-import com.shadowfit.global.rpc.RpcException;
-import com.shadowfit.global.rpc.RpcStatus;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.SessionMetrics;
+import com.shadowfit.grpc.ExerciseServiceGrpc;
 import com.shadowfit.grpc.ReattachRequest;
 import com.shadowfit.grpc.ReattachResponse;
 import com.shadowfit.model.exercise.Exercise;
@@ -16,6 +15,8 @@ import com.shadowfit.repository.exercise.RejectedAttemptRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.grpc.Status.Code;
+import io.grpc.StatusRuntimeException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,7 +56,7 @@ class ReattachFailurePathTest {
     @Mock private RejectedAttemptRepository rejectedAttemptRepository;
     private final SessionMetrics metrics = new SessionMetrics(new SimpleMeterRegistry());
     private CircuitBreakerRegistry circuitBreakerRegistry;
-    private AiStub blockingStub;
+    private ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub;
     private SessionReattachService service;
     private static final Long SESSION_ID = 42L;
     private static final Long MEMBER_ID = 7L;
@@ -63,7 +64,9 @@ class ReattachFailurePathTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults();
-        blockingStub = mock(AiStub.class);
+        blockingStub = mock(ExerciseServiceGrpc.ExerciseServiceBlockingStub.class);
+        when(blockingStub.withInterceptors(any(io.grpc.ClientInterceptor[].class))).thenReturn(blockingStub);
+        when(blockingStub.withDeadlineAfter(anyLong(), any())).thenReturn(blockingStub);
         // reattachSession 의 DB 작업은 별도 빈 ReattachRequestBuilder 가 갖는다(이슈 #76, #175).
         // 여기 mock 들(sessionService/poseDataRepository/referenceRepository)을 그대로 넣은
         // 실제 인스턴스를 조립해서 넘긴다 — 트랜잭션 경계는 단위 테스트의 관심사가 아니고,
@@ -72,7 +75,7 @@ class ReattachFailurePathTest {
                 new ReattachRequestBuilder(sessionService, poseDataRepository, referenceReader,
                         rejectedAttemptRepository);
         service = new SessionReattachService(reattachRequestBuilder, mock(ReattachQueue.class), metrics,
-                new AiWorkers(AiChannelPool.ofStubs("localhost:8000", 1, List.of(blockingStub)), circuitBreakerRegistry, sessionRepository));
+                new AiWorkers(AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(), List.of(blockingStub)), circuitBreakerRegistry, sessionRepository));
         when(sessionService.findReattachableSession(SESSION_ID, MEMBER_ID)).thenReturn(session());
         when(poseDataRepository.findMaxRepNumberBySessionId(eq(SESSION_ID), any())).thenReturn(3);
         when(referenceReader.read(anyLong())).thenReturn(List.of());
@@ -102,7 +105,7 @@ class ReattachFailurePathTest {
     @DisplayName("gRPC 통신 장애 → 503, 세션은 FAILED 로 바뀌지 않는다")
     void gRPC장애_503_세션보존() {
         when(blockingStub.reattachAnalysis(any(ReattachRequest.class)))
-                .thenThrow(new RpcException(RpcStatus.UNAVAILABLE, "test"));
+                .thenThrow(new StatusRuntimeException(io.grpc.Status.UNAVAILABLE));
         assertThatThrownBy(() -> service.reattachSession(SESSION_ID, MEMBER_ID))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.SESSION_REATTACH_UNAVAILABLE);

@@ -28,6 +28,7 @@ repositories {
 // gRPC·protobuf 는 Boot BOM(4.2.1: 1.84.1·4.36.2)이 아니라 우리 값으로 맞춘다. 직접 적은 모듈만 올리면 grpc-core 같은
 // 전이 의존성이 BOM 값으로 남아 버전이 섞인다. 아래 dependencies 의 grpcVersion·protobufVersion 도 이 값을 읽는다.
 // Claude 선택(사용자 미확정, 2026-12-24): BOM 으로 내리지 않고 이전 전에 쓰던 버전을 유지한다.
+ext['grpc-java.version'] = '1.86.0'
 ext['protobuf-java.version'] = '4.37.1'
 
 dependencies {
@@ -120,12 +121,19 @@ dependencies {
 	developmentOnly 'org.springframework.boot:spring-boot-devtools'
 
 	// --- gRPC & Protobuf (버전 정합성 해결) ---
+	def grpcVersion = project.ext['grpc-java.version']
 	def protobufVersion = project.ext['protobuf-java.version']
 
 	// Spring 공식 스타터(Boot 4.1 부터 Boot 에 포함). 예전 net.devh 는 2024-04 뒤 배포가 없어 바꿨다
 	// 아래에 적은 shaded 판 하나만 쓴다 — 스타터의 grpc-netty 까지 두면 Netty 가 두 벌 실리고 보안 알림도 늘어난다.
+	implementation('org.springframework.boot:spring-boot-starter-grpc-server') { exclude group: 'io.grpc', module: 'grpc-netty' }
+	implementation('org.springframework.boot:spring-boot-starter-grpc-client') { exclude group: 'io.grpc', module: 'grpc-netty' }
 
 	// 핵심 클래스들 (GeneratedMessageV3 등을 포함함)
+	implementation "io.grpc:grpc-netty-shaded:${grpcVersion}"
+	implementation "io.grpc:grpc-protobuf:${grpcVersion}"
+	implementation "io.grpc:grpc-stub:${grpcVersion}"
+	implementation "io.grpc:grpc-services:${grpcVersion}"
 
 	// 유틸리티 (Timestamps 사용을 위해 필수!)
 	implementation "com.google.protobuf:protobuf-java:${protobufVersion}"
@@ -169,6 +177,17 @@ protobuf {
 	protoc {
 		artifact = "com.google.protobuf:protoc:4.37.1"
 	}
+	plugins {
+		grpc {
+			artifact = "io.grpc:protoc-gen-grpc-java:1.86.0"
+		}
+	}
+	generateProtoTasks {
+		all()*.plugins {
+			// 이 중괄호 안에 아무것도 없어도 이 블록 자체가 'grpc' 파일을 만들라고 명령하는 겁니다.
+			grpc {}
+		}
+	}
 }
 
 sourceSets {
@@ -183,6 +202,7 @@ sourceSets {
 			// 하드코딩된 문자열 대신, generateProto 태스크가 만든 결과물 경로를 직접 참조합니다.
 			srcDirs 'src/main/java'
 			srcDirs 'build/generated/source/proto/main/java'
+			srcDirs 'build/generated/source/proto/main/grpc'
 		}
 	}
 }
