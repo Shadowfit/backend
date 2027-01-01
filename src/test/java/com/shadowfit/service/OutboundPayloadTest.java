@@ -10,8 +10,9 @@ import com.shadowfit.service.notification.push.ExpoPushProperties;
 import com.shadowfit.service.notification.push.PushDispatchService;
 import com.shadowfit.service.notification.push.PushDispatchStore;
 import com.shadowfit.service.notification.push.PushTarget;
-import com.shadowfit.service.report.llm.GeminiClient;
-import com.shadowfit.service.report.llm.GeminiProperties;
+import com.shadowfit.service.llm.GeminiClient;
+import com.shadowfit.service.llm.GeminiProperties;
+import com.shadowfit.service.recordquestion.RecordQuestionPrompt;
 import com.shadowfit.service.report.llm.WeeklyReportPrompt;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.DisplayName;
@@ -60,10 +61,11 @@ class OutboundPayloadTest {
                 List.of(new RepCurvePointDto(1, new BigDecimal("78.2"), 4)), List.of(new WorstRepFrequencyDto(4, 2)));
 
         new GeminiClient(builder.build(), properties, CircuitBreakerRegistry.ofDefaults())
-                .generate(prompt.systemInstruction(), prompt.userText(), prompt.responseSchema(), WeeklyReportPrompt.TEMPERATURE);
+                .generate(prompt.toRequest());
 
         JsonNode body = mapper.readTree(sent.get());
         assertThat(body.propertyNames()).containsExactlyInAnyOrder("systemInstruction", "contents", "generationConfig");
+        assertThat(body.at("/generationConfig/responseSchema/properties/cited_metrics/items/type").asString()).isEqualTo("OBJECT");
         JsonNode input = mapper.readTree(body.at("/contents/0/parts/0/text").asString());
         assertThat(input.propertyNames()).containsExactlyInAnyOrder(
                 "기간", "이번 주", "지난주", "회차별 평균 싱크로율(rep 곡선)", "세션마다 가장 낮았던 회차의 분포", "템플릿 문장");
@@ -71,6 +73,23 @@ class OutboundPayloadTest {
                 .containsExactlyInAnyOrder("완료한 세션 수", "총 rep 수", "싱크로율", "운동한 날 수");
         assertThat(input.at("/회차별 평균 싱크로율(rep 곡선)/0").propertyNames())
                 .containsExactlyInAnyOrder("회차", "평균 싱크로율", "표본 수");
+    }
+
+    @Test
+    @DisplayName("Gemini, 내 기록에 묻기 — 회원이 쓴 질문 한 줄뿐. 운동 기록도 회원을 가리키는 칸도 없다")
+    void geminiRecordQuestion() {
+        answerWith("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"{}\"}]},\"finishReason\":\"STOP\"}]}");
+        GeminiProperties properties = new GeminiProperties();
+        properties.setApiKey("test-key");
+
+        new GeminiClient(builder.build(), properties, CircuitBreakerRegistry.ofDefaults())
+                .generate(RecordQuestionPrompt.request("이번 주에 몇 번 했어?"));
+
+        JsonNode body = mapper.readTree(sent.get());
+        assertThat(body.propertyNames()).containsExactlyInAnyOrder("systemInstruction", "contents", "generationConfig");
+        JsonNode input = mapper.readTree(body.at("/contents/0/parts/0/text").asString());
+        assertThat(input.propertyNames()).containsExactly("질문");
+        assertThat(input.get("질문").asString()).isEqualTo("이번 주에 몇 번 했어?");
     }
 
     @Test

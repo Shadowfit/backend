@@ -1,6 +1,7 @@
 package com.shadowfit.service.report.llm;
 
 import com.shadowfit.global.security.config.JacksonConfig;
+import com.shadowfit.service.llm.LlmRequest;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.shadowfit.dto.report.weekly.RepCurvePointDto;
@@ -65,18 +66,18 @@ public final class WeeklyReportPrompt {
             싱크로율이 null 인 주가 있다. (1)에서 싱크로율은 지난주와 비교하지 않고 오르내렸다고 하지 않는다. 총 rep 수만 비교한다.
             """;
 
-    /** Gemini responseSchema — 출력 형식을 강제한다. 파싱 실패 = 검증 실패. */
+    /** 표준 JSON 스키마 — 출력 형식을 강제한다. 파싱 실패 = 검증 실패. */
     static final Map<String, Object> RESPONSE_SCHEMA = Map.of(
-            "type", "OBJECT",
+            "type", "object",
             "properties", Map.of(
-                    "summary", Map.of("type", "STRING"),
+                    "summary", Map.of("type", "string"),
                     "cited_metrics", Map.of(
-                            "type", "ARRAY",
+                            "type", "array",
                             "items", Map.of(
-                                    "type", "OBJECT",
+                                    "type", "object",
                                     "properties", Map.of(
-                                            "name", Map.of("type", "STRING"),
-                                            "value", Map.of("type", "NUMBER")),
+                                            "name", Map.of("type", "string"),
+                                            "value", Map.of("type", "number")),
                                     "required", List.of("name", "value")))),
             "required", List.of("summary", "cited_metrics"));
 
@@ -172,6 +173,10 @@ public final class WeeklyReportPrompt {
 
     public Map<String, Object> responseSchema() {
         return RESPONSE_SCHEMA;
+    }
+
+    public LlmRequest toRequest() {
+        return new LlmRequest(systemInstruction, userText, RESPONSE_SCHEMA, TEMPERATURE);
     }
 
     public Set<BigDecimal> allowedNumbers() {

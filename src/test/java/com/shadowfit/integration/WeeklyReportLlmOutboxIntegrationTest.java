@@ -17,11 +17,11 @@ import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.repository.report.WeeklyReportRepository;
 import com.shadowfit.service.dispatch.OutboxPublisher;
+import com.shadowfit.service.llm.LlmGateway;
+import com.shadowfit.service.llm.LlmResult;
+import com.shadowfit.service.llm.LlmTransportException;
 import com.shadowfit.service.report.WeeklySummaryService;
-import com.shadowfit.service.report.llm.GeminiClient;
 import com.shadowfit.service.report.llm.WeeklyReportPrompt;
-import com.shadowfit.service.report.llm.GeminiResult;
-import com.shadowfit.service.report.llm.GeminiTransportException;
 import com.shadowfit.service.report.llm.WeeklyReportOutboxPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +43,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -58,7 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 조회 → PENDING 행 + 아웃박스 → 주간 리포트 차선 발행기 → Gemini(mock) → 검증 → 행 종료 → 재조회.
  * (report-generation-llm.md §14-2 B-a+a-1, §5-2 안 A, §9)
  *
- * <p>바깥 세계만 가짜: Gemini = {@link GeminiClient} mock. 집계({@link WeeklySummaryService})도 mock 인 이유는
+ * <p>바깥 세계만 가짜: Gemini = {@link LlmGateway} mock. 집계({@link WeeklySummaryService})도 mock 인 이유는
  * B층이 {@code JSON_TABLE} 이라 H2 에서 원리상 못 도는 것(18-testing-guide §2.4) — 그 쿼리는 race 프로파일 몫이고,
  * 여기서 묻는 것은 «이음새» 다: 행·아웃박스·차선 분리·검증·폴백·멱등.
  */
@@ -80,7 +79,7 @@ class WeeklyReportLlmOutboxIntegrationTest {
     @Autowired private WeeklyReportOutboxPublisher reportPublisher;
     @Autowired private com.shadowfit.service.report.llm.WeeklyReportStore store;
 
-    @MockitoBean private GeminiClient gemini;
+    @MockitoBean private LlmGateway gemini;
     @MockitoBean private WeeklySummaryService weeklySummaryService;
 
     private Member me;
@@ -124,13 +123,43 @@ class WeeklyReportLlmOutboxIntegrationTest {
         assertThat(events.get(0).getEventType()).isEqualTo(OutboxEventType.GENERATE_WEEKLY_REPORT);
         assertThat(events.get(0).getAggregateType()).isEqualTo(OutboxEvent.AGGREGATE_TYPE_WEEKLY_REPORT);
         assertThat(events.get(0).getAggregateId()).isEqualTo(rows.get(0).getId());
-        verify(gemini, never()).generate(anyString(), anyString(), any(), anyDouble());
+        verify(gemini, never()).generate(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("LLM 이 꺼져 있으면 «준비 중» 이라 답하지 않고 행·아웃박스도 안 만든다. 켜면 그 주를 그때 예약한다")
+    void llmDisabled_neverPending() throws Exception {
+        when(gemini.isEnabled()).thenReturn(false);
+        read().andExpect(status().isOk())
+                .andExpect(jsonPath("$.aiSummarySource").value("TEMPLATE_FALLBACK"))
+                .andExpect(jsonPath("$.aiSummary").doesNotExist())
+                .andExpect(jsonPath("$.summary.sentences[0]").value("이번 주 3일 동안 4번 운동했어요."));
+        assertThat(weeklyReportRepository.findAll()).isEmpty();
+        assertThat(outboxRepository.findAll()).isEmpty();
+
+        when(gemini.isEnabled()).thenReturn(true);
+        read().andExpect(jsonPath("$.aiSummarySource").value("PENDING"));
+
+        // 예약해 둔 뒤 끈 경우 — 행은 아직 PENDING 이어도 화면에는 «준비 중» 이 나가지 않는다
+        when(gemini.isEnabled()).thenReturn(false);
+        read().andExpect(jsonPath("$.aiSummarySource").value("TEMPLATE_FALLBACK"));
+    }
+
+    @Test
+    @DisplayName("꺼도 이미 만든 총평은 그대로 보여 준다")
+    void llmDisabled_keepsFinishedSummary() throws Exception {
+        read();
+        WeeklyReport row = weeklyReportRepository.findAll().get(0);
+        store.completeWithLlm(row.getId(), "지난 총평이에요.", "[]", "m", "v1");
+        when(gemini.isEnabled()).thenReturn(false);
+        read().andExpect(jsonPath("$.aiSummarySource").value("LLM"))
+                .andExpect(jsonPath("$.aiSummary").value("지난 총평이에요."));
     }
 
     @Test
     @DisplayName("기본 차선 발행기는 이 이벤트를 집지 않는다 — 주간 리포트 차선 tick 이 집어 LLM 문장을 저장하고 재조회에 실린다")
     void laneSeparation_thenLlmStored() throws Exception {
-        when(gemini.generate(anyString(), anyString(), any(), anyDouble())).thenReturn(new GeminiResult(
+        when(gemini.generate(anyString(), any())).thenReturn(new LlmResult(
                 "{\"summary\":\"41회에서 58회로 늘었지만 싱크로율은 74.8에서 71.4로 내려갔어요. 4회차 이후 내려가는 패턴이에요.\","
                         + "\"cited_metrics\":[{\"name\":\"총 rep 수\",\"value\":58},{\"name\":\"rep 가중 싱크로율\",\"value\":71.4}]}",
                 "gemini-3.5-flash-lite", 578, 150, "STOP"));
@@ -138,11 +167,11 @@ class WeeklyReportLlmOutboxIntegrationTest {
 
         defaultPublisher.dispatchPending();
         assertThat(outboxRepository.findAll().get(0).getStatus()).as("기본 차선은 안 집는다").isEqualTo(OutboxStatus.PENDING);
-        verify(gemini, never()).generate(anyString(), anyString(), any(), anyDouble());
+        verify(gemini, never()).generate(anyString(), any());
 
         reportPublisher.dispatchPending();
         assertThat(outboxRepository.findAll().get(0).getStatus()).isEqualTo(OutboxStatus.SENT);
-        verify(gemini, times(1)).generate(anyString(), anyString(), any(), anyDouble());
+        verify(gemini, times(1)).generate(anyString(), any());
         WeeklyReport row = weeklyReportRepository.findAll().get(0);
         assertThat(row.getSummarySource()).isEqualTo(WeeklyReportSource.LLM);
         assertThat(row.getGenerationModel()).isEqualTo("gemini-3.5-flash-lite");
@@ -156,7 +185,7 @@ class WeeklyReportLlmOutboxIntegrationTest {
 
         // 다시 tick 이 돌아도(회수분 시뮬레이션) 호출이 늘지 않는다 — 종료 상태 행은 멱등
         reportPublisher.dispatchPending();
-        verify(gemini, times(1)).generate(anyString(), anyString(), any(), anyDouble());
+        verify(gemini, times(1)).generate(anyString(), any());
 
         // 종료 상태 전이는 «PENDING 일 때만» — 다른 발행기가 뒤늦게 폴백을 쓰려 해도 0행, LLM 결과가 덮이지 않는다
         assertThat(store.fallBack(row.getId(), "late-loser", "x", "v1")).isFalse();
@@ -166,7 +195,7 @@ class WeeklyReportLlmOutboxIntegrationTest {
     @Test
     @DisplayName("검증에 걸린 출력(없는 숫자)은 저장하지 않고 TEMPLATE_FALLBACK — 응답은 템플릿 문장만, 재호출 없음")
     void invalidOutput_fallsBack() throws Exception {
-        when(gemini.generate(anyString(), anyString(), any(), anyDouble())).thenReturn(new GeminiResult(
+        when(gemini.generate(anyString(), any())).thenReturn(new LlmResult(
                 "{\"summary\":\"rep 가 41.5% 늘었어요.\",\"cited_metrics\":[{\"name\":\"총 rep 수\",\"value\":58}]}",
                 "gemini-3.5-flash-lite", 578, 40, "STOP"));
         read();
@@ -181,14 +210,14 @@ class WeeklyReportLlmOutboxIntegrationTest {
         read().andExpect(jsonPath("$.aiSummarySource").value("TEMPLATE_FALLBACK"))
                 .andExpect(jsonPath("$.aiSummary").doesNotExist())
                 .andExpect(jsonPath("$.summary.sentences").isArray());
-        verify(gemini, times(1)).generate(anyString(), anyString(), any(), anyDouble());
+        verify(gemini, times(1)).generate(anyString(), any());
     }
 
     @Test
     @DisplayName("전송 실패(503)는 RETRY — 행은 PENDING 유지, 아웃박스는 백오프. 소진되면 발행기 훅이 exhausted 로 닫는다")
     void transportFailure_retries_thenExhaustedClosesRow() throws Exception {
-        when(gemini.generate(anyString(), anyString(), any(), anyDouble()))
-                .thenThrow(new GeminiTransportException("503 high demand", null));
+        when(gemini.generate(anyString(), any()))
+                .thenThrow(new LlmTransportException("503 high demand", null));
         read();
 
         reportPublisher.dispatchPending();

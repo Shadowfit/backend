@@ -237,6 +237,32 @@ class AttendanceServiceIntegrationTest {
                 .containsEntry(today, 1);
     }
 
+    /** 첫 기간은 31일, 둘째는 그 앞 62일(누적 93일) — 경계에서 하루씩 어긋나기 쉬워 양옆을 다 본다. */
+    @Test
+    @DisplayName("currentStreaks — 기간 경계(31·93일) 앞뒤와 미래·측정 안 됨·빈 날이 섞여도 단건과 같은 답")
+    void currentStreaks_matchesSingleAtWindowEdges() {
+        java.util.Map<Long, Integer> expected = new java.util.LinkedHashMap<>();
+        for (int days : new int[]{0, 1, 30, 31, 32, 92, 93, 94}) {
+            for (int anchor : new int[]{0, 1}) { // 오늘부터 / 어제부터
+                Member m = memberRepository.save(Member.builder()
+                        .email("edge-" + days + "-" + anchor + "@test.com").username("edge" + days + "_" + anchor)
+                        .password("dummy").selectedPersona(SelectedPersona.BEGINNER).role(UserRole.USER).build());
+                for (int i = 0; i < days; i++) {
+                    sessionOn(m, today.minusDays(anchor + i), Status.COMPLETED);
+                }
+                unmeasuredOn(m, today.minusDays(anchor + days)); // 구멍 — 출석이 아니다
+                sessionOn(m, today.minusDays(anchor + days + 1), Status.COMPLETED);
+                sessionOn(m, today.plusDays(1), Status.COMPLETED);
+                // 오늘 안 했고 어제가 구멍이면 0, 오늘이 구멍이면 어제(그 앞 세션)부터 세어 1
+                expected.put(m.getId(), days == 0 && anchor == 0 ? 1 : days);
+            }
+        }
+
+        assertThat(attendanceService.currentStreaks(expected.keySet(), today)).isEqualTo(expected);
+        expected.forEach((id, days) -> assertThat(attendanceService.currentStreak(id, today)).isEqualTo(days));
+        assertThat(attendanceService.currentStreaks(java.util.List.of(), today)).isEmpty();
+    }
+
     /**
      * 규칙은 한 곳이 아니라 셋(엔티티 {@code isMeasured}·JPQL·목록 DTO)에 있다 — 같은 입력에서 JPQL 쿼리와 자바 메서드가 같은 답을
      * 내는지 모든 조합으로 본다. 한쪽만 고치면 이 시험이 깨진다.

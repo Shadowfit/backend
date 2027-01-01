@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -43,7 +44,7 @@ import java.util.Set;
  * 건너뛴다. 두 번째 페이지부터는 커서가 기록 안쪽이라 술어가 있어도 range scan 이다. 미래 세션이 첫
  * 페이지를 채운 만큼은 더 읽는다 — 세션 생성 경로는 start_time 을 서버 현재 시각으로 박으므로
  * ({@code SessionService}) 미래 행은 시드·수동 적재에서나 생긴다.
- * 다중 회원 배치({@link #currentStreaks}, 실험용 후보 b)의 LATERAL 첫 페이지는 아직 술어를 쓴다.
+ * 여러 회원({@link #currentStreaks})은 커서 대신 기간을 넓혀 가며 한 번에 읽는다 — 하한이 있어 같은 문제가 없다.
  *
  * <p>«오늘 안 했으면 어제부터 센다»는 {@code PatternAnalysisService.calculateStreak} 와 같은 관대한
  * 규칙(08-30 confirm) — 아침에 열었다고 streak 이 끊긴 것처럼 보이지 않게. 다만 그쪽은 «최근 4주
@@ -55,9 +56,10 @@ import java.util.Set;
 public class AttendanceService {
 
     /**
-     * 한 번에 들고 오는 세션 시작 시각 수. 결과(streak)를 바꾸지 않고 왕복 횟수만 좌우하는 배치
-     * 크기다 — 임계값이 아니다. 하루 1세션이면 한 달치가 한 페이지라, 한 달 넘게 매일 한 사람만
-     * 두 번째 페이지를 읽는다.
+     * 처음에 들고 오는 양 — 단건은 세션 시작 시각 수, 여러 회원은 일수. 결과(streak)를 바꾸지 않고 왕복
+     * 횟수만 좌우하는 배치 크기다 — 임계값이 아니다. 하루 1세션이면 한 달치가 한 페이지라, 한 달 넘게 매일
+     * 한 사람만 두 번째를 읽는다. 둘째부터는 두 배씩 키운다: 고정하면 1년 연속 회원이 쿼리를 19번 냈다.
+     * 두 배라서 읽는 양은 여전히 streak 길이의 상수배다.
      */
     static final int FETCH_BATCH = 31;
 
@@ -118,14 +120,15 @@ public class AttendanceService {
         LocalDateTime horizon = today.plusDays(1).atStartOfDay();
         StreakWalk walk = new StreakWalk(today);
 
+        int size = FETCH_BATCH;
         // 첫 페이지는 상한 술어 없이(#761) — 술어가 전 범위를 덮으면 회원 세션 전부를 filesort 한다.
         List<LocalDateTime> page = sessionRepository.findLatestCompletedStartTimes(
-                memberId, Status.COMPLETED, PageRequest.of(0, FETCH_BATCH));
+                memberId, Status.COMPLETED, PageRequest.of(0, size));
         while (true) {
             // 미래 행은 여기서 건너뛴다. 페이지 크기 판정은 걸러내기 전 크기로 — 미래 행이 LIMIT 칸을
             // 차지했어도 «꽉 찼다» 면 그 뒤에 볼 행이 남아 있을 수 있다.
             List<LocalDateTime> past = page.stream().filter(t -> t.isBefore(horizon)).toList();
-            if (page.isEmpty() || walk.consume(past) || page.size() < FETCH_BATCH) {
+            if (page.isEmpty() || walk.consume(past) || page.size() < size) {
                 return walk.run(); // 더 읽을 게 없거나(빈 페이지·짧은 페이지) 끊김을 만났다
             }
             // 마지막으로 본 시각보다 앞선 것만 다음 페이지로. 같은 시각의 다른 세션이 건너뛰어져도
@@ -134,8 +137,9 @@ public class AttendanceService {
             // 술어의 옛 계획을 한 번 더 탄다. 답은 같다).
             LocalDateTime last = page.get(page.size() - 1);
             LocalDateTime cursor = last.isBefore(horizon) ? last : horizon;
+            size *= 2;
             page = sessionRepository.findCompletedStartTimesBefore(
-                    memberId, Status.COMPLETED, cursor, PageRequest.of(0, FETCH_BATCH));
+                    memberId, Status.COMPLETED, cursor, PageRequest.of(0, size));
         }
     }
 
@@ -179,45 +183,37 @@ public class AttendanceService {
     }
 
     /**
-     * 여러 회원의 streak 를 <b>왕복 1회</b>로 — 실험용 후보 b
-     * (friend-status-streak-fanout-experiment-design.md §2). 계산 규칙은 {@link #currentStreak} 과
-     * 같은 {@link StreakWalk} 이고, 다른 것은 페이지를 회원마다 따로 받느냐 한 결과 집합에서 갈라 쓰느냐뿐이다.
-     * 한 페이지({@link #FETCH_BATCH})로 끝나지 않는 회원(31일 이상 연속)은 그 회원만 단건 커서로 이어 걷는다 —
-     * 드물고, 그 비용은 «답의 크기 비례» 라는 원래 성질 그대로다.
+     * 여러 회원의 streak — 쿼리 수가 <b>회원 수와 무관</b>하다(friend-status-streak-fanout-experiment-design.md §10).
+     * 전원의 최근 {@link #FETCH_BATCH}일을 한 번에 읽고, 그 기간을 하루도 안 빠진 회원만 모아 두 배 긴 그 앞 기간을
+     * 다시 한 번에 읽는다. 쿼리 수는 가장 긴 streak 의 로그(31일 미만 1번, 1년 4번)이고, 읽는 기간도 회원마다
+     * 답의 크기에 비례한다 — 끊긴 회원은 다음 기간을 읽지 않는다. 계산 규칙은 단건과 같은 {@link StreakWalk}.
      *
      * <p>입력 순서대로 키가 들어간 맵을 돌려주고, 세션이 없는 회원은 0.
      */
     public Map<Long, Integer> currentStreaks(Collection<Long> memberIds, LocalDate today) {
+        Map<Long, StreakWalk> walks = new LinkedHashMap<>();
+        memberIds.forEach(id -> walks.put(id, new StreakWalk(today)));
+
+        Set<Long> unfinished = new HashSet<>(walks.keySet());
+        LocalDate before = today.plusDays(1); // 오늘 이후는 보지 않는다
+        for (int days = FETCH_BATCH; !unfinished.isEmpty(); days *= 2) {
+            LocalDate from = before.minusDays(days);
+            Map<Long, List<LocalDateTime>> times = new HashMap<>();
+            for (Object[] row : sessionRepository.findCompletedStartTimesBetween(
+                    unfinished, Status.COMPLETED, from.atStartOfDay(), before.atStartOfDay())) {
+                times.computeIfAbsent((Long) row[0], k -> new ArrayList<>()).add((LocalDateTime) row[1]);
+            }
+            unfinished.removeIf(id -> {
+                List<LocalDateTime> newestFirst = times.getOrDefault(id, new ArrayList<>());
+                newestFirst.sort(Comparator.reverseOrder());
+                StreakWalk walk = walks.get(id);
+                return walk.consume(newestFirst) || !walk.reached(from);
+            });
+            before = from;
+        }
+
         Map<Long, Integer> result = new LinkedHashMap<>();
-        if (memberIds.isEmpty()) {
-            return result;
-        }
-        LocalDateTime before = today.plusDays(1).atStartOfDay();
-        Map<Long, List<LocalDateTime>> pages = new HashMap<>();
-        for (Object[] row : sessionRepository.findCompletedStartTimesBeforeBatch(
-                memberIds, Status.COMPLETED.name(), before, FETCH_BATCH)) {
-            pages.computeIfAbsent(((Number) row[0]).longValue(), k -> new ArrayList<>())
-                    .add((LocalDateTime) row[1]);
-        }
-        for (Long memberId : memberIds) {
-            List<LocalDateTime> page = pages.getOrDefault(memberId, List.of());
-            StreakWalk walk = new StreakWalk(today);
-            if (page.isEmpty() || walk.consume(page) || page.size() < FETCH_BATCH) {
-                result.put(memberId, walk.run().length());
-                continue;
-            }
-            // 한 페이지가 꽉 찼는데 아직 안 끊겼다 — 이 회원만 단건 커서로 이어 걷는다.
-            LocalDateTime cursor = page.get(page.size() - 1);
-            while (true) {
-                List<LocalDateTime> next = sessionRepository.findCompletedStartTimesBefore(
-                        memberId, Status.COMPLETED, cursor, PageRequest.of(0, FETCH_BATCH));
-                if (next.isEmpty() || walk.consume(next) || next.size() < FETCH_BATCH) {
-                    break;
-                }
-                cursor = next.get(next.size() - 1);
-            }
-            result.put(memberId, walk.run().length());
-        }
+        walks.forEach((id, walk) -> result.put(id, walk.run().length()));
         return result;
     }
 
@@ -238,6 +234,11 @@ public class AttendanceService {
         /** 지금까지 센 구간. 시작일 = 마지막으로 센 날 = {@code expected + 1}. */
         StreakRun run() {
             return streak == 0 ? StreakRun.NONE : new StreakRun(streak, expected.plusDays(1), anchor);
+        }
+
+        /** {@code from} 까지 하루도 안 빠졌나 — 그 앞을 더 봐야 하나. */
+        boolean reached(LocalDate from) {
+            return expected != null && expected.isBefore(from);
         }
 
         boolean consume(List<LocalDateTime> newestFirst) {

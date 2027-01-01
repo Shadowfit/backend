@@ -282,7 +282,9 @@ public class AdminExerciseService {
             log.warn("분석 활성화 거부 — 종목 코드 없음: id={}, name={}", exerciseId, exercise.getName());
             throw new BusinessException(ErrorCode.EXERCISE_CODE_REQUIRED);
         }
-        if (supported && !exerciseReferenceRepository.existsByExerciseId(exerciseId)) {
+        // 횟수만 세는 종목은 비교할 기준이 없다 — 좌표를 요구하면 영영 못 켠다.
+        if (supported && !Boolean.TRUE.equals(exercise.getRepetitionOnly())
+                && !exerciseReferenceRepository.existsByExerciseId(exerciseId)) {
             log.warn("분석 활성화 거부 — 기준 좌표 0건: id={}, name={}", exerciseId, exercise.getName());
             throw new BusinessException(ErrorCode.EXERCISE_ANALYSIS_ENABLE_BLOCKED);
         }
@@ -465,7 +467,7 @@ public class AdminExerciseService {
     @Transactional(readOnly = true)
     public AdminReferenceSummaryDto referenceSummary(Long exerciseId) {
         Exercise exercise = findOrThrow(exerciseId);
-        return summarizeReference(exerciseReferenceRepository.findByExerciseId(exerciseId), exercise);
+        return summarizeReference(exerciseReferenceRepository.findUncachedByExerciseId(exerciseId), exercise);
     }
 
     /**

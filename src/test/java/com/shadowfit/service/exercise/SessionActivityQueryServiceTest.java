@@ -49,6 +49,9 @@ class SessionActivityQueryServiceTest {
     @Autowired private ExercisesRepository exercisesRepository;
     @Autowired private com.shadowfit.repository.exercise.CategoryRepository categoryRepository;
     @Autowired private DailyLogRepository dailyLogRepository;
+    @Autowired private SessionService sessionService;
+    @Autowired private SessionCompletionTx sessionCompletionTx;
+    @Autowired private com.shadowfit.repository.report.WeeklySummaryQueryRepository weeklySummaryQueryRepository;
 
     private Member member;
     private Exercise exercise;
@@ -163,6 +166,59 @@ class SessionActivityQueryServiceTest {
     }
 
     @Test
+    @DisplayName("getWeeklyActivity — 시작만 하고 앱을 닫아 시간 초과로 실패한 세션은 횟수·시간·요일 막대에서 빠지고, 오늘 카드 목록에는 남는다")
+    void getWeeklyActivity_excludesTimedOutSession() {
+        LocalDate today = LocalDate.now();
+        completedSessionOn(today, 80.0, 100.0, 20);
+        Session abandoned = inProgressSessionAt(today.atTime(10, 0));
+        sweepTimeoutsAt(today.atTime(12, 0));
+        // 전제 — 실제 정리 경로가 FAILED 로 바꾸고 종료 시각에 «정리한 시각» 을 적는다(하지 않은 120분)
+        assertThat(abandoned.getStatus()).isEqualTo(Status.FAILED);
+        assertThat(abandoned.getEndTime()).isEqualTo(today.atTime(12, 0));
+
+        WeeklyActivityResponseDto result = sessionActivityQueryService.getWeeklyActivity(member.getId());
+
+        assertThat(result.getTotalWorkouts()).isEqualTo(1);
+        assertThat(result.getTotalMinutes()).isEqualTo(20);
+        assertThat(result.getDailyLogs().stream().filter(d -> d.isToday()).findFirst().orElseThrow().getWorkoutMinutes())
+                .isEqualTo(20);
+        assertThat(result.getTodayDetails()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("getWeeklyActivity — «완료 횟수» 는 진행 중·실패·측정 안 됨을 빼고, 같은 응답의 summary.thisWeek.sessions 와 같다")
+    void getWeeklyActivity_countsSameSessionsAsSummary() {
+        LocalDate today = LocalDate.now();
+        completedSessionOn(today, 80.0, 100.0, 20);
+        completedWith(today, 0, null);
+        sessionOn(today, Status.FAILED);
+        inProgressSessionAt(today.atTime(10, 0));
+
+        WeeklyActivityResponseDto result = sessionActivityQueryService.getWeeklyActivity(member.getId());
+
+        LocalDate monday = today.with(java.time.DayOfWeek.MONDAY);
+        long summarySessions = weeklySummaryQueryRepository.totalsBetween(
+                member.getId(), monday.atStartOfDay(), monday.plusWeeks(1).atStartOfDay()).sessions();
+        assertThat(summarySessions).isEqualTo(1);
+        assertThat((long) result.getTotalWorkouts()).isEqualTo(summarySessions);
+    }
+
+    private Session inProgressSessionAt(LocalDateTime start) {
+        return sessionRepository.saveAndFlush(Session.builder()
+                .member(member).exercise(exercise)
+                .startTime(start).status(Status.IN_PROGRESS).totalReps(0)
+                .build());
+    }
+
+    /** 시간 초과 스케줄러를 정해진 시각으로 한 번 돌린다. */
+    private void sweepTimeoutsAt(LocalDateTime now) {
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        new SessionTimeoutScheduler(sessionRepository, sessionService, sessionCompletionTx,
+                org.mockito.Mockito.mock(com.shadowfit.global.observability.SessionMetrics.class), 10, 30,
+                java.time.Clock.fixed(now.atZone(zone).toInstant(), zone)).checkAndTimeoutSessions();
+    }
+
+    @Test
     @DisplayName("getCalendarMain — 이번 달 운동일수·평균 싱크로율 계산")
     void getCalendarMain_aggregatesThisMonth() {
         LocalDate today = LocalDate.now();
@@ -258,6 +314,27 @@ class SessionActivityQueryServiceTest {
         assertThat(todayResult.getTotalWorkouts()).isEqualTo(1);
         assertThat(yesterdayResult.getTotalWorkouts()).isZero();
         assertThat(yesterdayResult.getSessions()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("종목의 판정 기준이 일별 목록과 주간 todayDetails 에 실린다 — 홈과 리포트가 같은 기준으로 말하게(#1549)")
+    void sessionList_carriesExerciseThresholds() {
+        LocalDate today = LocalDate.now();
+        exercise.updateThresholds(new BigDecimal("70"), new BigDecimal("50"));
+        exercisesRepository.saveAndFlush(exercise);
+        completedSessionOn(today, 72.0, 100.0, 20);
+
+        var daily = sessionActivityQueryService.getDailyActivity(member.getId(), today).getSessions();
+        var weekly = sessionActivityQueryService.getWeeklyActivity(member.getId()).getTodayDetails();
+
+        assertThat(daily).singleElement().satisfies(d -> {
+            assertThat(d.getSyncGoodThreshold()).isEqualTo(70.0);
+            assertThat(d.getSyncWarnThreshold()).isEqualTo(50.0);
+        });
+        assertThat(weekly).singleElement().satisfies(d -> {
+            assertThat(d.getSyncGoodThreshold()).isEqualTo(70.0);
+            assertThat(d.getSyncWarnThreshold()).isEqualTo(50.0);
+        });
     }
 
     @Test

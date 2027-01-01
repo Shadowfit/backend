@@ -69,7 +69,7 @@ public class Member {
     @Column(columnDefinition = "DECIMAL(5,1)")
     private Double weight;
 
-    /** 키·몸무게의 암호문(V67, docs/decisions/pii-column-encryption.md). 1단계: 쓰기만 하고 읽기는 위의 평문 열이다. */
+    /** 키·몸무게의 암호문(V70, docs/decisions/pii-column-encryption.md). 1단계: 쓰기만 하고 읽기는 위의 평문 열이다. */
     @Column(name = "height_enc", length = 100)
     private String heightCiphertext;
 

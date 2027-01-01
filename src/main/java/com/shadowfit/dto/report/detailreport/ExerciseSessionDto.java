@@ -24,4 +24,10 @@ public class ExerciseSessionDto {
     private String exerciseName;         // "숄더프레스"
     private String setSummary;           // "4세트 x 10회"
     private double syncRate;             // 93
+    /**
+     * 이 종목의 싱크로율 판정 기준 — {@link SessionReportResponseDto} 와 같은 값이다. 목록이 이 값을 모르면 앱이 80·60 으로 봐서,
+     * 관리자가 기준을 바꾼 종목은 같은 세션이 홈과 리포트에서 다른 말로 보였다(#1549).
+     */
+    private double syncGoodThreshold;
+    private double syncWarnThreshold;
 }

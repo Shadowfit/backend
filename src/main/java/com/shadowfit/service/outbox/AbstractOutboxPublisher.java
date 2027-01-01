@@ -25,6 +25,7 @@ import java.util.UUID;
  * 느려서 다른 타입의 lease 를 잡아먹는» 일이 트랜잭션 대신 tick 수준에서 재현된다 — #66 이 트랜잭션에서
  * 배운 것과 같은 모양의 사고다. 그래서 타입 집합·배치·lease·재시도 설정을 차선마다 따로 갖는다.
  * 푸시도 Expo 가 답하지 않으면 종료 알림을 최대 25초 붙잡아 2026-12-30 에 갈랐다(#1664).
+ * 탈퇴 삭제는 이벤트 하나가 몇 분까지 갈 수 있어 2027-01-01 에 갈랐다.
  *
  * <p>선점·상태 전이의 세부(SKIP LOCKED, CAS 펜싱, lease 회수)는 {@link OutboxEventStore} 와
  * {@code OutboxEventRepository} 주석에, 전체 설계는 docs/decisions/outbox-reliable-messaging.md §4-3-1 에 있다.

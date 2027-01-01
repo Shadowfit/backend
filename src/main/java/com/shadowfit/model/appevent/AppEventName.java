@@ -19,7 +19,7 @@ public enum AppEventName {
     SESSION_STARTED(ValueKind.NUMBER);
 
     /** 위치 확인의 마지막 안내. 앱의 {@code CameraCheckStatus} 와 같다. */
-    public static final Set<String> CAMERA_GUIDES = Set.of("WAITING", "NO_PERSON", "OUT_OF_FRAME", "UNCLEAR", "FRONT", "OK");
+    public static final Set<String> CAMERA_GUIDES = Set.of("WAITING", "NO_PERSON", "OUT_OF_FRAME", "UNCLEAR", "NOT_PLANK", "FRONT", "OK");
 
     public enum ValueKind { NONE, NUMBER, CHOICE }
 
