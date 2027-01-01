@@ -9,6 +9,7 @@ import com.shadowfit.model.jobs.JobRun;
 import com.shadowfit.model.jobs.JobRunStatus;
 import com.shadowfit.repository.jobs.JobRunRepository;
 import com.shadowfit.service.appevent.AppFunnelService;
+import com.shadowfit.service.audit.DerivedValueMonitor;
 import com.shadowfit.service.exercise.PoseDataOrphanMonitor;
 import com.shadowfit.service.exercise.PoseDataPartitionScheduler;
 import com.shadowfit.service.member.ErasureReplayService;
@@ -57,7 +58,8 @@ public class DailyJobCatchUp {
                            PoseDataOrphanMonitor poseDataOrphanMonitor, ErasureReplayService erasureReplayService,
                            HealthWithdrawalReplayService healthWithdrawalReplayService,
                            DataRuleMonitor dataRuleMonitor, OrphanFileMonitor orphanFileMonitor,
-                           JudgementDriftMonitor judgementDriftMonitor, AppFunnelService appFunnelService) {
+                           JudgementDriftMonitor judgementDriftMonitor, AppFunnelService appFunnelService,
+                           DerivedValueMonitor derivedValueMonitor) {
         this.repository = repository;
         this.runs = runs;
         this.bootedAt = runs.now();
@@ -70,6 +72,7 @@ public class DailyJobCatchUp {
         jobs.put(DailyJob.DATA_RULE, dataRuleMonitor::refresh);
         jobs.put(DailyJob.ORPHAN_FILE, orphanFileMonitor::refresh);
         jobs.put(DailyJob.JUDGEMENT_DRIFT, judgementDriftMonitor::refresh);
+        jobs.put(DailyJob.DERIVED_VALUE, derivedValueMonitor::refresh);
     }
 
     @Scheduled(fixedDelayString = "${daily-job.catch-up.interval-minutes:10}m",

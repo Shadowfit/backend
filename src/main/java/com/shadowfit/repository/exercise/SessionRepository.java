@@ -30,6 +30,12 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
     // 세션 삭제·종료(deleteSession·endSession) — exercise fetch join 불필요, 소유권만 WHERE절로 확인.
     Optional<Session> findByIdAndMemberId(Long sessionId, Long memberId);
 
+    /** 저장된 합계값 대조(#1410)용 — {@code since} 뒤에 시작한 완료 세션을 id 순으로 {@code afterId} 다음부터. */
+    @Query("SELECT s FROM Session s JOIN FETCH s.exercise WHERE s.status = com.shadowfit.model.exercise.Status.COMPLETED "
+            + "AND s.startTime >= :since AND s.id > :afterId ORDER BY s.id")
+    List<Session> findCompletedSince(@Param("since") LocalDateTime since, @Param("afterId") long afterId,
+                                     org.springframework.data.domain.Limit limit);
+
     boolean existsByIdAndMemberId(Long sessionId, Long memberId);
 
     // 서킷브레이커 OPEN 자동 재부착(REATTACH_ANALYSIS) 전용 — 위 findSessionWithExerciseByIdAndMemberId

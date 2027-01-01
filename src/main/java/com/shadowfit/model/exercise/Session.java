@@ -284,6 +284,13 @@ public class Session {
         return true;
     }
 
+    /** 완료된 세션의 싱크 통계를 다시 계산한 값으로 바꾼다 — 관리자 재계산({@code service.audit}, #1410)에서만 부른다. */
+    public void correctSyncStats(SyncStats sync) {
+        this.avgSyncRate = sync.avg();
+        this.maxSyncRate = sync.max();
+        this.minSyncRate = sync.min();
+    }
+
     /**
      * 이 세션에서 <b>측정된 것이 하나라도 있는가</b> — 인정 반복이 있거나 점수가 매겨졌다(평균은 미인정 시도를 포함하므로 시도만 있어도 성립).
      * 카메라가 가려졌거나 사람이 안 잡혀 «0회 + 점수 없음» 으로 끝난 세션은 false 다.

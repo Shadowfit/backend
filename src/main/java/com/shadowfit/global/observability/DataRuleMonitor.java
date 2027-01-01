@@ -48,7 +48,7 @@ import java.util.stream.Stream;
 @Service
 public class DataRuleMonitor {
 
-    static final String METRIC = "shadowfit.data.rule.violations";
+    public static final String METRIC = "shadowfit.data.rule.violations";
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     /**

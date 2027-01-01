@@ -27,7 +27,7 @@ import java.time.LocalDateTime;
  * «미인정 시도» 하나 (V35, 2026-10-21) — 내려갔다 올라왔지만 AI 가 1회로 인정하지 않은 시도.
  *
  * <p>횟수·세트·목표 달성에는 안 들어가고 <b>점수·리포트에만</b> 들어간다: 세션의 avg/max/min 싱크로율
- * ({@code SessionCompletionTx.resolveSyncStats})과 리포트의 회차 추이·깊이·체간 점수. 그래야 «좋은 자세만 세니
+ * ({@code SessionSyncStats.resolve})과 리포트의 회차 추이·깊이·체간 점수. 그래야 «좋은 자세만 세니
  * 리포트는 무조건 좋게 나온다» 가 안 된다({@code docs/decisions/counted-reps-vs-scored-attempts.md}).
  *
  * <p>AI 가 시도 하나를 «가장 깊이 앉은 순간» 한 장으로 요약해 보낸다 — 프레임 묶음이 아니다. 실제 쓰기는
