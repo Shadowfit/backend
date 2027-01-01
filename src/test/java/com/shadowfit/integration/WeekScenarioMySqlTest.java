@@ -409,9 +409,12 @@ class WeekScenarioMySqlTest extends MySqlContainerSupport {
     private void d7_sunday_wrapUp() throws Exception {
         clock.moveTo("2037-03-08T14:00:00");
         loginBoth();
-        // 7-1 위쪽 합계(totalWorkouts·totalMinutes)는 보지 않는다 — 지금은 목요일의 미완료 세션까지 더한다(문서 37 §2-1).
+        // 7-1 화면 위쪽 합계와 summary 는 같은 세션을 센다 — 목요일의 미완료 세션은 횟수에도 분에도 없다.
         mockMvc.perform(as(jisu, get("/reports/weekly-summary")))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalWorkouts").value(5))
+                .andExpect(jsonPath("$.totalMinutes").value(52))    // 10 + 12 + 10 + 10 + 10
+                .andExpect(jsonPath("$.dailyLogs[*].workoutMinutes", contains(10, 12, 10, 0, 10, 10, 0)))
                 .andExpect(jsonPath("$.summary.thisWeek.sessions").value(5))
                 .andExpect(jsonPath("$.summary.thisWeek.activeDays").value(5))
                 .andExpect(jsonPath("$.summary.thisWeek.totalReps").value(15))
