@@ -46,7 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "scheduling.enabled=false"
+        "scheduling.enabled=false",
+        "spring.grpc.server.enabled=false"
 })
 @DisplayName("공지사항 통합테스트 (문서 43)")
 class NoticeIntegrationTest {

@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>통계는 SessionFactory 전체의 값이라 배경 스케줄러의 쿼리도 센다. 그래서 스케줄러를 끈 컨텍스트에서 돌린다.
  */
-@SpringBootTest(properties = {"scheduling.enabled=false"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @Transactional
 @DisplayName("모임 조회 — 행이 늘어도 쿼리 수는 그대로다")
 class GroupQueryCountIntegrationTest {

@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
  * 모르는 종류의 행을 직접 넣어 본다. {@code @Transactional} 을 안 쓰는 이유는 발행기가 자기 트랜잭션을 열기 때문이다.
  */
 @SpringBootTest
-@TestPropertySource(properties = {"scheduling.enabled=false"})
+@TestPropertySource(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @DisplayName("모르는 아웃박스 이벤트가 섞여 있어도 나머지는 처리된다")
 class OutboxRollbackCompatibilityTest {
 

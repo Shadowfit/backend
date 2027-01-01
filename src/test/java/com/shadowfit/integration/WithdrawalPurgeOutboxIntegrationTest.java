@@ -39,7 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest
 @TestPropertySource(properties = {
-        "scheduling.enabled=false"
+        "scheduling.enabled=false",
+        "spring.grpc.server.enabled=false"
 })
 @DisplayName("탈퇴 → 삭제 이벤트(PURGE_MEMBER_DATA) 아웃박스")
 class WithdrawalPurgeOutboxIntegrationTest {

@@ -40,8 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 저장소를 목으로 대신해서 두 가지를 못 본다 — ① {@code @OptimisticLock(excluded = true)} 가 Hibernate 에서
  * 실제로 {@code version} 을 안 올리는가, ② 기록이 실제 컬럼에 들어가고 이후 응답이 그 컬럼을 따르는가.
  *
- * <p>테스트 프로파일의 워커 주소는 {@code localhost:0} 이라 워커 i 의 엔드포인트는 {@code localhost:i} 다.
- * {@code @Transactional} 롤백이라 afterCommit 의 실제 AI 호출는 일어나지 않는다
+ * <p>테스트 프로파일의 AI 주소는 {@code static://localhost:0} 이라 워커 i 의 엔드포인트는 {@code localhost:i} 다.
+ * {@code @Transactional} 롤백이라 afterCommit 의 실제 gRPC 발사는 일어나지 않는다
  * ({@code SessionStartResponseIntegrationTest} 와 같은 이유).
  */
 @SpringBootTest(properties = "ai.channel-pool-size=3")

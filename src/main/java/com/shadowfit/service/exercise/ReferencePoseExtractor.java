@@ -3,15 +3,15 @@ package com.shadowfit.service.exercise;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.CorrelationIds;
-import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.grpc.ExtractRequest;
 import com.shadowfit.grpc.ExtractResponse;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.repository.exercise.ExercisesRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.grpc.StatusRuntimeException;
+import io.grpc.stub.StreamObserver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Service;
 
 import java.util.concurrent.TimeUnit;
@@ -26,7 +26,6 @@ public class ReferencePoseExtractor {
     // 기준 좌표 추출 접수 실패를 종목 행에 남긴다(V34) — gRPC 콜백 스레드에서 부르므로 별도 빈(트랜잭션 프록시)이어야 한다.
     private final ReferenceExtractionStatusService referenceExtractionStatusService;
     private final AiWorkers aiWorkers;
-    private final TaskExecutor applicationTaskExecutor;
 
     /**
      * 이 운동의 추출 요청이 갈 AI 채널의 서킷이 닫혀 있나(호출 가능한가).
@@ -85,27 +84,34 @@ public class ReferencePoseExtractor {
         // 세션과 무관한 관리자용 배치 작업(기준 영상에서 좌표 추출)이라 AI 프로세스 상태
         // (검출기·세션 레지스트리)를 전혀 안 쓴다. 즉 스티키가 필요 없어 아무 채널이나
         // 골라도 되고, exerciseId 는 그저 «어느 채널이든 결정적으로 고르는» 용도다.
-        applicationTaskExecutor.execute(CorrelationIds.wrap(() -> send(exerciseId, videoSource, request, cb, callStart)));
-    }
-
-    private void send(Long exerciseId, String videoSource, ExtractRequest request, CircuitBreaker cb, long callStart) {
-        ExtractResponse value;
-        try {
-            value = aiWorkers.stub(exerciseId).extractReferenceData(request);
-        } catch (RuntimeException t) {
-            cb.onError(System.nanoTime() - callStart, TimeUnit.NANOSECONDS, t);
-            log.error("좌표 추출 AI 통신 장애: {}", t.getMessage());
-            recordExtractionFailure(exerciseId, "AI 서버와 통신하지 못했어요: " + shortReason(t));
-            return;
-        }
-        cb.onSuccess(System.nanoTime() - callStart, TimeUnit.NANOSECONDS);
-        if (value.getSuccess()) {
-            log.info("FastAPI 추출 접수 응답 수신 - 운동 ID: {}", value.getExerciseId());
-        } else {
-            log.error("FastAPI 가 기준 좌표 추출을 거부 - 운동 ID: {}, source: {} "
-                    + "(공유 볼륨 마운트·REFERENCE_VIDEO_AI_DIR 확인)", value.getExerciseId(), videoSource);
-            recordExtractionFailure(exerciseId, "AI 서버가 영상 파일을 찾지 못했어요 (공유 볼륨 확인).");
-        }
+        aiWorkers.asyncStub(exerciseId).extractReferenceData(request, CorrelationIds.preserving(new StreamObserver<ExtractResponse>() {
+            @Override
+            public void onNext(ExtractResponse value) {
+                // 응답은 «접수» 다 — 추출·저장은 AI 가 끝낸 뒤 역호출(saveReferencePoses)로 온다.
+                // success=false 는 AI 가 시작조차 못 했다는 뜻(원격 URL·파일 없음)이라, 서킷엔 성공으로
+                // 세되(상대는 멀쩡하다) 로그는 ERROR 로 남긴다. 이게 안 남으면 «202 받았는데 좌표가
+                // 안 바뀜» 을 추적할 단서가 Spring 쪽엔 하나도 없다.
+                cb.onSuccess(System.nanoTime() - callStart, TimeUnit.NANOSECONDS);
+                if (value.getSuccess()) {
+                    log.info("FastAPI 추출 접수 응답 수신 - 운동 ID: {}", value.getExerciseId());
+                } else {
+                    log.error("FastAPI 가 기준 좌표 추출을 거부 - 운동 ID: {}, source: {} "
+                            + "(공유 볼륨 마운트·REFERENCE_VIDEO_AI_DIR 확인)", value.getExerciseId(), videoSource);
+                    // 접수 거부는 역호출이 안 온다 — 여기서 닫지 않으면 관리자 화면이 «추출 중» 에 머문다(V34).
+                    recordExtractionFailure(exerciseId, "AI 서버가 영상 파일을 찾지 못했어요 (공유 볼륨 확인).");
+                }
+            }
+            @Override
+            public void onError(Throwable t) {
+                cb.onError(System.nanoTime() - callStart, TimeUnit.NANOSECONDS, t);
+                log.error("좌표 추출 gRPC 통신 장애: {}", t.getMessage());
+                recordExtractionFailure(exerciseId, "AI 서버와 통신하지 못했어요: " + shortReason(t));
+            }
+            @Override
+            public void onCompleted() {
+                log.info("좌표 추출 gRPC 요청 완료");
+            }
+        }));
     }
 
     /**
@@ -125,9 +131,9 @@ public class ReferencePoseExtractor {
     /** 관리자에게 보일 통신 실패 사유 — gRPC 상태 코드(+설명)만, 길면 자른다. */
     private static String shortReason(Throwable t) {
         String reason;
-        if (t instanceof RpcException e) {
-            String desc = e.description();
-            reason = e.status().name() + (desc == null || desc.isBlank() ? "" : " — " + desc);
+        if (t instanceof StatusRuntimeException e) {
+            String desc = e.getStatus().getDescription();
+            reason = e.getStatus().getCode().name() + (desc == null || desc.isBlank() ? "" : " — " + desc);
         } else {
             reason = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
         }

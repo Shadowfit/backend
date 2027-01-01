@@ -4,6 +4,7 @@ import com.shadowfit.dto.group.CreateGroupRequestDto;
 import com.shadowfit.dto.login.LoginRequestDto;
 import com.shadowfit.dto.login.ReissueRequestDto;
 import com.shadowfit.global.security.ws.JwtHandshakeInterceptor;
+import com.shadowfit.grpc.ExerciseServiceGrpc;
 import com.shadowfit.service.exercise.callback.PoseFrame;
 import com.shadowfit.grpc.StopRequest;
 import com.shadowfit.grpc.StopResponse;
@@ -18,7 +19,9 @@ import com.shadowfit.service.group.*;
 import com.shadowfit.service.member.*;
 import com.shadowfit.service.socket.GroupSocketRegistry;
 import com.shadowfit.support.MySqlContainerSupport;
-import com.sun.net.httpserver.HttpServer;
+import io.grpc.Server;
+import io.grpc.ServerBuilder;
+import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.*;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,28 +51,25 @@ import static org.mockito.ArgumentMatchers.any;
  * <p>클래스에 {@code @Transactional} 을 붙이면 안 된다. 서비스가 테스트 트랜잭션에 합류해 «예외로 롤백된 삭제» 가
  * 같은 트랜잭션에서는 지워진 것처럼 보인다 — 재사용 탐지가 세션을 안 끊던 버그가 그래서 통과하고 있었다.
  */
-@SpringBootTest(properties = {"scheduling.enabled=false", "ai.channel-pool-size=1"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false", "ai.channel-pool-size=1"})
 @ActiveProfiles("race")
 class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
 
-    static HttpServer fakeAi;
+    static Server fakeAi;
 
     @DynamicPropertySource
     static void ai(DynamicPropertyRegistry r) throws Exception {
-        fakeAi = HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
-        fakeAi.createContext("/internal/analysis/stop", exchange -> {
-            StopRequest q = StopRequest.parseFrom(exchange.getRequestBody().readAllBytes());
-            byte[] body = StopResponse.newBuilder().setSuccess(false).setSessionId(q.getSessionId())
-                    .setMessage("진행 중인 세션을 찾을 수 없습니다.").build().toByteArray();
-            exchange.sendResponseHeaders(200, body.length);
-            exchange.getResponseBody().write(body);
-            exchange.close();
-        });
-        fakeAi.start();
-        r.add("ai.base-url", () -> "http://127.0.0.1:" + fakeAi.getAddress().getPort());
+        fakeAi = ServerBuilder.forPort(0).addService(new ExerciseServiceGrpc.ExerciseServiceImplBase() {
+            @Override public void stopAnalysis(StopRequest q, StreamObserver<StopResponse> o) {
+                o.onNext(StopResponse.newBuilder().setSuccess(false).setSessionId(q.getSessionId())
+                        .setMessage("진행 중인 세션을 찾을 수 없습니다.").build());
+                o.onCompleted();
+            }
+        }).build().start();
+        r.add("grpc.client.fastapi-client.address", () -> "static://localhost:" + fakeAi.getPort());
     }
 
-    @AfterAll static void down() { fakeAi.stop(0); }
+    @AfterAll static void down() { fakeAi.shutdownNow(); }
 
     @Autowired MemberService memberService;
     @Autowired com.shadowfit.service.member.ErasureReplayService erasureReplay;

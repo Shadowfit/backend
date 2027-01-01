@@ -4,12 +4,12 @@ import com.shadowfit.dto.exercises.session.ReattachSessionResponseDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.CorrelationIds;
-import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.grpc.ReattachRequest;
 import com.shadowfit.grpc.ReattachResponse;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.grpc.StatusRuntimeException;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -84,8 +84,8 @@ public class SessionReattachService {
             long callStart = System.nanoTime();
             ReattachResponse response;
             try {
-                response = aiWorkers.stub(route).reattachAnalysis(request);
-            } catch (RpcException e) {
+                response = aiWorkers.blockingStub(route).reattachAnalysis(request);
+            } catch (StatusRuntimeException e) {
                 final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
                 cb.onError(elapsedNanos, TimeUnit.NANOSECONDS, e);
                 sessionMetrics.aiCallLatency("reattach", "grpc-error", elapsedNanos);
@@ -154,8 +154,8 @@ public class SessionReattachService {
             long callStart = System.nanoTime();
             ReattachResponse response;
             try {
-                response = aiWorkers.stub(route).reattachAnalysis(request);
-            } catch (RpcException e) {
+                response = aiWorkers.blockingStub(route).reattachAnalysis(request);
+            } catch (StatusRuntimeException e) {
                 final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
                 cb.onError(elapsedNanos, TimeUnit.NANOSECONDS, e);
                 sessionMetrics.aiCallLatency("reattach", "grpc-error", elapsedNanos);

@@ -73,9 +73,9 @@ class ArchitectureTest {
         assertThat(violations("controller", "repository")).isEmpty();
     }
 
-    /** proto 가 바뀌어도 저장·완료 로직은 안 바뀌게 한다 — AI 와 직접 통신하는 클래스만 protobuf 생성 타입을 쓴다. */
+    /** proto 가 바뀌어도 저장·완료 로직은 안 바뀌게 한다 — AI 와 직접 통신하는 클래스만 gRPC 생성 타입을 쓴다. */
     @Test
-    @DisplayName("protobuf 생성 타입은 통신 클래스만 안다")
+    @DisplayName("gRPC 생성 타입은 통신 클래스만 안다")
     void grpcTypes() {
         Set<String> users = new TreeSet<>();
         for (JavaClass c : classes) {
@@ -85,13 +85,12 @@ class ArchitectureTest {
             }
         }
         assertThat(users).containsExactlyInAnyOrder(
-                "controller.AiCallbackController",
                 "service.exercise.AiCallbackMapper",
-                "service.exercise.AiCallbackService",
-                "service.exercise.AiStub",
+                "service.exercise.AiChannelPool",
+                "service.exercise.AiWorkers",
                 "service.exercise.AnalysisRequestSender",
                 "service.exercise.AnalysisStopService",
-                "service.exercise.HttpAiStub",
+                "service.exercise.ExerciseGrpcService",
                 "service.exercise.ReattachRequestBuilder",
                 "service.exercise.ReferencePoseExtractor",
                 "service.exercise.SessionReattachService");
