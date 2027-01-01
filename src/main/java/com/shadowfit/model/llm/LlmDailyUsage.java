@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
 
-/** 하루치 LLM 호출 수와 비용(V67, #1680). 회원별이 아니라 서비스 전체 합이다. */
+/** 하루치 LLM 호출 수와 비용(V68, #1680). 회원별이 아니라 서비스 전체 합이다. */
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

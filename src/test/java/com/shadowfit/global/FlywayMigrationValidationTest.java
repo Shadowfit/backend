@@ -59,6 +59,14 @@ class FlywayMigrationValidationTest extends MySqlContainerSupport {
                 .isEqualTo(all[all.length - 1].getVersion());
     }
 
+    @Test
+    @DisplayName("푸시업은 횟수만 세는 종목으로 들어가고, 꺼져 있다 (V67)")
+    void pushUpIsSeededButOff() {
+        assertThat(jdbc.queryForMap("SELECT analysis_supported AS enabled, repetition_only AS count_only "
+                + "FROM exercises WHERE code = 'PUSH_UP'"))
+                .containsEntry("enabled", false).containsEntry("count_only", true);
+    }
+
     /**
      * {@code race} 프로파일이 존재하는 이유를 스키마 수준에서 못 박는다 — {@code pose_data} 는
      * 파티셔닝 때문에 FK 가 없다({@code docs/decisions/pose-data-partition-fk-tradeoff.md}). H2 는

@@ -437,6 +437,17 @@ class AdminExerciseServiceTest {
             assertThat(result.analysisSupported()).isTrue();
         }
 
+        @Test
+        @DisplayName("횟수만 세는 종목은 기준 좌표 없이 켜진다")
+        void enable_repetitionOnly_doesNotCheckReferences() {
+            Exercise pushUp = Exercise.builder().id(EXERCISE_ID).name("푸시업").code("PUSH_UP")
+                    .category(category).repetitionOnly(true).build();
+            when(exercisesRepository.findByIdForUpdate(EXERCISE_ID)).thenReturn(Optional.of(pushUp));
+
+            assertThat(service.updateAnalysisSupport(EXERCISE_ID, true).analysisSupported()).isTrue();
+            verifyNoInteractions(exerciseReferenceRepository);
+        }
+
         /**
          * [왜] 끄는 방향은 안전하다. 기준 좌표가 없다는 이유로 <b>끄는 것까지</b> 막으면, 잘못
          * 켜진 종목을 되돌릴 수단이 사라진다.
