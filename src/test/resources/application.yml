@@ -111,6 +111,10 @@ security:
     # 비밀번호 재설정(문서 41)
     - "/member/password/reset-request"
     - "/member/password/reset"
+    # 구글·카카오 로그인 — 신원은 제공자 토큰(연결은 비밀번호까지)이 증명한다
+    - "/member/oauth/login"
+    - "/member/oauth/signup"
+    - "/member/oauth/link"
 
 exercise:
   session:

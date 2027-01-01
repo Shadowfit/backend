@@ -137,6 +137,17 @@ public class OutboxEvent {
                 .build();
     }
 
+    /** 탈퇴한 회원의 카카오 연결 해제 한 건 — 탈퇴 트랜잭션 안에서 호출된다. 식별자는 숫자다. */
+    public static OutboxEvent unlinkKakao(Long memberId, String kakaoUserId, String correlationId) {
+        return OutboxEvent.builder()
+                .aggregateType(AGGREGATE_TYPE_MEMBER)
+                .aggregateId(memberId)
+                .eventType(OutboxEventType.UNLINK_KAKAO)
+                .payload("{\"kakaoUserId\":\"" + Long.parseLong(kakaoUserId) + "\"}")
+                .correlationId(correlationId)
+                .build();
+    }
+
     /**
      * 재부착 통보 한 건을 만든다 — 서킷브레이커 OPEN 감지 시(요청 트랜잭션 밖) 호출된다.
      * {@code stopAnalysis} 와 달리 도메인 커밋에 얹히지 않는다 — 이 행 자체가 "장애 감지"라는

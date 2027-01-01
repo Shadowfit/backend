@@ -29,8 +29,8 @@ public class Member {
     @Column(nullable = false, unique = true, length = 100)
     private String email;
 
-    /** 가입할 때만 이 필드로 저장한다. 바꾸는 길은 {@code MemberRepository.updatePassword} 하나 — 이유는 {@link #suspendedUntil} 과 같다. */
-    @Column(nullable = false, length = 255, updatable = false)
+    /** null = 소셜로만 가입해 비밀번호가 없다(V64). 가입할 때만 이 필드로 저장한다. 바꾸는 길은 {@code MemberRepository.updatePassword} 하나 — 이유는 {@link #suspendedUntil} 과 같다. */
+    @Column(length = 255, updatable = false)
     private String password;
 
     @Column(name = "profile_image_url", length = 500)

@@ -93,6 +93,7 @@ class OutboxRollbackCompatibilityTest {
                 case PUSH_NOTIFICATION -> OutboxEvent.pushNotification(1L, null);
                 case SESSION_COMPLETED -> OutboxEvent.sessionCompleted(1L, null);
                 case GENERATE_WEEKLY_REPORT -> OutboxEvent.generateWeeklyReport(1L, null);
+                case UNLINK_KAKAO -> OutboxEvent.unlinkKakao(1L, "123", null);
                 case PURGE_MEMBER_DATA -> OutboxEvent.purgeMemberData(1L, "{\"sessionIds\":[1,2]}", null);
             };
             assertThat(create.apply(type).getPayload()).as(type.name()).isEqualTo(example(type.name()));

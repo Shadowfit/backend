@@ -272,6 +272,14 @@ springdoc:
 support:
   email: ${SUPPORT_EMAIL:}
 
+# 구글·카카오 로그인. 비워 두면 그 제공자는 503 A014 — 콘솔 등록 전에도 서버는 뜬다.
+social:
+  google:
+    client-ids: ${GOOGLE_CLIENT_IDS:}
+  kakao:
+    app-id: ${KAKAO_APP_ID:}
+    admin-key: ${KAKAO_ADMIN_KEY:}
+
 # 비밀번호 재설정 메일의 보내는 주소(문서 41). 발송 업체에 등록·인증한 주소여야 한다.
 password-reset:
   mail-from: ${MAIL_FROM:}
@@ -347,6 +355,10 @@ security:
     # 비밀번호 재설정(문서 41) — 로그인할 수 없는 사람이 부른다. 신원은 메일로 보낸 코드가 증명한다.
     - "/member/password/reset-request"
     - "/member/password/reset"
+    # 구글·카카오 로그인 — 신원은 제공자 토큰(연결은 비밀번호까지)이 증명한다
+    - "/member/oauth/login"
+    - "/member/oauth/signup"
+    - "/member/oauth/link"
 
   # [보안-2] 인증 경로 시도 제한 (이슈 #394)
   #

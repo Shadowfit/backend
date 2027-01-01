@@ -58,5 +58,11 @@ public enum OutboxEventType {
      * payload: {@code { "sessionIds": [..] }} 또는 {@code { "photos": ["이름", ..] }} — 1000자 한도 때문에 여러 건으로 쪼개진다.
      * aggregate 는 이미 지워진 회원 id 다(FK 없음, 조회용 라벨).
      */
-    PURGE_MEMBER_DATA
+    PURGE_MEMBER_DATA,
+
+    /**
+     * 회원 탈퇴 → 카카오 연결 해제(카카오 REST API). 외부 호출이라 실패할 수 있어 탈퇴와 같은 커밋으로 적재하고 다시 시도한다.
+     * 이미 끊긴 연결은 성공으로 본다(멱등). payload: {@code { "kakaoUserId": "123" }}, aggregate 는 지워진 회원 id.
+     */
+    UNLINK_KAKAO
 }

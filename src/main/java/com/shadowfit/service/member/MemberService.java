@@ -2,6 +2,7 @@ package com.shadowfit.service.member;
 
 import com.shadowfit.global.error.AccountSuspendedException;
 import com.shadowfit.dto.login.*;
+import com.shadowfit.dto.consent.ConsentItemDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.security.ratelimit.EmailKey;
 import com.shadowfit.global.security.ratelimit.LoginAttemptLimiter;
@@ -11,6 +12,7 @@ import com.shadowfit.global.security.jwt.RefreshTokenHasher;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.model.member.Member;
 import com.shadowfit.model.member.RefreshToken;
+import com.shadowfit.model.member.Sex;
 import com.shadowfit.model.member.UserRole;
 import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.member.MemberErasureRepository;
@@ -32,6 +34,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import java.time.Clock;
 
 @Slf4j
@@ -53,6 +56,7 @@ public class MemberService{
     private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
     private final MemberErasureRepository memberErasureRepository;
+    private final com.shadowfit.service.member.social.KakaoUnlinkService kakaoUnlinkService;
 
     /** 계정이 없을 때 BCrypt 를 한 번 돌리기 위한 해시. 첫 사용 때 한 번만 만든다(실제 비밀번호가 아니다). */
     private volatile String dummyPasswordHash;
@@ -153,6 +157,12 @@ public class MemberService{
             throw new BusinessException(ErrorCode.LOGIN_INPUT_INVALID);
         }
 
+        // 소셜로만 가입한 계정(비밀번호 없음)도 같은 응답·같은 시간이어야 한다 — null 을 그대로 넘기면 BCrypt 가 돌지 않아 빨리 끝난다.
+        if (member.getPassword() == null) {
+            passwordEncoder.matches(dto.getPassword(), dummyPasswordHash());
+            throw new BusinessException(ErrorCode.LOGIN_INPUT_INVALID);
+        }
+
         if(!passwordEncoder.matches(dto.getPassword(), member.getPassword())){
             throw new BusinessException(ErrorCode.LOGIN_INPUT_INVALID);
         }
@@ -164,6 +174,17 @@ public class MemberService{
         // 정상 사용자가 자기 실패 이력에 발목 잡히지 않게 한다.
         loginAttemptLimiter.recordSuccess(dto.getEmail());
 
+        return newSession(member);
+    }
+
+    /** 비밀번호가 아닌 수단(소셜)으로 신원을 확인한 회원의 세션을 연다. 정지 검사는 로그인과 같다. */
+    @Transactional
+    public LoginResponseDto issueSession(Member member) {
+        rejectIfSuspended(member);
+        return newSession(member);
+    }
+
+    private LoginResponseDto newSession(Member member) {
         CustomUserInfoDto info = CustomUserInfoDto.builder()
                 .email(member.getEmail())
                 .role(member.getRole())
@@ -339,33 +360,45 @@ public class MemberService{
      */
     @Transactional
     public String signup(MemberRequestDto dto) {
+        return createMember(dto.getEmail(), dto.getUsername(), () -> passwordEncoder.encode(dto.getPassword()),
+                dto.getSex(), dto.getBirthDate(), dto.getConsents()).getUsername();
+    }
+
+    /** 소셜 첫 가입. 비밀번호가 없는 것만 다르고 나이·동의·닉네임·중복 규칙은 {@link #signup} 과 같다. */
+    @Transactional
+    public Member createSocialMember(String email, String username, Sex sex, LocalDate birthDate,
+                                     List<ConsentItemDto> consents) {
+        return createMember(email, username, () -> null, sex, birthDate, consents);
+    }
+
+    private Member createMember(String email, String username, Supplier<String> encodedPassword, Sex sex,
+                                LocalDate birthDate, List<ConsentItemDto> consents) {
         // 나이가 가장 먼저다 — 가입할 수 없는 사람의 이메일로 아무것도 조회하지 않는다. 날짜는 한국 기준.
-        if (!SignupAgePolicy.isAllowed(dto.getBirthDate(), LocalDate.now(clock.withZone(KST)))) {
+        if (!SignupAgePolicy.isAllowed(birthDate, LocalDate.now(clock.withZone(KST)))) {
             throw new BusinessException(ErrorCode.SIGNUP_AGE_RESTRICTED);
         }
         // 동의부터 본다 — 필수 약관에 동의하지 않은 요청이 «이미 가입된 이메일» 같은 정보를 알아내는 데 쓰이지 않게.
         // 강제가 꺼져 있으면(기본) 아무것도 하지 않는다 — 동의 화면이 없는 현재 앱의 가입을 막지 않는다.
-        consentService.requireAtSignup(dto.getConsents());
+        consentService.requireAtSignup(consents);
         // 닉네임은 모임 피드·멤버 목록에서 남에게 보인다(문서 40 R5). 중복 검사보다 먼저 — 금칙어 닉네임의 선점 여부를 알려 주지 않게.
-        profanityFilter.check(dto.getUsername());
-        if(memberRepository.existsByEmail((dto.getEmail()))) {
+        profanityFilter.check(username);
+        if(memberRepository.existsByEmail((email))) {
             throw new BusinessException(ErrorCode.USERID_DUPLICATION);
         }
-        if (memberRepository.existsByUsername(dto.getUsername())) {
+        if (memberRepository.existsByUsername(username)) {
             throw new BusinessException(ErrorCode.USERNAME_DUPLICATION);
         }
-        String encodedPassword = passwordEncoder.encode(dto.getPassword());
         // sex 는 지금까지 DTO 로 받기만 하고 엔티티에 옮기지 않아 조용히 버려졌다 —
         // Swagger 는 REQUIRED 라고 표기하는데 저장은 안 되던 상태였고, 그래서 members.sex 에
         // 값이 닿은 적이 없어 Sex enum 의 철자 오류(FEAMALE)도 여태 잠복해 있었다.
         Member member = Member.builder()
-                .username(dto.getUsername())
-                .email(dto.getEmail())
-                .password(encodedPassword)
+                .username(username)
+                .email(email)
+                .password(encodedPassword.get())
                 // .role(...) 을 부르지 않는다. Member 의 @Builder.Default(UserRole.USER)가
                 // 적용되며, 빌더에서 명시 호출하면 그 default 가 덮어써지므로 — 이 줄이 없는 것이
                 // 곧 "서버가 권한을 고정한다"이다 (이슈 #138, decisions/admin-role-provisioning.md).
-                .sex(dto.getSex())
+                .sex(sex)
                 .build();
         try {
             memberRepository.save(member);
@@ -377,8 +410,8 @@ public class MemberService{
             throw duplicationOf(e);
         }
         // 가입과 같은 트랜잭션 — 회원만 생기고 동의 기록이 빠지는 일이 없다. 동의를 보내지 않았으면 기록할 것이 없다.
-        consentService.record(member, dto.getConsents());
-        return member.getUsername();
+        consentService.record(member, consents);
+        return member;
     }
 
     /**
@@ -462,6 +495,8 @@ public class MemberService{
         // (docs/decisions/erasure-survives-restore.md). 회원 행을 지우기 전에 — 가입 시각을 그 행에서 옮긴다.
         memberErasureRepository.deleteByMemberIdNative(member.getId());
         memberErasureRepository.record(member.getId(), LocalDateTime.now(clock));
+
+        kakaoUnlinkService.enqueue(member.getId()); // 회원 행보다 먼저 — 연결 정보가 함께 지워진다
 
         memberRepository.delete(member);
 

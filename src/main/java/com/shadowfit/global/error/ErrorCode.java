@@ -48,6 +48,12 @@ public enum ErrorCode {
     // 메일 접속 정보(MAIL_HOST·MAIL_FROM)가 없는 서버.
     PASSWORD_RESET_UNAVAILABLE(503, "A011", "지금은 메일로 비밀번호를 재설정할 수 없습니다."),
 
+    // 구글·카카오 로그인(oauth-implementation-considerations.md §9)
+    SOCIAL_TOKEN_INVALID(401, "A012", "소셜 로그인 정보를 확인하지 못했습니다. 다시 시도해 주세요."),
+    SOCIAL_EMAIL_UNVERIFIED(400, "A013", "확인된 이메일이 필요합니다. 이메일 제공에 동의해 주세요."),
+    SOCIAL_LOGIN_UNAVAILABLE(503, "A014", "지금은 소셜 로그인을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    SOCIAL_ALREADY_LINKED(409, "A015", "이미 연결된 소셜 계정입니다."),
+
     USER_NOT_FOUND(404, "U001", "존재하지 않는 사용자입니다."),
     USERID_DUPLICATION(400, "U003", "이미 가입된 사용자입니다."),
     // 이슈 #195 — username 도 UNIQUE(V1__baseline.sql:28)인데 사전검사가 email 에만 있어

@@ -60,7 +60,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
      */
     private static final Set<String> PROTECTED_PATHS =
             Set.of("/member/login", "/member/signup", "/member/reissue",
-                    "/member/password/reset-request", "/member/password/reset"); // 문서 41
+                    "/member/password/reset-request", "/member/password/reset", // 문서 41
+                    "/member/oauth/login", "/member/oauth/signup", "/member/oauth/link");
 
     private final AuthRateLimitProperties properties;
     private final FixedWindowCounter counter;

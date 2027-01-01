@@ -96,7 +96,8 @@ class MemberApiOwnershipCoverageTest {
         allow(Access.PUBLIC,
                 "GET /health", "GET /notices", "GET /exercises", "GET /feed-photos/{name}",
                 "POST /member/login", "POST /member/signup", "POST /member/reissue",
-                "POST /member/password/reset-request", "POST /member/password/reset");
+                "POST /member/password/reset-request", "POST /member/password/reset",
+                "POST /member/oauth/login", "POST /member/oauth/signup", "POST /member/oauth/link");
         allow(Access.SELF,
                 "POST /member/logout", "GET /member/consents", "POST /member/consents", "DELETE /member/consents/health-info",
                 "DELETE /member/consents/usage-analytics", "POST /app-events",
