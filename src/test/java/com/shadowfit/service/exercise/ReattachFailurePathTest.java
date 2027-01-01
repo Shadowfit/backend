@@ -1,4 +1,5 @@
 package com.shadowfit.service.exercise;
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.observability.SessionMetrics;
@@ -9,7 +10,6 @@ import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.member.Member;
 import com.shadowfit.model.member.SelectedPersona;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import com.shadowfit.repository.exercise.PoseDataRepository;
 import com.shadowfit.repository.exercise.RejectedAttemptRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
@@ -51,7 +51,7 @@ import static org.mockito.Mockito.when;
 class ReattachFailurePathTest {
     @Mock private SessionRepository sessionRepository;
     @Mock private SessionService sessionService;
-    @Mock private ExerciseReferenceRepository referenceRepository;
+    @Mock private ExerciseReferenceReader referenceReader;
     @Mock private PoseDataRepository poseDataRepository;
     @Mock private RejectedAttemptRepository rejectedAttemptRepository;
     private final SessionMetrics metrics = new SessionMetrics(new SimpleMeterRegistry());
@@ -72,13 +72,13 @@ class ReattachFailurePathTest {
         // 실제 인스턴스를 조립해서 넘긴다 — 트랜잭션 경계는 단위 테스트의 관심사가 아니고,
         // 리포지토리가 전부 mock 이라 동작은 같다.
         ReattachRequestBuilder reattachRequestBuilder =
-                new ReattachRequestBuilder(sessionService, poseDataRepository, referenceRepository,
+                new ReattachRequestBuilder(sessionService, poseDataRepository, referenceReader,
                         rejectedAttemptRepository);
         service = new SessionReattachService(reattachRequestBuilder, mock(ReattachQueue.class), metrics,
                 new AiWorkers(AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(), List.of(blockingStub)), circuitBreakerRegistry, sessionRepository));
         when(sessionService.findReattachableSession(SESSION_ID, MEMBER_ID)).thenReturn(session());
         when(poseDataRepository.findMaxRepNumberBySessionId(eq(SESSION_ID), any())).thenReturn(3);
-        when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());
+        when(referenceReader.read(anyLong())).thenReturn(List.of());
     }
     private Session session() {
         Member member = Member.builder().id(MEMBER_ID).selectedPersona(SelectedPersona.BEGINNER).build();

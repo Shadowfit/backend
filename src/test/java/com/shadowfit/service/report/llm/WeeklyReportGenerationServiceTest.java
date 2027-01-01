@@ -8,6 +8,11 @@ import com.shadowfit.model.member.Member;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.report.WeeklyReport;
 import com.shadowfit.model.report.WeeklyReportSource;
+import com.shadowfit.service.llm.LlmBudgetExceededException;
+import com.shadowfit.service.llm.LlmGateway;
+import com.shadowfit.service.llm.LlmRejectedException;
+import com.shadowfit.service.llm.LlmResult;
+import com.shadowfit.service.llm.LlmTransportException;
 import com.shadowfit.service.report.WeeklySummaryService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,7 +27,6 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -38,7 +42,7 @@ class WeeklyReportGenerationServiceTest {
 
     private final WeeklyReportStore store = mock(WeeklyReportStore.class);
     private final WeeklySummaryService summaryService = mock(WeeklySummaryService.class);
-    private final GeminiClient gemini = mock(GeminiClient.class);
+    private final LlmGateway gemini = mock(LlmGateway.class);
     private final WeeklyReportGenerationService service =
             new WeeklyReportGenerationService(store, summaryService, gemini, new WeeklyReportMetrics(new SimpleMeterRegistry()));
 
@@ -61,7 +65,7 @@ class WeeklyReportGenerationServiceTest {
     @DisplayName("검증 통과 → completeWithLlm(summary, cited, model, v1) + SENT")
     void ok_storesLlm() {
         when(summaryService.compute(7L, WEEK)).thenReturn(computation());
-        when(gemini.generate(anyString(), anyString(), any(), anyDouble())).thenReturn(new GeminiResult(
+        when(gemini.generate(anyString(), any())).thenReturn(new LlmResult(
                 "{\"summary\":\"41회에서 58회로 늘었지만 싱크로율은 74.8에서 71.4로 내려갔어요. 4회차 이후 내려가는 패턴이에요.\","
                         + "\"cited_metrics\":[{\"name\":\"총 rep 수\",\"value\":58}]}",
                 "gemini-3.5-flash-lite", 578, 150, "STOP"));
@@ -78,7 +82,7 @@ class WeeklyReportGenerationServiceTest {
     @DisplayName("검증 실패(없는 숫자) → fallBack(validation:…) + SENT — 재호출하지 않는다")
     void validationFails_fallsBack() {
         when(summaryService.compute(7L, WEEK)).thenReturn(computation());
-        when(gemini.generate(anyString(), anyString(), any(), anyDouble())).thenReturn(new GeminiResult(
+        when(gemini.generate(anyString(), any())).thenReturn(new LlmResult(
                 "{\"summary\":\"rep 가 41.5% 늘었어요.\",\"cited_metrics\":[{\"name\":\"a\",\"value\":58}]}",
                 "gemini-3.5-flash-lite", 578, 40, "STOP"));
 
@@ -92,8 +96,8 @@ class WeeklyReportGenerationServiceTest {
     @DisplayName("전송 실패(429·503·타임아웃·서킷) → RETRY, 행은 PENDING 그대로")
     void transportError_retries() {
         when(summaryService.compute(7L, WEEK)).thenReturn(computation());
-        when(gemini.generate(anyString(), anyString(), any(), anyDouble()))
-                .thenThrow(new GeminiTransportException("503", null));
+        when(gemini.generate(anyString(), any()))
+                .thenThrow(new LlmTransportException("503", null));
 
         assertThat(service.dispatch(1L)).isEqualTo(DispatchOutcome.RETRY);
 
@@ -105,11 +109,21 @@ class WeeklyReportGenerationServiceTest {
     @DisplayName("거절(4xx·본문 없음) → fallBack(rejected) + SENT")
     void rejected_fallsBack() {
         when(summaryService.compute(7L, WEEK)).thenReturn(computation());
-        when(gemini.generate(anyString(), anyString(), any(), anyDouble()))
-                .thenThrow(new GeminiRejectedException("404 model gone"));
+        when(gemini.generate(anyString(), any()))
+                .thenThrow(new LlmRejectedException("404 model gone"));
 
         assertThat(service.dispatch(1L)).isEqualTo(DispatchOutcome.SENT);
         verify(store).fallBack(eq(1L), eq("rejected"), any(), anyString());
+    }
+
+    @Test
+    @DisplayName("하루 상한에 닿으면 재시도하지 않고 fallBack(budget) + SENT (#1680)")
+    void budgetExceeded_fallsBack() {
+        when(summaryService.compute(7L, WEEK)).thenReturn(computation());
+        when(gemini.generate(anyString(), any())).thenThrow(new LlmBudgetExceededException("상한"));
+
+        assertThat(service.dispatch(1L)).isEqualTo(DispatchOutcome.SENT);
+        verify(store).fallBack(eq(1L), eq("budget"), any(), anyString());
     }
 
     @Test
@@ -120,7 +134,7 @@ class WeeklyReportGenerationServiceTest {
         when(summaryService.compute(7L, WEEK)).thenReturn(new WeeklySummaryService.Computation(empty, List.of(), List.of()));
 
         assertThat(service.dispatch(1L)).isEqualTo(DispatchOutcome.SENT);
-        verify(gemini, never()).generate(anyString(), anyString(), any(), anyDouble());
+        verify(gemini, never()).generate(anyString(), any());
         verify(store).fallBack(eq(1L), eq("no-record"), any(), anyString());
     }
 
@@ -131,7 +145,7 @@ class WeeklyReportGenerationServiceTest {
         when(gemini.isEnabled()).thenReturn(false);
 
         assertThat(service.dispatch(1L)).isEqualTo(DispatchOutcome.SENT);
-        verify(gemini, never()).generate(anyString(), anyString(), any(), anyDouble());
+        verify(gemini, never()).generate(anyString(), any());
         verify(store).fallBack(eq(1L), eq("disabled"), any(), anyString());
     }
 
@@ -144,7 +158,7 @@ class WeeklyReportGenerationServiceTest {
 
         assertThat(service.dispatch(1L)).isEqualTo(DispatchOutcome.SENT);
         verify(summaryService, never()).compute(anyLong(), any());
-        verify(gemini, never()).generate(anyString(), anyString(), any(), anyDouble());
+        verify(gemini, never()).generate(anyString(), any());
     }
 
     @Test

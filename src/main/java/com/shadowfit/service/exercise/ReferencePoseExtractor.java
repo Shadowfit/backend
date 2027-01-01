@@ -50,7 +50,8 @@ public class ReferencePoseExtractor {
      */
     public void extract(Long exerciseId, String videoSource) {
 
-        Exercise exercise = exercisesRepository.findByIdCached(exerciseId)
+        // 캐시된 조회를 쓰지 않는 이유는 ReferenceVideoService.upload 와 같다.
+        Exercise exercise = exercisesRepository.findById(exerciseId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.EXERCISE_NOT_FOUND));
 
         if (videoSource == null || videoSource.isEmpty()) {
