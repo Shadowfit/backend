@@ -105,8 +105,10 @@ public class GroupSocketRegistry {
         Entry entry = new Entry(
                 new ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MS, BUFFER_SIZE_LIMIT_BYTES),
                 newBoundedSingleThreadExecutor(), groupId, memberId);
-        sessionsByGroup.computeIfAbsent(groupId, id -> new ConcurrentHashMap<>()).put(session.getId(), entry);
-        sessionsByMember.computeIfAbsent(memberId, id -> new ConcurrentHashMap<>()).put(session.getId(), entry);
+        // 회원 인덱스가 먼저다 — 그룹에 먼저 보이면 그 사이 전송 실패로 정리된 세션이 회원 인덱스에 뒤늦게
+        // 들어가고, 그룹에는 이미 없어 deregister 도 못 치운다.
+        addTo(sessionsByMember, memberId, session.getId(), entry);
+        addTo(sessionsByGroup, groupId, session.getId(), entry);
     }
 
     // Executors.newSingleThreadExecutor()와 동일(스레드 1개)하되 큐가 무제한이 아니다 — 위 클래스
@@ -120,13 +122,11 @@ public class GroupSocketRegistry {
         if (sessions == null) {
             return;
         }
-        Entry entry = sessions.remove(session.getId());
+        Entry entry = sessions.get(session.getId());
         if (entry != null) {
+            removeFrom(sessionsByGroup, groupId, session.getId(), entry);
             removeFrom(sessionsByMember, entry.memberId(), session.getId(), entry);
             entry.executor().shutdownNow();
-        }
-        if (sessions.isEmpty()) {
-            sessionsByGroup.remove(groupId, sessions);
         }
     }
 
@@ -238,11 +238,21 @@ public class GroupSocketRegistry {
         entry.executor().shutdown();
     }
 
+    // 넣기와 «비었으면 떼기» 를 같은 키의 compute 안에서 한다 — 밖에서 하면 마지막 세션이 빠지는 순간 들어온
+    // 새 세션이 떼어 낸 맵에 들어가, 연결은 살아 있는데 아무것도 못 받는다.
+    private static void addTo(Map<Long, Map<String, Entry>> index, Long key, String sessionId, Entry entry) {
+        index.compute(key, (id, sessions) -> {
+            Map<String, Entry> target = sessions == null ? new ConcurrentHashMap<>() : sessions;
+            target.put(sessionId, entry);
+            return target;
+        });
+    }
+
     private static void removeFrom(Map<Long, Map<String, Entry>> index, Long key, String sessionId, Entry entry) {
-        Map<String, Entry> sessions = index.get(key);
-        if (sessions != null && sessions.remove(sessionId, entry) && sessions.isEmpty()) {
-            index.remove(key, sessions);
-        }
+        index.computeIfPresent(key, (id, sessions) -> {
+            sessions.remove(sessionId, entry);
+            return sessions.isEmpty() ? null : sessions;
+        });
     }
 
     private void closeQuietly(WebSocketSession session) {

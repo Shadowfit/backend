@@ -1,5 +1,6 @@
 package com.shadowfit.service.socket;
 
+import com.shadowfit.service.RegistryRace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -8,9 +9,12 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -30,6 +34,7 @@ class GroupSocketRegistryTest {
     private static final Long MEMBER_ID = 10L;
     private static final Long OTHER_MEMBER_ID = 11L;
     private static final long AWAIT_MS = 2000;
+    private static final int RACE_ROUNDS = 20_000;
 
     private final GroupSocketRegistry registry = new GroupSocketRegistry(new SimpleMeterRegistry());
     private final AtomicInteger idSeq = new AtomicInteger();
@@ -233,5 +238,65 @@ class GroupSocketRegistryTest {
 
     private String nextId() {
         return "session-" + idSeq.incrementAndGet();
+    }
+
+    // --- 등록과 해제가 겹칠 때 ---
+
+    @Test
+    @DisplayName("그룹의 마지막 연결이 끊기는 순간 들어온 새 연결이 그룹 목록에서 빠지지 않는다")
+    void register_racingWithLastDeregister_keepsNewSessionInGroup() throws Exception {
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        GroupSocketRegistry target = new GroupSocketRegistry(meters);
+        try (RegistryRace race = new RegistryRace()) {
+            for (int i = 0; i < RACE_ROUNDS; i++) {
+                WebSocketSession leaving = lightSession(new AtomicBoolean());
+                WebSocketSession arriving = lightSession(new AtomicBoolean());
+                // 회원을 다르게 둬 그룹 목록의 경합만 본다
+                target.register(GROUP_ID, MEMBER_ID, leaving);
+
+                race.run(() -> target.deregister(GROUP_ID, leaving),
+                        () -> target.register(GROUP_ID, OTHER_MEMBER_ID, arriving));
+
+                assertThat(meters.get("shadowfit.group.ws.active.sessions").gauge().value())
+                        .as("%d번째 — 새 연결 하나만 남아야 한다", i).isEqualTo(1.0);
+                target.deregister(GROUP_ID, arriving);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("회원의 마지막 연결이 끊기는 순간 들어온 새 연결이 회원 목록에서 빠지지 않는다")
+    void register_racingWithLastDeregister_keepsNewSessionInMember() throws Exception {
+        try (RegistryRace race = new RegistryRace()) {
+            for (int i = 0; i < RACE_ROUNDS; i++) {
+                AtomicBoolean arrivingClosed = new AtomicBoolean();
+                WebSocketSession leaving = lightSession(new AtomicBoolean());
+                WebSocketSession arriving = lightSession(arrivingClosed);
+                // 그룹을 다르게 둬 회원 목록의 경합만 본다
+                registry.register(GROUP_ID, MEMBER_ID, leaving);
+
+                race.run(() -> registry.deregister(GROUP_ID, leaving),
+                        () -> registry.register(2L, MEMBER_ID, arriving));
+
+                // 회원 목록에 있어야만 끊긴다 — 빠졌으면 정지된 회원의 연결이 그대로 살아 있다
+                registry.disconnectMember(MEMBER_ID);
+                assertThat(arrivingClosed).as("%d번째", i).isTrue();
+            }
+        }
+    }
+
+    /** 수만 번 만드는 자리라 호출을 모두 기록하는 mock 대신 쓴다. */
+    private WebSocketSession lightSession(AtomicBoolean closed) {
+        String id = nextId();
+        return (WebSocketSession) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{WebSocketSession.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getId" -> id;
+                    case "isOpen" -> !closed.get();
+                    case "close" -> {
+                        closed.set(true);
+                        yield null;
+                    }
+                    default -> null;
+                });
     }
 }
