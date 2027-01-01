@@ -61,6 +61,10 @@ grpc:
       address: 'static://localhost:0'
 
 # 프로덕션 설정에서 ${JWT_SECRET}, ${INTERNAL_API_TOKEN}이 필수이므로 테스트용 더미값 주입
+app:
+  health-data:
+    key: dGVzdC1vbmx5LWhlYWx0aC1rZXktbm90LXNlY3JldCE=
+
 jwt:
   secret: test-secret-key-for-unit-tests-only-do-not-use-in-production-environment
   expiration_time: 86400
