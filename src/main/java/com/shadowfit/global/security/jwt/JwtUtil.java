@@ -124,6 +124,11 @@ public class JwtUtil {
         return at != null && parseClaims(token).getIssuedAt().toInstant().isBefore(at.atZone(clock.getZone()).toInstant());
     }
 
+    /** 토큰 발급 시각 — 연결을 오래 쥐는 쪽(그룹 WebSocket)이 나중에 비밀번호 변경과 견주려고 남겨 둔다. */
+    public java.time.Instant getIssuedAt(String token) {
+        return parseClaims(token).getIssuedAt().toInstant();
+    }
+
     // 문자열 userId를 반환하도록 추출 로직 변경
     public String getUserEmail(String token){
         return parseClaims(token).getSubject();
