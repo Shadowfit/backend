@@ -317,6 +317,27 @@ class SessionActivityQueryServiceTest {
     }
 
     @Test
+    @DisplayName("종목의 판정 기준이 일별 목록과 주간 todayDetails 에 실린다 — 홈과 리포트가 같은 기준으로 말하게(#1549)")
+    void sessionList_carriesExerciseThresholds() {
+        LocalDate today = LocalDate.now();
+        exercise.updateThresholds(new BigDecimal("70"), new BigDecimal("50"));
+        exercisesRepository.saveAndFlush(exercise);
+        completedSessionOn(today, 72.0, 100.0, 20);
+
+        var daily = sessionActivityQueryService.getDailyActivity(member.getId(), today).getSessions();
+        var weekly = sessionActivityQueryService.getWeeklyActivity(member.getId()).getTodayDetails();
+
+        assertThat(daily).singleElement().satisfies(d -> {
+            assertThat(d.getSyncGoodThreshold()).isEqualTo(70.0);
+            assertThat(d.getSyncWarnThreshold()).isEqualTo(50.0);
+        });
+        assertThat(weekly).singleElement().satisfies(d -> {
+            assertThat(d.getSyncGoodThreshold()).isEqualTo(70.0);
+            assertThat(d.getSyncWarnThreshold()).isEqualTo(50.0);
+        });
+    }
+
+    @Test
     @DisplayName("getDailyActivity — 그 날 남긴 메모·기분을 같이 돌려준다(저장 API 만 있고 읽는 길이 없던 것)")
     void getDailyActivity_includesMemoAndMood() {
         LocalDate today = LocalDate.now();
