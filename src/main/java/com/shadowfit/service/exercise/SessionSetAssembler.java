@@ -22,7 +22,7 @@ import java.util.List;
  *
  * <p>세트 평균은 <b>채점된 rep 만</b> 으로 낸다. 횟수만 세는 종목({@code ExerciseAnalysisCapabilities.isCountOnly})
  * 은 sync_rate 가 없어 rep 평균이 null 로 오는데, 그 세트의 평균은 0 이 아니라 null 이다(V33) — 세션 통계
- * ({@code SessionCompletionTx.resolveSyncStats})와 같은 «미측정 ≠ 0%» 규약. 횟수·시각은 채점과 무관하게 남긴다.
+ * ({@code SessionSyncStats.resolve})와 같은 «미측정 ≠ 0%» 규약. 횟수·시각은 채점과 무관하게 남긴다.
  */
 public final class SessionSetAssembler {
 

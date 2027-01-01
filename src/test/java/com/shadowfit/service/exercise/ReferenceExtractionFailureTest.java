@@ -62,7 +62,7 @@ class ReferenceExtractionFailureTest {
         service = new ReferencePoseExtractor(exercisesRepository, statusService,
                 new AiWorkers(AiChannelPool.ofStubs("localhost:8000", 1, List.of(stub)), circuitBreakerRegistry, sessionRepository), Runnable::run);
 
-        when(exercisesRepository.findByIdCached(EXERCISE_ID))
+        when(exercisesRepository.findById(EXERCISE_ID))
                 .thenReturn(Optional.of(Exercise.builder().id(EXERCISE_ID).code("SQUAT").build()));
     }
 

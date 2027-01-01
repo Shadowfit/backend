@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import com.shadowfit.global.rpc.RpcStatus;
 import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.global.error.BusinessException;
@@ -15,7 +16,6 @@ import com.shadowfit.model.member.SelectedPersona;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.outbox.OutboxEvent;
 import com.shadowfit.model.outbox.OutboxEventType;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import com.shadowfit.repository.exercise.PoseDataRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
@@ -57,7 +57,7 @@ class AutoReattachTest {
 
     @Mock private SessionRepository sessionRepository;
     @Mock private SessionService sessionService;
-    @Mock private ExerciseReferenceRepository referenceRepository;
+    @Mock private ExerciseReferenceReader referenceReader;
     @Mock private PoseDataRepository poseDataRepository;
     @Mock private OutboxEventRepository outboxEventRepository;
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
@@ -78,7 +78,7 @@ class AutoReattachTest {
         // 여기 mock 들(sessionService/poseDataRepository/referenceRepository)을 그대로 넣은
         // 실제 인스턴스를 조립해서 넘긴다 — ReattachFailurePathTest 와 같은 이유.
         ReattachRequestBuilder reattachRequestBuilder =
-                new ReattachRequestBuilder(sessionService, poseDataRepository, referenceRepository,
+                new ReattachRequestBuilder(sessionService, poseDataRepository, referenceReader,
                         mock(com.shadowfit.repository.exercise.RejectedAttemptRepository.class));
         useWorkers(AiChannelPool.ofStubs(AI_ADDRESS, 1, List.of(blockingStub)), reattachRequestBuilder);
     }
@@ -102,7 +102,7 @@ class AutoReattachTest {
         when(sessionService.findReattachableSessionById(SESSION_ID)).thenReturn(session());
         when(poseDataRepository.findMaxRepNumberBySessionId(eq(SESSION_ID), any())).thenReturn(3);
         when(poseDataRepository.findMaxTimestampSecBySessionId(eq(SESSION_ID), any())).thenReturn(10.0);
-        when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());
+        when(referenceReader.read(anyLong())).thenReturn(List.of());
     }
 
     private double counter(String outcome) {
@@ -114,10 +114,23 @@ class AutoReattachTest {
     class ReattachFromOutbox {
 
         @Test
-        @DisplayName("이어붙일 대상이 아니면(SESSION_NOT_FOUND 등) TERMINAL_FAILED, gRPC 는 안 부른다")
-        void 대상아님_TERMINAL_FAILED() {
+        @DisplayName("그사이 세션이 끝났으면(SESSION_NOT_FOUND) SENT — FAILED 로 남기지 않는다(#1710), gRPC 는 안 부른다")
+        void 끝난_세션_SENT() {
             when(sessionService.findReattachableSessionById(SESSION_ID))
                     .thenThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND));
+
+            DispatchOutcome outcome = service.reattachFromOutbox(SESSION_ID);
+
+            assertThat(outcome).isEqualTo(DispatchOutcome.SENT);
+            assertThat(counter("not-reattachable")).isEqualTo(1.0);
+            verify(blockingStub, never()).reattachAnalysis(any());
+        }
+
+        @Test
+        @DisplayName("진행 중인데 허용 시간이 지났으면(SESSION_REATTACH_EXPIRED) TERMINAL_FAILED")
+        void 시간초과_TERMINAL_FAILED() {
+            when(sessionService.findReattachableSessionById(SESSION_ID))
+                    .thenThrow(new BusinessException(ErrorCode.SESSION_REATTACH_EXPIRED));
 
             DispatchOutcome outcome = service.reattachFromOutbox(SESSION_ID);
 

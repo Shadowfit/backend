@@ -249,7 +249,11 @@ public enum ErrorCode {
     VERDICT_REPORT_NOT_FOUND(404, "VR004", "판정 오류 신고를 찾을 수 없습니다."),
 
     // 공지사항(문서 43)
-    NOTICE_NOT_FOUND(404, "NT001", "공지를 찾을 수 없습니다.");
+    NOTICE_NOT_FOUND(404, "NT001", "공지를 찾을 수 없습니다."),
+
+    // 내 기록에 묻기(docs/decisions/record-question.md)
+    RECORD_QUESTION_UNAVAILABLE(503, "RQ001", "지금은 답할 수 없어요. 잠시 후 다시 시도해 주세요."),
+    RECORD_QUESTION_LIMIT_EXCEEDED(429, "RQ002", "오늘 물어볼 수 있는 만큼 모두 물어봤어요. 내일 다시 물어봐 주세요.");
 
     private final int status;
     private final String code;

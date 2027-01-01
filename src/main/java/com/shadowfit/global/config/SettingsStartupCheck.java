@@ -50,7 +50,13 @@ public class SettingsStartupCheck implements InitializingBean {
         MINIMUMS.put("outbox.push.lock-timeout-seconds", 1L);
         MINIMUMS.put("outbox.push.max-retry", 1L);
         MINIMUMS.put("outbox.push.max-backoff-seconds", 1L);
+        MINIMUMS.put("outbox.member-purge.batch-size", 1L);
+        MINIMUMS.put("outbox.member-purge.lock-timeout-seconds", 1L);
+        MINIMUMS.put("outbox.member-purge.max-retry", 1L);
+        MINIMUMS.put("outbox.member-purge.max-backoff-seconds", 1L);
         MINIMUMS.put("llm.gemini.timeout-seconds", 1L);
+        MINIMUMS.put("llm.budget.daily-calls", 1L);
+        MINIMUMS.put("llm.budget.daily-cost-micro-usd", 1L);
         MINIMUMS.put("push.expo.timeout-seconds", 1L);
         // 0 이면 모두 막히거나(429) 토큰이 바로 만료된다
         MINIMUMS.put("security.rate-limit.window-seconds", 1L);

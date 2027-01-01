@@ -29,10 +29,14 @@ import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -48,6 +52,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -141,6 +146,22 @@ class CacheEvictCoverageTest {
             }
             assertThat(cacheables).as("@Cacheable 을 하나도 못 찾으면 스캔이 고장 난 것").isGreaterThanOrEqualTo(3);
             assertThat(notSync).as("sync = true 가 없는 @Cacheable — 캐시가 빈 순간 몰린 요청이 각자 DB 를 친다").isEmpty();
+        }
+
+        /** 트랜잭션 안에서 캐시된 조회를 바로 부르면 연결 풀이 막히거나 옛 값이 캐시에 남는다({@link ReferenceCacheInTransactionTest}). */
+        @Test
+        @DisplayName("기준 좌표의 캐시된 조회는 ExerciseReferenceReader 만 부른다")
+        void onlyTheReaderCallsTheCachedReferenceQuery() throws Exception {
+            try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+                List<String> callers = files.filter(f -> f.toString().endsWith(".java")).filter(f -> {
+                    try {
+                        return Files.readString(f).contains("eferenceRepository.findByExerciseId(");
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }).map(f -> f.getFileName().toString()).toList();
+                assertThat(callers).containsExactly("ExerciseReferenceReader.java");
+            }
         }
 
         @Test

@@ -6,6 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import org.springframework.data.domain.PageRequest;
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -96,7 +98,9 @@ class AttendanceServiceTest {
         // 첫 페이지는 상한 없는 쿼리(#761), 두 번째는 첫 페이지의 마지막 시각 이전.
         verify(repo, times(1)).findLatestCompletedStartTimes(eq(MEMBER), eq(Status.COMPLETED), any());
         ArgumentCaptor<LocalDateTime> cursor = ArgumentCaptor.forClass(LocalDateTime.class);
-        verify(repo, times(1)).findCompletedStartTimesBefore(eq(MEMBER), eq(Status.COMPLETED), cursor.capture(), any());
+        // 페이지는 두 배로 — 고정이면 쿼리 수가 streak 길이에 비례한다(1년이면 19번).
+        verify(repo, times(1)).findCompletedStartTimesBefore(
+                eq(MEMBER), eq(Status.COMPLETED), cursor.capture(), eq(PageRequest.of(0, batch * 2)));
         assertThat(cursor.getValue()).isEqualTo(first.get(first.size() - 1));
     }
 

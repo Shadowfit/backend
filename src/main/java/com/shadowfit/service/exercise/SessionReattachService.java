@@ -128,8 +128,9 @@ public class SessionReattachService {
      * 동기, 예외로 실패를 알림)과 대칭이지만 계약이 다르다 — 여기는 예외를 던지지 않고
      * {@link DispatchOutcome} 으로만 답한다({@link AnalysisStopService#stop} 와 같은 이유).
      *
-     * @return SENT(재부착 성공, already_active 포함) · RETRY(서킷 OPEN·gRPC 오류, 나중에 재시도) ·
-     *         TERMINAL_FAILED(더 이상 이어붙일 대상이 아니거나, AI 가 명시적으로 거절)
+     * @return SENT(재부착 성공, already_active 포함. 그사이 세션이 끝나 할 일이 없어진 경우도 — #1710) ·
+     *         RETRY(서킷 OPEN·gRPC 오류, 나중에 재시도) ·
+     *         TERMINAL_FAILED(진행 중인데 허용 시간이 지났거나, AI 가 명시적으로 거절)
      */
     public DispatchOutcome reattachFromOutbox(Long sessionId) {
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(sessionId)) {
@@ -137,11 +138,14 @@ public class SessionReattachService {
             try {
                 request = reattachRequestBuilder.buildById(sessionId);
             } catch (BusinessException e) {
-                // SESSION_NOT_FOUND(이미 끝남·삭제됨) 또는 SESSION_REATTACH_EXPIRED(타임아웃
-                // 스케줄러가 먼저 걷어감) — 재시도해도 결과가 같다.
                 sessionMetrics.aiReattachResult("not-reattachable");
                 log.info("자동 재부착 대상 아님 - 세션 ID: {}, 사유: {}", sessionId, e.getMessage());
-                return DispatchOutcome.TERMINAL_FAILED;
+                // SESSION_NOT_FOUND(이미 끝남·종료 요청됨·삭제됨) — 적재한 뒤에 세션이 끝난 낡은 명령이다.
+                // 잃은 것이 없으므로 FAILED 로 남기면 OutboxFailedNew 알람만 울린다(#1710).
+                // SESSION_REATTACH_EXPIRED 는 진행 중인 채로 시간이 지난 것이라 계속 FAILED 로 남긴다.
+                return e.getErrorCode() == ErrorCode.SESSION_NOT_FOUND
+                        ? DispatchOutcome.SENT
+                        : DispatchOutcome.TERMINAL_FAILED;
             }
 
             long route = aiWorkers.routeKeyFor(sessionId);

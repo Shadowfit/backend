@@ -16,7 +16,7 @@ import java.util.Set;
  * (report-generation-llm.md §5-2 안 A, {@link com.shadowfit.service.outbox.AbstractOutboxPublisher} 클래스 주석).
  *
  * <p>기본 차선이 {@code @Primary} 다 — 기존 주입 지점(테스트 포함)이 타입만으로 받던 것을 그대로 두기 위해서다.
- * 다른 차선은 이름({@code weeklyReportOutboxStore}·{@code pushOutboxStore})으로만 받는다.
+ * 다른 차선은 이름({@code weeklyReportOutboxStore}·{@code pushOutboxStore}·{@code memberPurgeOutboxStore})으로만 받는다.
  */
 @Configuration
 public class OutboxLaneConfig {
@@ -36,6 +36,14 @@ public class OutboxLaneConfig {
                                      @Value("${outbox.push.batch-size:6}") int batchSize,
                                      @Value("${outbox.push.lock-timeout-seconds:60}") long lockTimeoutSeconds) {
         return new OutboxEventStore(repository, Set.of(OutboxEventType.PUSH_NOTIFICATION), batchSize, lockTimeoutSeconds, clock);
+    }
+
+    /** 탈퇴 삭제 차선. 숫자의 근거는 application.yml {@code outbox.member-purge.*} 주석. */
+    @Bean
+    OutboxEventStore memberPurgeOutboxStore(OutboxEventRepository repository, Clock clock,
+                                            @Value("${outbox.member-purge.batch-size:1}") int batchSize,
+                                            @Value("${outbox.member-purge.lock-timeout-seconds:900}") long lockTimeoutSeconds) {
+        return new OutboxEventStore(repository, Set.of(OutboxEventType.PURGE_MEMBER_DATA), batchSize, lockTimeoutSeconds, clock);
     }
 
     /**

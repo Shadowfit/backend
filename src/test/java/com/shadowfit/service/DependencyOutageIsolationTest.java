@@ -12,13 +12,16 @@ import com.shadowfit.repository.member.PasswordResetCodeRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.exercise.AnalysisStopService;
+import com.shadowfit.service.member.MemberPurgeOutboxPublisher;
 import com.shadowfit.service.member.PasswordResetMailer;
 import com.shadowfit.service.notification.push.PushDispatchStore;
 import com.shadowfit.service.notification.push.PushOutboxPublisher;
 import com.shadowfit.service.notification.push.PushTarget;
-import com.shadowfit.service.report.llm.GeminiClient;
-import com.shadowfit.service.report.llm.GeminiProperties;
-import com.shadowfit.service.report.llm.GeminiTransportException;
+import com.shadowfit.service.photo.FeedPhotoStorage;
+import com.shadowfit.service.llm.GeminiClient;
+import com.shadowfit.service.llm.GeminiProperties;
+import com.shadowfit.service.llm.LlmRequest;
+import com.shadowfit.service.llm.LlmTransportException;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +54,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -94,9 +99,11 @@ class DependencyOutageIsolationTest {
     @Autowired private PasswordResetCodeRepository codeRepository;
     @Autowired private OutboxPublisher publisher;
     @Autowired private PushOutboxPublisher pushPublisher;
+    @Autowired private MemberPurgeOutboxPublisher purgePublisher;
     @Autowired private OutboxEventRepository outboxRepository;
     @MockitoBean private AnalysisStopService analysisStopService;
     @MockitoBean private PushDispatchStore pushDispatchStore;
+    @MockitoBean private FeedPhotoStorage feedPhotoStorage;
 
     @AfterEach
     void clean() {
@@ -153,6 +160,33 @@ class DependencyOutageIsolationTest {
     }
 
     @Test
+    @DisplayName("탈퇴 회원의 사진 삭제가 멈춰도 운동 종료 알림은 기다리지 않고, 삭제는 끝까지 된다")
+    void hungPurgeDoesNotDelayStop() throws Exception {
+        CountDownLatch deleting = new CountDownLatch(1), release = new CountDownLatch(1);
+        doAnswer(call -> {
+            deleting.countDown();
+            assertThat(release.await(20, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(feedPhotoStorage).deleteOrThrow(anyString());
+        when(analysisStopService.stop(anyLong(), anyBoolean())).thenReturn(DispatchOutcome.SENT);
+        outboxRepository.saveAndFlush(OutboxEvent.purgeMemberData(1L, "{\"photos\":[\"a.jpg\"]}", "cid-purge"));
+        outboxRepository.saveAndFlush(OutboxEvent.stopAnalysis(1L, "cid-stop"));
+
+        CompletableFuture<Void> purge = CompletableFuture.runAsync(purgePublisher::dispatchPending);
+        assertThat(deleting.await(10, TimeUnit.SECONDS)).as("삭제가 붙잡혀야 시험이 뜻을 갖는다").isTrue();
+        long from = System.nanoTime();
+        CompletableFuture.runAsync(publisher::dispatchPending).get(10, TimeUnit.SECONDS);
+
+        assertThat(millisSince(from)).as("종료 알림 차선이 한 바퀴 도는 시간(ms)").isLessThan(1_000);
+        assertThat(purge).isNotDone();
+        verify(analysisStopService).stop(1L, false);
+
+        release.countDown();
+        purge.get(20, TimeUnit.SECONDS);
+        assertThat(outboxRepository.findAll()).hasSize(2).allMatch(e -> e.getStatus() == OutboxStatus.SENT);
+    }
+
+    @Test
     @DisplayName("Gemini 가 답하지 않으면 «거절» 이 아니라 «다시 해 볼 실패» 로 본다")
     void hungGeminiIsRetryable() {
         GeminiProperties properties = new GeminiProperties();
@@ -163,8 +197,8 @@ class DependencyOutageIsolationTest {
         GeminiClient client = new GeminiClient(RestClient.builder().requestFactory(factory).build(), properties,
                 CircuitBreakerRegistry.ofDefaults());
 
-        assertThatThrownBy(() -> client.generate("지시", "{}", Map.of("type", "OBJECT"), 0.2))
-                .isInstanceOf(GeminiTransportException.class);
+        assertThatThrownBy(() -> client.generate(new LlmRequest("지시", "{}", Map.of("type", "object"), 0.2)))
+                .isInstanceOf(LlmTransportException.class);
     }
 
     private static long millisSince(long from) {

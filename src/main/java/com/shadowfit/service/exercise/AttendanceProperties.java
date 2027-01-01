@@ -16,15 +16,14 @@ public class AttendanceProperties {
 
     /** 여러 회원의 streak 를 어떻게 읽나. */
     public enum StreakStrategy {
-        /** 회원마다 커서 쿼리 1회(현재 구현, 후보 a). */
+        /** 회원마다 커서 쿼리(후보 a) — 쿼리 수가 회원 수에 비례한다. 비교 측정용. */
         PER_MEMBER,
-        /** LATERAL 한 방 + 31일 초과 회원만 단건 이어 걷기(실험용 후보 b). MySQL 8.0.14+ 전용. */
+        /** 전원을 기간 단위로 한 번에({@link AttendanceService#currentStreaks}). */
         BATCH
     }
 
     /**
-     * 기본 {@link StreakStrategy#PER_MEMBER}. {@code BATCH} 는 friend-status-streak-fanout-experiment-design.md
-     * 의 비교 후보라 실험 rig 만 켠다 — 채택은 그 실측 뒤 별도 결정.
+     * 기본 {@link StreakStrategy#BATCH}. 근거와 전후 쿼리 수: friend-status-streak-fanout-experiment-design.md §10.
      */
-    private StreakStrategy streakStrategy = StreakStrategy.PER_MEMBER;
+    private StreakStrategy streakStrategy = StreakStrategy.BATCH;
 }
