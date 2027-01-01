@@ -1,5 +1,6 @@
 package com.shadowfit.controller;
 
+import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import com.shadowfit.dto.exercises.session.ExercisesResponseDto;
 import com.shadowfit.dto.exercises.VideoRequestDto;
 import com.shadowfit.global.error.BusinessException;
@@ -31,6 +32,7 @@ import java.util.List;
 public class ExercisesController {
 
     private final ReferencePoseExtractor referencePoseExtractor;
+    private final ExerciseReferenceRepository exerciseReferenceRepository;
     private final SessionStarter sessionStarter;
     private final ExerciseCatalogService catalogService;
 
@@ -62,6 +64,11 @@ public class ExercisesController {
         if (isHttpUrl(youtubeUrl)) {
             log.warn("기준 좌표 추출 거절 — URL 은 지원하지 않는다 (exerciseId: {})", exerciseId);
             throw new BusinessException(ErrorCode.REFERENCE_URL_NOT_SUPPORTED);
+        }
+
+        // 기준이 있으면 접수하지 않는다 — 추출해 봐야 결과를 버린다(PoseDataService.saveReferencePoses).
+        if (exerciseReferenceRepository.existsByExerciseId(exerciseId)) {
+            throw new BusinessException(ErrorCode.REFERENCE_ALREADY_EXISTS);
         }
 
         log.info("기준 좌표 추출 요청 - exerciseId: {}", exerciseId);
