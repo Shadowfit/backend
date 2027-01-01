@@ -16,15 +16,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.lang.reflect.Method;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +43,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("race")
 @DisplayName("정기 작업 실행 기록 (#1453)")
 class DailyJobHistoryIntegrationTest extends MySqlContainerSupport {
+
+    /**
+     * 오늘 정오에서 시작해 흐르는 시계. 실제 시각을 쓰면 작업 예정 시각 뒤 {@link DailyJobCatchUp#GRACE} 동안만 깨진다 —
+     * 메우는 쪽은 10분 전, 기록하는 쪽은 지금을 기준으로 날짜를 정해 하루 어긋난다(2027-01-02 03:34 머지 큐에서 겪음).
+     */
+    @TestConfiguration
+    static class DaytimeClock {
+        @Bean
+        @Primary
+        Clock daytimeClock() {
+            ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Seoul"));
+            return Clock.offset(Clock.system(now.getZone()), Duration.between(now, now.toLocalDate().atTime(12, 0).atZone(now.getZone())));
+        }
+    }
 
     @Autowired private JobRunRepository repository;
     @Autowired private DailyJobRuns runs;
