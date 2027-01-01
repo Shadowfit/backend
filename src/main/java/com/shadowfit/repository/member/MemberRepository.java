@@ -10,6 +10,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import org.springframework.data.domain.Pageable;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -19,6 +21,11 @@ public interface MemberRepository extends JpaRepository<Member,Long> {
     boolean existsByEmail(String email);
 
     boolean existsByUsername(String username);
+
+    /** 평문이든 암호문이든 키·몸무게가 있는 회원({@code HealthDataEncryptionBackfill}). */
+    @Query("select m.id from Member m where m.id > :after and (m.height is not null or m.weight is not null "
+            + "or m.heightCiphertext is not null or m.weightCiphertext is not null) order by m.id")
+    List<Long> findIdsWithHealthData(@Param("after") long after, Pageable pageable);
 
     /** 이 회원이 지금 정지 중인가(문서 40 R4). */
     boolean existsByIdAndSuspendedUntilAfter(Long id, LocalDateTime now);

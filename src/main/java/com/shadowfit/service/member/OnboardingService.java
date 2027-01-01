@@ -1,5 +1,6 @@
 package com.shadowfit.service.member;
 
+import com.shadowfit.global.security.crypto.HealthDataCipher;
 import com.shadowfit.dto.onboarding.OnboardingDto;
 import com.shadowfit.dto.onboarding.OnboardingRequestDto;
 import com.shadowfit.global.error.BusinessException;
@@ -21,6 +22,7 @@ public class OnboardingService {
     private final MemberRepository memberRepository;
     private final ConsentService consentService;
     private final Clock clock;
+    private final HealthDataCipher healthDataCipher;
 
     //온보딩 업데이트
     // READ COMMITTED — 아래 회원 행 락을 기다리는 동안 커밋된 «동의 철회» 를 봐야 한다(#1512).
@@ -38,6 +40,10 @@ public class OnboardingService {
         }
         member.updateOnboarding(dto.getSelectedPersona(), dto.getWorkoutLevel(),
                 dto.getHeight(), dto.getWeight(), dto.getPreferredUrl(), LocalDateTime.now(clock));
+        if (dto.getHeight() != null || dto.getWeight() != null) {
+            member.storeHealthCiphertext(healthDataCipher.encrypt(member.getHeight()),
+                    healthDataCipher.encrypt(member.getWeight()));
+        }
 
         // 선호 영상(preferredUrl)은 완료 조건이 아니다(#802). 기준 영상은 서버가 DB 의 기준 좌표로 쓰고 AI 는 이 URL 을 읽지 않는다 —
         // 유튜브 다운로드를 포기한 뒤로 이 필드는 아무 기능도 하지 않으면서 «아무 영상이나 골라야 온보딩이 끝나는» 관문이었다.
