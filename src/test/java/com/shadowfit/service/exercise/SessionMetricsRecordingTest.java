@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import com.shadowfit.global.rpc.RpcStatus;
 import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.support.RpcReply;
@@ -13,7 +14,6 @@ import com.shadowfit.grpc.StopResponse;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import com.shadowfit.model.exercise.Status;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.exercise.PoseDataRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
@@ -106,7 +106,7 @@ SessionMetricsRecordingTest {
         @Mock private SessionRepository sessionRepository;
         @Mock private SessionService sessionService;
         @Mock private SessionCompletionTx sessionCompletionTx;
-        @Mock private ExerciseReferenceRepository referenceRepository;
+        @Mock private ExerciseReferenceReader referenceReader;
         // 재부착 준비(ReattachRequestBuilder)는 이 테스트가 보는 경로가 안 쓴다.
 
         private CircuitBreakerRegistry circuitBreakerRegistry;
@@ -124,10 +124,10 @@ SessionMetricsRecordingTest {
             blockingStub = stub;
 
             AiWorkers workers = new AiWorkers(AiChannelPool.ofStubs("localhost:8000", 1, List.of(stub)), circuitBreakerRegistry, sessionRepository);
-            sender = new AnalysisRequestSender(referenceRepository, sessionService, metrics, workers, java.time.Clock.systemDefaultZone());
+            sender = new AnalysisRequestSender(referenceReader, sessionService, metrics, workers, java.time.Clock.systemDefaultZone());
             stopService = new AnalysisStopService(sessionService, sessionCompletionTx, metrics, workers, java.time.Clock.systemDefaultZone());
 
-            when(referenceRepository.findByExerciseId(anyLong())).thenReturn(List.of());
+            when(referenceReader.read(anyLong())).thenReturn(List.of());
         }
 
         private VideoRequestDto dto() {

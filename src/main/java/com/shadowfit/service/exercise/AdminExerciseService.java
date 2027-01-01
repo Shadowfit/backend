@@ -467,7 +467,7 @@ public class AdminExerciseService {
     @Transactional(readOnly = true)
     public AdminReferenceSummaryDto referenceSummary(Long exerciseId) {
         Exercise exercise = findOrThrow(exerciseId);
-        return summarizeReference(exerciseReferenceRepository.findByExerciseId(exerciseId), exercise);
+        return summarizeReference(exerciseReferenceRepository.findUncachedByExerciseId(exerciseId), exercise);
     }
 
     /**
