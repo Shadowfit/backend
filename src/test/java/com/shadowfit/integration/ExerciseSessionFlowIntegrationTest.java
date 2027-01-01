@@ -1,6 +1,5 @@
 package com.shadowfit.integration;
 
-import com.shadowfit.support.RpcReply;
 import com.shadowfit.global.security.config.JacksonConfig;
 import com.shadowfit.dto.report.detailreport.RepSyncRateDto;
 import com.shadowfit.dto.report.detailreport.SessionDetailedAnalysis;
@@ -25,9 +24,10 @@ import com.shadowfit.repository.exercise.SessionFeedbackLogRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.report.ReportRepository;
-import com.shadowfit.service.exercise.AiCallbackService;
+import com.shadowfit.service.exercise.ExerciseGrpcService;
 import com.shadowfit.service.exercise.SessionService;
 import com.shadowfit.service.report.ReportService;
+import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -63,7 +63,7 @@ import static org.mockito.Mockito.verify;
 @DisplayName("운동 세션 결합 e2e — Spring 측 한 사이클 검증")
 class ExerciseSessionFlowIntegrationTest {
 
-    @Autowired private AiCallbackService grpcService;
+    @Autowired private ExerciseGrpcService grpcService;
     @Autowired private SessionService sessionService;
     @Autowired private ReportService reportService;
 
@@ -176,18 +176,18 @@ class ExerciseSessionFlowIntegrationTest {
             //   바로 이슈 #78 결함 2 였다 — 짧은 rep 이 구조적으로 worst 후보에서 밀려났다.
             //   rep 단위 계산으로 바뀌어 행 수 제한이 사라졌고, 아래 rep2(2행)가 그 회귀를 고정한다.
             @SuppressWarnings("unchecked")
-            RpcReply<PoseDataResponse> batchObs1 = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.savePoseDataBatch(sampleBatch(sessionId, 1, 15, 80.0)), batchObs1);
+            StreamObserver<PoseDataResponse> batchObs1 = mock(StreamObserver.class);
+            grpcService.savePoseDataBatch(sampleBatch(sessionId, 1, 15, 80.0), batchObs1);
 
             // when 2: rep 2 완성 콜백 (10프레임 → 다운샘플 후 2행)
             @SuppressWarnings("unchecked")
-            RpcReply<PoseDataResponse> batchObs2 = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.savePoseDataBatch(sampleBatch(sessionId, 2, 10, 75.0)), batchObs2);
+            StreamObserver<PoseDataResponse> batchObs2 = mock(StreamObserver.class);
+            grpcService.savePoseDataBatch(sampleBatch(sessionId, 2, 10, 75.0), batchObs2);
 
             // when 3: 세션 종료 콜백
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> completeObs = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(sessionId, 2, 77.5)), completeObs);
+            StreamObserver<SessionCompleteResponse> completeObs = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(sessionId, 2, 77.5), completeObs);
 
             // then: gRPC 응답이 정상적으로 전달됨
             verify(batchObs1, times(1)).onNext(any(PoseDataResponse.class));
@@ -285,8 +285,8 @@ class ExerciseSessionFlowIntegrationTest {
 
             // when 1: 첫 콜백
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> obs1 = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(sessionId, 3, 80.0)), obs1);
+            StreamObserver<SessionCompleteResponse> obs1 = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(sessionId, 3, 80.0), obs1);
 
             Session afterFirst = sessionRepository.findById(sessionId).orElseThrow();
             LocalDateTime firstEndTime = afterFirst.getEndTime();
@@ -296,8 +296,8 @@ class ExerciseSessionFlowIntegrationTest {
 
             // when 2: 같은 sessionId 로 재전송 (값은 약간 달라도 무시되어야 함)
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> obs2 = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(sessionId, 99, 99.9)), obs2);
+            StreamObserver<SessionCompleteResponse> obs2 = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(sessionId, 99, 99.9), obs2);
 
             // then: 첫 결과 그대로 보존
             Session afterSecond = sessionRepository.findById(sessionId).orElseThrow();
@@ -327,8 +327,8 @@ class ExerciseSessionFlowIntegrationTest {
 
             // when: 늦게 도착한 AI 완료 콜백
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> obs = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(sessionId, 5, 82.0)), obs);
+            StreamObserver<SessionCompleteResponse> obs = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(sessionId, 5, 82.0), obs);
 
             // then: COMPLETED 로 덮여쓰임, 운동 결과 유실 X
             Session result = sessionRepository.findById(sessionId).orElseThrow();
@@ -368,8 +368,8 @@ class ExerciseSessionFlowIntegrationTest {
 
             // 첫 배달이 촉발한 계산이 끝나 완료 콜백이 뒤늦게 도착
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> obs = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(sessionId, 7, 88.0)), obs);
+            StreamObserver<SessionCompleteResponse> obs = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(sessionId, 7, 88.0), obs);
 
             Session result = sessionRepository.findById(sessionId).orElseThrow();
             assertThat(result.getStatus()).isEqualTo(Status.COMPLETED);
@@ -383,8 +383,8 @@ class ExerciseSessionFlowIntegrationTest {
             Long sessionId = session.getId();
 
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> obs = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(sessionId, 7, 88.0)), obs);
+            StreamObserver<SessionCompleteResponse> obs = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(sessionId, 7, 88.0), obs);
             assertThat(sessionRepository.findById(sessionId).orElseThrow().getStatus())
                     .isEqualTo(Status.COMPLETED);
 
@@ -408,9 +408,9 @@ class ExerciseSessionFlowIntegrationTest {
         void save_batch_for_unknown_session_errors_safely() {
             long unknownId = 9999L;
             @SuppressWarnings("unchecked")
-            RpcReply<PoseDataResponse> obs = mock(RpcReply.class);
+            StreamObserver<PoseDataResponse> obs = mock(StreamObserver.class);
 
-            RpcReply.deliver(() -> grpcService.savePoseDataBatch(sampleBatch(unknownId, 3, 70.0)), obs);
+            grpcService.savePoseDataBatch(sampleBatch(unknownId, 3, 70.0), obs);
 
             // SESSION_NOT_FOUND → catch → onError 호출
             verify(obs, times(1)).onError(any(Throwable.class));
@@ -430,8 +430,8 @@ class ExerciseSessionFlowIntegrationTest {
             Long sessionId = session.getId();
 
             @SuppressWarnings("unchecked")
-            RpcReply<PoseDataResponse> batchObs = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.savePoseDataBatch(sampleBatch(sessionId, 5, 80.0)), batchObs);
+            StreamObserver<PoseDataResponse> batchObs = mock(StreamObserver.class);
+            grpcService.savePoseDataBatch(sampleBatch(sessionId, 5, 80.0), batchObs);
 
             // 이번 삭제로 같이 정리돼야 할 session_feedback_logs (SessionFeedbackLog.session의
             // @OnDelete(CASCADE) 계약 검증 — CodeRabbit 리뷰로 보강)
@@ -443,8 +443,8 @@ class ExerciseSessionFlowIntegrationTest {
                     .build());
 
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> completeObs = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(sessionId, 1, 80.0)), completeObs);
+            StreamObserver<SessionCompleteResponse> completeObs = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(sessionId, 1, 80.0), completeObs);
 
             // 5프레임 → 다운샘플 윈도우(5) 1개 → 대표 1행만 저장됨
             assertThat(poseDataRepository.count()).isEqualTo(1);
@@ -517,8 +517,8 @@ class ExerciseSessionFlowIntegrationTest {
                     .status(Status.IN_PROGRESS).totalReps(0).difficultyLevel(1)
                     .build());
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> olderObs = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(olderSession.getId(), 8, 70.0)), olderObs);
+            StreamObserver<SessionCompleteResponse> olderObs = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(olderSession.getId(), 8, 70.0), olderObs);
 
             Session newerSession = sessionRepository.saveAndFlush(Session.builder()
                     .member(testMember).exercise(testExercise)
@@ -526,8 +526,8 @@ class ExerciseSessionFlowIntegrationTest {
                     .status(Status.IN_PROGRESS).totalReps(0).difficultyLevel(1)
                     .build());
             @SuppressWarnings("unchecked")
-            RpcReply<SessionCompleteResponse> newerObs = mock(RpcReply.class);
-            RpcReply.deliver(() -> grpcService.completeAnalysis(sampleComplete(newerSession.getId(), 10, 80.0)), newerObs);
+            StreamObserver<SessionCompleteResponse> newerObs = mock(StreamObserver.class);
+            grpcService.completeAnalysis(sampleComplete(newerSession.getId(), 10, 80.0), newerObs);
 
             // when: 가장 최근(newer) 세션의 리포트 조회
             SessionReportResponseDto result = reportService.getSessionReport(newerSession.getId(), testMember.getId());

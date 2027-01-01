@@ -57,7 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "scheduling.enabled=false",
-        
+        "spring.grpc.server.enabled=false",
         "feed-photo.dir=build/test-feed-photos"
 })
 @DisplayName("운동 공유 · 피드 사진 · 응원 한마디")

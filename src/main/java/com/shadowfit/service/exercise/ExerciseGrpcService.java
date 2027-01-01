@@ -1,14 +1,17 @@
 package com.shadowfit.service.exercise;
+import com.google.protobuf.Empty;
+import com.shadowfit.global.config.InternalAuthInterceptor;
 import com.shadowfit.global.observability.CallAbandonedException;
 import com.shadowfit.global.observability.CallCancellation;
 import com.shadowfit.global.observability.CorrelationIds;
-import com.shadowfit.global.rpc.RpcException;
-import com.shadowfit.global.rpc.RpcStatus;
+import com.shadowfit.grpc.ExerciseServiceGrpc;
 import com.shadowfit.grpc.PoseDataBatchRequest;
 import com.shadowfit.grpc.PoseDataRequest;
 import com.shadowfit.grpc.PoseDataResponse;
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.service.exercise.callback.PoseFrame;
+import io.grpc.Status;
+import io.grpc.stub.StreamObserver;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.dao.ConcurrencyFailureException;
@@ -18,17 +21,17 @@ import org.springframework.dao.TransientDataAccessException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 import com.shadowfit.grpc.*;
+import org.springframework.grpc.server.service.GrpcService;
 import java.time.Clock;
 import java.util.List;
 
 
 
 @Slf4j
-@Service
+@GrpcService(interceptors = {InternalAuthInterceptor.class})
 @RequiredArgsConstructor
-public class AiCallbackService {
+public class ExerciseGrpcService extends ExerciseServiceGrpc.ExerciseServiceImplBase {
     private final PoseDataService poseDataService;
     private final SessionService sessionService;
     private final FeedbackLogService feedbackLogService;
@@ -54,12 +57,15 @@ public class AiCallbackService {
      *
      * @return 포기당한 요청이라 시작하지 않았으면 {@code true}
      */
-    private void abortIfClientGaveUp(String rpc) {
+    private boolean abortIfClientGaveUp(String rpc, StreamObserver<?> responseObserver) {
         if (!CallCancellation.isAbandoned()) {
-            return;
+            return false;
         }
         log.warn("{} — 클라이언트가 이미 포기한 요청이라 시작하지 않는다 (#206-B)", rpc);
-        throw new RpcException(RpcStatus.CANCELLED, "client already gave up before the handler started");
+        responseObserver.onError(Status.CANCELLED
+                .withDescription("client already gave up before the handler started")
+                .asRuntimeException());
+        return true;
     }
 
     // correlation id 자체는 전역 인터셉터(GrpcObservabilityConfig)가 metadata에서 꺼내 MDC에 올려두지만,
@@ -70,10 +76,13 @@ public class AiCallbackService {
      * [AI -> Spring] 운동 분석 중 생성된 포즈 데이터들을 배치(Batch)로 저장합니다.
      * 분석 도중 발생하는 방대한 좌표 데이터를 효율적으로 DB에 기록합니다.
      */
-    public PoseDataResponse savePoseDataBatch(PoseDataBatchRequest request) {
+    @Override
+    public void savePoseDataBatch(PoseDataBatchRequest request, StreamObserver<PoseDataResponse> responseObserver) {
         // try-with-resources 를 바깥에 두고 try/catch 를 안에 둔 이유: 자원은 catch 보다 먼저 닫히므로
         // 한 겹으로 합치면 정작 실패 로그에서 세션 id 가 빠진다.
-        abortIfClientGaveUp("SavePoseDataBatch");
+        if (abortIfClientGaveUp("SavePoseDataBatch", responseObserver)) {
+            return;
+        }
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(request.getSessionId())) {
             try {
                 log.info("세션 {} : 실시간 데이터 {}개 수신 및 저장 시작",
@@ -87,29 +96,36 @@ public class AiCallbackService {
                         .setSessionId(request.getSessionId())
                         .build();
 
-                return response;
+                responseObserver.onNext(response);
+                responseObserver.onCompleted();
 
             } catch (CallAbandonedException e) {
                 // 서비스가 «시작 안 함» 을 알려온 것이다 (#206-B). 우리가 아픈 게 아니라 상대가
                 // 안 기다리기로 한 것이므로 INTERNAL 이 아니라 CANCELLED 로 답한다 — 어차피 받을
                 // 사람은 없지만, 이 구분이 로그·지표에서 «장애» 와 «취소» 를 가른다.
                 log.warn("세션 {} : 호출자가 포기해 {}", request.getSessionId(), e.getMessage());
-                throw new RpcException(RpcStatus.CANCELLED, e.getMessage());
+                responseObserver.onError(io.grpc.Status.CANCELLED
+                        .withDescription(e.getMessage())
+                        .asRuntimeException());
             } catch (com.shadowfit.global.error.BusinessException e) {
                 // 세션 소멸·상태 위반은 «우리가 아픈 것» 이 아니다 (#209).
-                throw rejected("pose 배치", request.getSessionId(), e);
+                rejectWith("pose 배치", request.getSessionId(), e, responseObserver);
             } catch (PessimisticLockingFailureException e) {
                 // 🔴 여기 오는 것은 «재시도 상한을 다 쓴 데드락» 이다(#276 ②). 우리가 아픈 게 아니라
                 //    **경합에 졌다** 는 뜻이고, 상대가 잠시 뒤 다시 던지면 대개 성공한다 —
                 //    gRPC 규약의 ABORTED 가 정확히 그 자리다(«transaction abort» 계열).
                 //    INTERNAL 로 보내면 상대는 이것을 «영구 실패» 와 구분할 수 없다.
                 log.warn("세션 {} : 데드락 재시도 소진 — ABORTED 로 돌려준다 (#276 ②)", request.getSessionId());
-                throw new RpcException(RpcStatus.ABORTED, "DEADLOCK_RETRY_EXHAUSTED: " + e.getMessage());
+                responseObserver.onError(io.grpc.Status.ABORTED
+                        .withDescription("DEADLOCK_RETRY_EXHAUSTED: " + e.getMessage())
+                        .asRuntimeException());
             } catch (Exception e) {
                 // 🔴 클래스명을 같이 찍는다. 예전엔 메시지만 찍었는데, 그 탓에 «데드락인데 재시도가
                 //    안 돌았다» 를 로그 한 줄로 못 닫고 라운드를 하나 태워서야 알았다 (#416).
                 log.error("저장 실패: {} — {}", e.getClass().getSimpleName(), e.getMessage());
-                throw new RpcException(statusForUnexpected(e), e.getClass().getSimpleName() + ": " + e.getMessage());
+                responseObserver.onError(statusForUnexpected(e)
+                        .withDescription(e.getClass().getSimpleName() + ": " + e.getMessage())
+                        .asRuntimeException());
             }
         }
     }
@@ -278,8 +294,12 @@ public class AiCallbackService {
      * 기존 기준은 그대로 둔 채 실패 사유만 종목 행에 남긴다({@code PoseDataService.saveReferencePoses}). 그 기록도
      * «접수 완료» 라 응답은 success=true 다 — AI 가 재시도할 일이 아니다.
      */
-    public ExtractResponse extractReferenceData(ExtractRequest request) {
-        abortIfClientGaveUp("ExtractReferenceData");
+    @Override
+    public void extractReferenceData(com.shadowfit.grpc.ExtractRequest request,
+                                     io.grpc.stub.StreamObserver<com.shadowfit.grpc.ExtractResponse> responseObserver) {
+        if (abortIfClientGaveUp("ExtractReferenceData", responseObserver)) {
+            return;
+        }
         try {
             log.info("기준 좌표 추출 데이터 수신 시작 - 운동 ID: {}", request.getExerciseId());
 
@@ -291,14 +311,17 @@ public class AiCallbackService {
                     .setExerciseId(request.getExerciseId())
                     .build();
 
+            responseObserver.onNext(extractResponse);
+            responseObserver.onCompleted();
             log.info("기준 좌표 역호출 처리 완료 - 운동 ID: {} ({})", request.getExerciseId(),
                     request.getErrorMessage().isBlank() ? "저장" : "실패 기록");
-            return extractResponse;
         } catch (com.shadowfit.global.error.BusinessException e) {
-            throw rejected("기준 좌표 저장", request.getExerciseId(), e);
+            rejectWith("기준 좌표 저장", request.getExerciseId(), e, responseObserver);
         } catch (Exception e) {
             log.error("기준 좌표 저장 중 에러: {} — {}", e.getClass().getSimpleName(), e.getMessage());
-            throw new RpcException(statusForUnexpected(e), "DB 저장 실패: " + e.getMessage());
+            responseObserver.onError(statusForUnexpected(e)
+                    .withDescription("DB 저장 실패: " + e.getMessage())
+                    .asRuntimeException());
         }
     }
 
@@ -306,11 +329,15 @@ public class AiCallbackService {
      * [AI -> Spring] 최종 분석 완료 보고 (핵심 종료 지점)
      * AI 서버가 모든 연산을 마치고 최종 결과(횟수, 일치율 등)를 스프링에 전달할 때 호출됩니다.
      */
-    public SessionCompleteResponse completeAnalysis(SessionCompleteRequest request) {
-        abortIfClientGaveUp("CompleteAnalysis");
+    @Override
+    public void completeAnalysis(com.shadowfit.grpc.SessionCompleteRequest request,
+                                 io.grpc.stub.StreamObserver<com.shadowfit.grpc.SessionCompleteResponse> responseObserver) {
+        if (abortIfClientGaveUp("CompleteAnalysis", responseObserver)) {
+            return;
+        }
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(request.getSessionId())) {
             try {
-                // AI 서버가 보내온 데이터를 SessionService를 통해 DB에 반영
+                // AI 서버가 보내온 gRPC 데이터를 SessionService를 통해 DB에 반영
                 sessionService.completeSession(AiCallbackMapper.toCompletion(request));
 
                 SessionCompleteResponse response = SessionCompleteResponse.newBuilder()
@@ -319,19 +346,24 @@ public class AiCallbackService {
                         .setEndTime(com.google.protobuf.util.Timestamps.fromMillis(clock.millis()))
                         .build();
 
-                log.info("AI 콜백에 의한 세션 종료 성공 - 세션 ID: {}", request.getSessionId());
-                return response;
+                responseObserver.onNext(response);
+                responseObserver.onCompleted();
+                log.info("AI 서버 gRPC에 의한 세션 종료 성공 - 세션 ID: {}", request.getSessionId());
             } catch (CallAbandonedException e) {
                 // 서비스가 «시작 안 함» 을 알려온 것이다 (#206-B). 우리가 아픈 게 아니라 상대가
                 // 안 기다리기로 한 것이므로 INTERNAL 이 아니라 CANCELLED 로 답한다 — 어차피 받을
                 // 사람은 없지만, 이 구분이 로그·지표에서 «장애» 와 «취소» 를 가른다.
                 log.warn("세션 {} : 호출자가 포기해 {}", request.getSessionId(), e.getMessage());
-                throw new RpcException(RpcStatus.CANCELLED, e.getMessage());
+                responseObserver.onError(io.grpc.Status.CANCELLED
+                        .withDescription(e.getMessage())
+                        .asRuntimeException());
             } catch (com.shadowfit.global.error.BusinessException e) {
-                throw rejected("세션 종료", request.getSessionId(), e);
+                rejectWith("세션 종료", request.getSessionId(), e, responseObserver);
             } catch (Exception e) {
                 log.error("세션 종료 gRPC 처리 중 에러: {} — {}", e.getClass().getSimpleName(), e.getMessage());
-                throw new RpcException(statusForUnexpected(e), e.getClass().getSimpleName() + ": " + e.getMessage());
+                responseObserver.onError(statusForUnexpected(e)
+                        .withDescription(e.getClass().getSimpleName() + ": " + e.getMessage())
+                        .asRuntimeException());
             }
         }
     }
@@ -340,8 +372,12 @@ public class AiCallbackService {
      * [AI -> Spring] TTS 피드백 발화 이벤트 batch 저장 (BT-SET, 분기 2.A.BT).
      * 기존 REST POST /internal/feedback/batch 를 gRPC 로 단일화 (gRPC 통일 결정, 2026-05-25).
      */
-    public FeedbackBatchResponse reportFeedbackBatch(FeedbackBatchRequest request) {
-        abortIfClientGaveUp("ReportFeedbackBatch");
+    @Override
+    public void reportFeedbackBatch(FeedbackBatchRequest request,
+                                    StreamObserver<FeedbackBatchResponse> responseObserver) {
+        if (abortIfClientGaveUp("ReportFeedbackBatch", responseObserver)) {
+            return;
+        }
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(request.getSessionId())) {
             try {
                 int saved = feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request));
@@ -351,7 +387,8 @@ public class AiCallbackService {
                         .setSavedCount(saved)
                         .build();
 
-                return response;
+                responseObserver.onNext(response);
+                responseObserver.onCompleted();
             } catch (com.shadowfit.global.error.BusinessException e) {
                 // 🔴 세션 소멸과 입력 오류를 <b>상태코드로</b> 가른다 (#238 리뷰 A-2).
                 //
@@ -365,10 +402,12 @@ public class AiCallbackService {
                 // 🔵 2026-08-23: 손으로 가르던 것을 공용 매핑으로 옮겼다 (#209). **동작은 같다** —
                 //    SESSION_NOT_FOUND 는 404 라 NOT_FOUND, 나머지 입력 오류는 400 이라 INVALID_ARGUMENT.
                 //    같은 규칙을 네 핸들러가 나눠 쓰게 되면서, 아래 주석이 말하던 «계약» 이 실제로 계약이 됐다.
-                throw rejected("피드백 batch", request.getSessionId(), e);
+                rejectWith("피드백 batch", request.getSessionId(), e, responseObserver);
             } catch (Exception e) {
                 log.error("피드백 batch 처리 중 에러: {}", e.getMessage());
-                throw new RpcException(statusForUnexpected(e), e.getMessage());
+                responseObserver.onError(statusForUnexpected(e)
+                        .withDescription(e.getMessage())
+                        .asRuntimeException());
             }
         }
     }
@@ -384,24 +423,35 @@ public class AiCallbackService {
      * <p>pose 배치와 달리 핸들러 안 데드락 재시도는 없다 — 시도는 세션당 몇 건이고 행 하나짜리 INSERT 라, 경합에
      * 지는 일 자체가 드물고 지면 AI 쪽 재전송으로 충분하다.
      */
-    public RejectedAttemptResponse saveRejectedAttempt(RejectedAttemptRequest request) {
-        abortIfClientGaveUp("SaveRejectedAttempt");
+    @Override
+    public void saveRejectedAttempt(RejectedAttemptRequest request,
+                                    StreamObserver<RejectedAttemptResponse> responseObserver) {
+        if (abortIfClientGaveUp("SaveRejectedAttempt", responseObserver)) {
+            return;
+        }
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(request.getSessionId())) {
             try {
                 rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request));
 
-                return RejectedAttemptResponse.newBuilder().setSuccess(true).build();
+                responseObserver.onNext(RejectedAttemptResponse.newBuilder().setSuccess(true).build());
+                responseObserver.onCompleted();
             } catch (CallAbandonedException e) {
                 log.warn("세션 {} : 호출자가 포기해 {}", request.getSessionId(), e.getMessage());
-                throw new RpcException(RpcStatus.CANCELLED, e.getMessage());
+                responseObserver.onError(io.grpc.Status.CANCELLED
+                        .withDescription(e.getMessage())
+                        .asRuntimeException());
             } catch (com.shadowfit.global.error.BusinessException e) {
-                throw rejected("미인정 시도", request.getSessionId(), e);
+                rejectWith("미인정 시도", request.getSessionId(), e, responseObserver);
             } catch (PessimisticLockingFailureException e) {
                 log.warn("세션 {} : 미인정 시도 저장이 잠금 경합에 졌다 — ABORTED 로 돌려준다", request.getSessionId());
-                throw new RpcException(RpcStatus.ABORTED, "LOCK_CONFLICT: " + e.getMessage());
+                responseObserver.onError(io.grpc.Status.ABORTED
+                        .withDescription("LOCK_CONFLICT: " + e.getMessage())
+                        .asRuntimeException());
             } catch (Exception e) {
                 log.error("미인정 시도 저장 실패: {} — {}", e.getClass().getSimpleName(), e.getMessage());
-                throw new RpcException(statusForUnexpected(e), e.getClass().getSimpleName() + ": " + e.getMessage());
+                responseObserver.onError(statusForUnexpected(e)
+                        .withDescription(e.getClass().getSimpleName() + ": " + e.getMessage())
+                        .asRuntimeException());
             }
         }
     }
@@ -418,16 +468,21 @@ public class AiCallbackService {
      * {@code INVALID_ARGUMENT} 를 집계에서 뺀다({@code AnalysisRequestSender.isClientRejection}).
      * 우리가 서버일 때는 상대가 그 규칙을 쓸 수 없었다. 코드를 안 갈라줬기 때문이다.
      */
-    private static RpcStatus rpcStatusOf(com.shadowfit.global.error.BusinessException e) {
-        return switch (e.getErrorCode().getStatus()) {
-            case 400, 422 -> RpcStatus.INVALID_ARGUMENT;
-            case 401 -> RpcStatus.UNAUTHENTICATED;
-            case 403 -> RpcStatus.PERMISSION_DENIED;
-            case 404 -> RpcStatus.NOT_FOUND;
-            case 409 -> RpcStatus.ABORTED;
-            case 429 -> RpcStatus.RESOURCE_EXHAUSTED;
-            default -> RpcStatus.INTERNAL;
-        };
+    private static io.grpc.Status grpcStatusOf(com.shadowfit.global.error.BusinessException e) {
+        switch (e.getErrorCode().getStatus()) {
+            case 400: return io.grpc.Status.INVALID_ARGUMENT;
+            // 422(Unprocessable Entity) — 형식은 맞지만 값이 의미상 무효(BE-11 PoseDataValidationGate,
+            // DATA_INTEGRITY_VIOLATION). REST의 422는 gRPC에 대응 상태가 없고, 의미상 400과 같은
+            // "요청 자체가 문제"라 INVALID_ARGUMENT로 묶는다. 이전엔 이 case가 없어 default(INTERNAL)로
+            // 떨어졌다 — DATA_INTEGRITY_VIOLATION이 실제로 쓰이는 곳이 없었기 때문에 안 드러났었다.
+            case 422: return io.grpc.Status.INVALID_ARGUMENT;
+            case 401: return io.grpc.Status.UNAUTHENTICATED;
+            case 403: return io.grpc.Status.PERMISSION_DENIED;
+            case 404: return io.grpc.Status.NOT_FOUND;
+            case 409: return io.grpc.Status.ABORTED;
+            case 429: return io.grpc.Status.RESOURCE_EXHAUSTED;
+            default:  return io.grpc.Status.INTERNAL;
+        }
     }
 
     /**
@@ -447,27 +502,31 @@ public class AiCallbackService {
      * </ul>
      * 예외는 원인 사슬을 따라가며 본다 — 트랜잭션 프록시·JPA 가 한 겹씩 감싸서 던지는 일이 흔하다.
      */
-    static RpcStatus statusForUnexpected(Throwable e) {
+    static io.grpc.Status statusForUnexpected(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof ConcurrencyFailureException) {
-                return RpcStatus.ABORTED;
+                return io.grpc.Status.ABORTED;
             }
             if (t instanceof TransientDataAccessException
                     || t instanceof RecoverableDataAccessException
                     || t instanceof DataAccessResourceFailureException
                     || t instanceof CannotCreateTransactionException
                     || t instanceof java.sql.SQLTransientException) {
-                return RpcStatus.UNAVAILABLE;
+                return io.grpc.Status.UNAVAILABLE;
             }
         }
-        return RpcStatus.INTERNAL;
+        return io.grpc.Status.INTERNAL;
     }
 
     /** 상태코드 + 설명을 실어 거절한다. 설명이 없으면 상대 로그에 «왜» 가 안 남는다(#209 §1). */
-    private RpcException rejected(String handler, long id, com.shadowfit.global.error.BusinessException e) {
-        RpcStatus status = rpcStatusOf(e);
-        log.warn("{} 거부 - id={}, code={}, rpcStatus={}", handler, id, e.getErrorCode().name(), status);
-        return new RpcException(status, e.getErrorCode().name() + ": " + e.getErrorCode().getMessage());
+    private void rejectWith(String handler, long id, com.shadowfit.global.error.BusinessException e,
+                            io.grpc.stub.StreamObserver<?> responseObserver) {
+        io.grpc.Status status = grpcStatusOf(e);
+        log.warn("{} 거부 - id={}, code={}, grpcStatus={}",
+                handler, id, e.getErrorCode().name(), status.getCode());
+        responseObserver.onError(status
+                .withDescription(e.getErrorCode().name() + ": " + e.getErrorCode().getMessage())
+                .asRuntimeException());
     }
 
     /**

@@ -1,6 +1,5 @@
 package com.shadowfit.integration;
 
-import com.shadowfit.support.RpcReply;
 import com.jayway.jsonpath.JsonPath;
 import com.shadowfit.dto.login.CustomUserInfoDto;
 import com.shadowfit.global.security.jwt.JwtUtil;
@@ -21,11 +20,12 @@ import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
-import com.shadowfit.service.exercise.AiCallbackService;
+import com.shadowfit.service.exercise.ExerciseGrpcService;
 import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.notification.push.ExpoPushClient;
 import com.shadowfit.service.notification.push.ExpoPushMessage;
 import com.shadowfit.service.notification.push.ExpoPushTicket;
+import io.grpc.stub.StreamObserver;
 import com.shadowfit.service.notification.push.PushOutboxPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +78,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "scheduling.enabled=false"
+        "scheduling.enabled=false",
+        "spring.grpc.server.enabled=false"
 })
 @DisplayName("소셜 저니 — 코드 참여 → 완료 → 자동 글 → 리액션 → 현황 → 재촉 → 푸시·알림함 (§4-1 #12)")
 class SocialJourneyIntegrationTest {
@@ -92,7 +93,7 @@ class SocialJourneyIntegrationTest {
     @Autowired private ExercisesRepository exercisesRepository;
     @Autowired private SessionRepository sessionRepository;
     @Autowired private OutboxEventRepository outboxRepository;
-    @Autowired private AiCallbackService grpcService;
+    @Autowired private ExerciseGrpcService grpcService;
     @Autowired private OutboxPublisher publisher;
     @Autowired private PushOutboxPublisher pushPublisher;
 
@@ -160,10 +161,10 @@ class SocialJourneyIntegrationTest {
                 .referenceSource("https://youtu.be/dummy").startTime(minutesAgoButStillToday(10))
                 .status(Status.IN_PROGRESS).totalReps(0).difficultyLevel(1).build());
         @SuppressWarnings("unchecked")
-        RpcReply<SessionCompleteResponse> completeObs = mock(RpcReply.class);
-        RpcReply.deliver(() -> grpcService.completeAnalysis(SessionCompleteRequest.newBuilder().setSessionId(session.getId())
+        StreamObserver<SessionCompleteResponse> completeObs = mock(StreamObserver.class);
+        grpcService.completeAnalysis(SessionCompleteRequest.newBuilder().setSessionId(session.getId())
                 .setTotalReps(12).setAvgSyncRate(80).setMaxSyncRate(90).setMinSyncRate(70)
-                .setCaloriesBurned(30.0).setDifficultyLevel(1).build()), completeObs);
+                .setCaloriesBurned(30.0).setDifficultyLevel(1).build(), completeObs);
 
         assertThat(sessionRepository.findById(session.getId()).orElseThrow().getStatus()).isEqualTo(Status.COMPLETED);
         assertThat(outboxRepository.findAll()).singleElement()

@@ -1,14 +1,14 @@
 package com.shadowfit.service.exercise;
 
-import com.shadowfit.global.rpc.RpcStatus;
-import com.shadowfit.global.rpc.RpcException;
-import com.shadowfit.support.RpcReply;
+import com.shadowfit.grpc.ExerciseServiceGrpc;
 import com.shadowfit.grpc.ExtractRequest;
 import com.shadowfit.grpc.ExtractResponse;
 import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.repository.exercise.ExercisesRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.grpc.StatusRuntimeException;
+import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,37 +50,31 @@ class ReferenceExtractionFailureTest {
     @Mock private ReferenceExtractionStatusService statusService;
 
     private CircuitBreakerRegistry circuitBreakerRegistry;
-    private AiStub stub;
+    private ExerciseServiceGrpc.ExerciseServiceStub stub;
     private ReferencePoseExtractor service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults();
-        stub = mock(AiStub.class);
+        stub = mock(ExerciseServiceGrpc.ExerciseServiceStub.class);
+        when(stub.withInterceptors(any(io.grpc.ClientInterceptor[].class))).thenReturn(stub);
+        when(stub.withDeadlineAfter(anyLong(), any())).thenReturn(stub);
 
         service = new ReferencePoseExtractor(exercisesRepository, statusService,
-                new AiWorkers(AiChannelPool.ofStubs("localhost:8000", 1, List.of(stub)), circuitBreakerRegistry, sessionRepository), Runnable::run);
+                new AiWorkers(AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of()), circuitBreakerRegistry, sessionRepository));
 
         when(exercisesRepository.findById(EXERCISE_ID))
                 .thenReturn(Optional.of(Exercise.builder().id(EXERCISE_ID).code("SQUAT").build()));
     }
 
-    /** AI 응답을 흉내낸다 — {@code reply} 가 고른 값이나 예외를 스텁이 그대로 돌려준다. */
-    private void aiReplies(Consumer<RpcReply<ExtractResponse>> reply) {
+    /** AI 응답을 흉내낸다 — 스텁이 받은 observer 에 {@code reply} 를 그대로 흘린다. */
+    private void aiReplies(Consumer<StreamObserver<ExtractResponse>> reply) {
         doAnswer(invocation -> {
-            ExtractResponse[] value = new ExtractResponse[1];
-            RuntimeException[] error = new RuntimeException[1];
-            reply.accept(new RpcReply<>() {
-                @Override public void onNext(ExtractResponse v) { value[0] = v; }
-                @Override public void onError(Throwable t) { error[0] = (RuntimeException) t; }
-                @Override public void onCompleted() { }
-            });
-            if (error[0] != null) {
-                throw error[0];
-            }
-            return value[0];
-        }).when(stub).extractReferenceData(any(ExtractRequest.class));
+            StreamObserver<ExtractResponse> observer = invocation.getArgument(1);
+            reply.accept(observer);
+            return null;
+        }).when(stub).extractReferenceData(any(ExtractRequest.class), any());
     }
 
     @Test
@@ -110,9 +104,10 @@ class ReferenceExtractionFailureTest {
     }
 
     @Test
-    @DisplayName("통신 오류 → FAILED «AI 서버와 통신하지 못했어요: 상태코드 — 설명»")
+    @DisplayName("gRPC 오류 → FAILED «AI 서버와 통신하지 못했어요: 상태코드 — 설명»")
     void grpcError_marksFailed() {
-        aiReplies(o -> o.onError(new RpcException(RpcStatus.UNAVAILABLE, "connection refused")));
+        aiReplies(o -> o.onError(new StatusRuntimeException(
+                io.grpc.Status.UNAVAILABLE.withDescription("connection refused"))));
 
         service.extract(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
 
@@ -123,7 +118,7 @@ class ReferenceExtractionFailureTest {
     @DisplayName("기록 자체가 실패해도 콜백 밖으로 예외가 새지 않는다")
     void recordFailure_neverEscapesObserver() {
         doThrow(new IllegalStateException("db down")).when(statusService).markFailed(anyLong(), anyString());
-        aiReplies(o -> o.onError(new RpcException(RpcStatus.DEADLINE_EXCEEDED, "")));
+        aiReplies(o -> o.onError(new StatusRuntimeException(io.grpc.Status.DEADLINE_EXCEEDED)));
 
         assertThatCode(() -> service.extract(EXERCISE_ID, "/data/reference-videos/1/a.mp4"))
                 .doesNotThrowAnyException();
@@ -137,7 +132,7 @@ class ReferenceExtractionFailureTest {
 
         service.extract(EXERCISE_ID, "/data/reference-videos/1/a.mp4");
 
-        verify(stub, never()).extractReferenceData(any(ExtractRequest.class));
+        verify(stub, never()).extractReferenceData(any(ExtractRequest.class), any());
         verify(statusService).markFailed(EXERCISE_ID,
                 "AI 서버가 응답하지 않아 추출을 요청하지 못했어요. 잠시 후 영상을 다시 올려주세요.");
     }

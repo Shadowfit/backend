@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 그제부터(=0, 앵커 실패) · 중간에 빈 날 · 같은 날 세션 2개 · FETCH_BATCH 를 넘는 연속(둘째 기간까지
  * 읽는 가지).
  */
-@SpringBootTest(properties = {"scheduling.enabled=false"})
+@SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @ActiveProfiles("race")
 @DisplayName("여러 회원 streak 가 단건 커서와 같은 답을 낸다 (실 MySQL)")
 class AttendanceStreakBatchRaceTest extends MySqlContainerSupport {
