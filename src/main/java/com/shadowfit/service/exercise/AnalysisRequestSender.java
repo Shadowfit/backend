@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import com.shadowfit.global.observability.CorrelationIds;
 import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.global.rpc.RpcStatus;

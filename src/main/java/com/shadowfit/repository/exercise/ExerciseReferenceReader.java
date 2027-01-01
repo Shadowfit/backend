@@ -1,7 +1,6 @@
-package com.shadowfit.service.exercise;
+package com.shadowfit.repository.exercise;
 
 import com.shadowfit.model.exercise.ExerciseReference;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;

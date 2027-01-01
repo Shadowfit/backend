@@ -6,7 +6,7 @@ import com.shadowfit.model.exercise.ExerciseReference;
 import com.shadowfit.repository.exercise.CategoryRepository;
 import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import com.shadowfit.repository.exercise.ExercisesRepository;
-import com.shadowfit.service.exercise.ExerciseReferenceReader;
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;

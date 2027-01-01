@@ -1,4 +1,5 @@
 package com.shadowfit.service.exercise;
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.global.rpc.RpcStatus;
 import com.shadowfit.global.error.BusinessException;

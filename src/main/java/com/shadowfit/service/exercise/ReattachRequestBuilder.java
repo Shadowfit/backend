@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import com.shadowfit.grpc.PoseDataRequest;
 import com.shadowfit.grpc.ReattachRequest;
 import com.shadowfit.model.exercise.ExerciseReference;

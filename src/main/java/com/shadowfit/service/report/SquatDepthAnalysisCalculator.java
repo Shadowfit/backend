@@ -9,7 +9,7 @@ import com.shadowfit.dto.report.detailreport.SquatDepthAnalysisDto;
 import com.shadowfit.model.exercise.RejectedAttemptReason;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.SquatDepthMode;
-import com.shadowfit.service.exercise.ExerciseReferenceReader;
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

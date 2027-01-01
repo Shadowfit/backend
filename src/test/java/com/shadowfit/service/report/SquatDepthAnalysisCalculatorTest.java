@@ -12,7 +12,7 @@ import com.shadowfit.model.exercise.RejectedAttemptReason;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.SquatDepthMode;
 import com.shadowfit.model.exercise.Status;
-import com.shadowfit.service.exercise.ExerciseReferenceReader;
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
