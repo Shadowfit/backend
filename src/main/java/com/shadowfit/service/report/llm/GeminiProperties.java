@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 @Setter
 public class GeminiProperties {
 
-    /** 비어 있으면 LLM 을 안 부른다 — 주간 리포트는 전부 TEMPLATE_FALLBACK(reason=disabled). */
+    /** 비어 있으면 LLM 을 안 부른다 — 조회는 행을 만들지 않고 TEMPLATE_FALLBACK 으로 답한다. 이미 예약된 행은 reason=disabled 로 닫힌다. */
     private String apiKey = "";
 
     private String baseUrl = "https://generativelanguage.googleapis.com/v1beta";
