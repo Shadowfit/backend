@@ -143,9 +143,12 @@ public interface PoseDataRepository extends JpaRepository<PoseData, Long> {
     List<Double> findRepAverageSyncRates(@Param("sessionId") Long sessionId,
                                          @Param("sessionAnchor") LocalDateTime sessionAnchor);
 
-    // 회원 탈퇴 시 pose_data 참조무결성 대체(FK CASCADE 제거로 인한 애플리케이션 정리).
-    // PoseDataCleanupService에서 afterCommit 이후 비동기로 호출됨.
-    // docs/decisions/pose-data-partition-fk-tradeoff.md 분기 B(B5) 참조.
+    /** 탈퇴 회원의 좌표를 나눠 지운다 — {@code PoseDataCleanupService} 전용(#1361). JPQL 에는 DELETE 의 LIMIT 이 없어 네이티브다. */
+    @Modifying
+    @Query(value = "DELETE FROM pose_data WHERE session_id = :sessionId LIMIT :limit", nativeQuery = true)
+    int deleteChunkBySessionId(@Param("sessionId") Long sessionId, @Param("limit") int limit);
+
+    // 사용자가 운동 기록 하나를 지울 때 쓴다(SessionService.deleteSession). 여러 세션을 한 번에 지우면 다른 저장이 밀린다(#1361).
     @Modifying
     @Query("DELETE FROM PoseData p WHERE p.session.id IN :sessionIds")
     void deleteBySessionIdIn(@Param("sessionIds") List<Long> sessionIds);

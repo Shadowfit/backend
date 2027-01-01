@@ -1,8 +1,5 @@
 package com.shadowfit.service.exercise;
 
-import com.shadowfit.global.rpc.RpcStatus;
-import com.shadowfit.global.rpc.RpcException;
-import com.shadowfit.support.RpcReply;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.grpc.ExtractRequest;
@@ -17,6 +14,9 @@ import com.shadowfit.grpc.SessionCompleteRequest;
 import com.shadowfit.grpc.SessionCompleteResponse;
 import com.shadowfit.grpc.SessionStatus;
 import com.shadowfit.global.observability.SessionMetrics;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
+import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -38,23 +38,23 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * AiCallbackService 단위테스트 — gRPC 서비스 구현체가 서비스 계층 예외를 올바른 gRPC
+ * ExerciseGrpcService 단위테스트 — gRPC 서비스 구현체가 서비스 계층 예외를 올바른 gRPC
  * Status로 매핑하는지 검증(BusinessException → INVALID_ARGUMENT, 그 외 → INTERNAL).
  */
-@DisplayName("AiCallbackService 테스트")
-class AiCallbackServiceTest {
+@DisplayName("ExerciseGrpcService 테스트")
+class ExerciseGrpcServiceTest {
 
     @Mock private PoseDataService poseDataService;
     @Mock private SessionService sessionService;
     @Mock private FeedbackLogService feedbackLogService;
     @Mock private SessionMetrics sessionMetrics;
     @Mock private RejectedAttemptService rejectedAttemptService;
-    private AiCallbackService grpcService;
+    private ExerciseGrpcService grpcService;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        grpcService = new AiCallbackService(poseDataService, sessionService, feedbackLogService, sessionMetrics,
+        grpcService = new ExerciseGrpcService(poseDataService, sessionService, feedbackLogService, sessionMetrics,
                 rejectedAttemptService, java.time.Clock.systemDefaultZone());
     }
 
@@ -63,9 +63,9 @@ class AiCallbackServiceTest {
     void savePoseDataBatch_success() {
         PoseDataBatchRequest request = PoseDataBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<PoseDataResponse> obs = mock(RpcReply.class);
+        StreamObserver<PoseDataResponse> obs = mock(StreamObserver.class);
 
-        RpcReply.deliver(() -> grpcService.savePoseDataBatch(request), obs);
+        grpcService.savePoseDataBatch(request, obs);
 
         ArgumentCaptor<PoseDataResponse> captor = ArgumentCaptor.forClass(PoseDataResponse.class);
         verify(obs).onNext(captor.capture());
@@ -79,18 +79,18 @@ class AiCallbackServiceTest {
     void savePoseDataBatch_serviceThrows_mapsToInternal() {
         PoseDataBatchRequest request = PoseDataBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<PoseDataResponse> obs = mock(RpcReply.class);
+        StreamObserver<PoseDataResponse> obs = mock(StreamObserver.class);
         // 🔵 2026-08-23: 대상을 BusinessException → **예상 못한 예외**로 바꿨다 (#209).
         //    세션 소멸은 이제 NOT_FOUND 다(아래 별도 테스트). INTERNAL 은 «정말 우리가 아플 때» 만 남는다.
         doThrow(new IllegalStateException("커넥션 풀이 죽었다"))
                 .when(poseDataService).savePoseDataBatch(anyLong(), anyList());
 
-        RpcReply.deliver(() -> grpcService.savePoseDataBatch(request), obs);
+        grpcService.savePoseDataBatch(request, obs);
 
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(obs).onError(captor.capture());
-        assertThat(((RpcException) captor.getValue()).status())
-                .isEqualTo(RpcStatus.INTERNAL);
+        assertThat(((StatusRuntimeException) captor.getValue()).getStatus().getCode())
+                .isEqualTo(Status.Code.INTERNAL);
         verify(obs, never()).onNext(any());
         // 데드락이 아닌 예외는 다시 던지지 않는다 — 재시도는 #276 의 데드락 한 종류에만 걸린다
         verify(poseDataService, times(1)).savePoseDataBatch(anyLong(), anyList());
@@ -101,14 +101,14 @@ class AiCallbackServiceTest {
     void savePoseDataBatch_deadlockThenRecovers() {
         PoseDataBatchRequest request = PoseDataBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<PoseDataResponse> obs = mock(RpcReply.class);
+        StreamObserver<PoseDataResponse> obs = mock(StreamObserver.class);
         // 두 번 데드락 → 세 번째 성공. 실측(0회 37.8% · 1회 3.8% · 2회 0.0%)이 고른 상한이 2 다.
         doThrow(new DeadlockLoserDataAccessException("deadlock", null))
                 .doThrow(new DeadlockLoserDataAccessException("deadlock", null))
                 .doNothing()
                 .when(poseDataService).savePoseDataBatch(anyLong(), anyList());
 
-        RpcReply.deliver(() -> grpcService.savePoseDataBatch(request), obs);
+        grpcService.savePoseDataBatch(request, obs);
 
         verify(poseDataService, times(3)).savePoseDataBatch(anyLong(), anyList());
         verify(obs).onCompleted();
@@ -122,20 +122,20 @@ class AiCallbackServiceTest {
     void savePoseDataBatch_sessionNotFound_mapsToNotFound() {
         PoseDataBatchRequest request = PoseDataBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<PoseDataResponse> obs = mock(RpcReply.class);
+        StreamObserver<PoseDataResponse> obs = mock(StreamObserver.class);
         doThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND))
                 .when(poseDataService).savePoseDataBatch(anyLong(), anyList());
 
-        RpcReply.deliver(() -> grpcService.savePoseDataBatch(request), obs);
+        grpcService.savePoseDataBatch(request, obs);
 
         // 🔴 INTERNAL 은 「내가 아프다」다. 세션이 사라진 것은 그게 아니고, 상대는 그 둘을 갈라
         //    다르게 처리한다(사라진 세션에는 재전송하지 않는다).
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(obs).onError(captor.capture());
-        RpcException ex = (RpcException) captor.getValue();
-        assertThat(ex.status()).isEqualTo(RpcStatus.NOT_FOUND);
+        StatusRuntimeException ex = (StatusRuntimeException) captor.getValue();
+        assertThat(ex.getStatus().getCode()).isEqualTo(Status.Code.NOT_FOUND);
         // 설명이 없으면 상대 로그에 «왜» 가 안 남는다 (#209 §1)
-        assertThat(ex.getMessage()).contains("SESSION_NOT_FOUND");
+        assertThat(ex.getStatus().getDescription()).contains("SESSION_NOT_FOUND");
         // 영구 실패는 재시도 대상이 아니다 — 한 번만 부른다
         verify(poseDataService, times(1)).savePoseDataBatch(anyLong(), anyList());
     }
@@ -145,7 +145,7 @@ class AiCallbackServiceTest {
     void savePoseDataBatch_deadlockRetriesOnTranslatedType() {
         PoseDataBatchRequest request = PoseDataBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<PoseDataResponse> obs = mock(RpcReply.class);
+        StreamObserver<PoseDataResponse> obs = mock(StreamObserver.class);
 
         // 🔴 이 테스트가 존재하는 이유 (#416).
         //    위 두 테스트는 DeadlockLoserDataAccessException 을 **직접** 던진다. 그런데 실사용에서는
@@ -157,7 +157,7 @@ class AiCallbackServiceTest {
                 .doNothing()
                 .when(poseDataService).savePoseDataBatch(anyLong(), anyList());
 
-        RpcReply.deliver(() -> grpcService.savePoseDataBatch(request), obs);
+        grpcService.savePoseDataBatch(request, obs);
 
         verify(poseDataService, times(2)).savePoseDataBatch(anyLong(), anyList());
         verify(obs).onCompleted();
@@ -171,11 +171,11 @@ class AiCallbackServiceTest {
     void savePoseDataBatch_deadlockExhausted() {
         PoseDataBatchRequest request = PoseDataBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<PoseDataResponse> obs = mock(RpcReply.class);
+        StreamObserver<PoseDataResponse> obs = mock(StreamObserver.class);
         doThrow(new DeadlockLoserDataAccessException("deadlock", null))
                 .when(poseDataService).savePoseDataBatch(anyLong(), anyList());
 
-        RpcReply.deliver(() -> grpcService.savePoseDataBatch(request), obs);
+        grpcService.savePoseDataBatch(request, obs);
 
         // 첫 시도 + 재시도 **5회** = 6. 그 이상 던지지 않는다.
         // 🔵 상한은 2026-08-23 에 2 → 3, 2026-08-26 에 3 → 5 로 올라갔다(둘 다 사용자 confirm) —
@@ -186,9 +186,9 @@ class AiCallbackServiceTest {
         verify(obs).onError(deadlockCaptor.capture());
         // 🔵 2026-08-23: INTERNAL → **ABORTED** (#276 ③). 「우리가 아프다」가 아니라 「경합에 졌다」이고,
         //    AI 의 재전송이 이 코드에서만 돈다 — INTERNAL 이면 상대가 영구 실패와 구분하지 못한다.
-        RpcException deadlockEx = (RpcException) deadlockCaptor.getValue();
-        assertThat(deadlockEx.status()).isEqualTo(RpcStatus.ABORTED);
-        assertThat(deadlockEx.getMessage()).contains("DEADLOCK_RETRY_EXHAUSTED");
+        StatusRuntimeException deadlockEx = (StatusRuntimeException) deadlockCaptor.getValue();
+        assertThat(deadlockEx.getStatus().getCode()).isEqualTo(Status.Code.ABORTED);
+        assertThat(deadlockEx.getStatus().getDescription()).contains("DEADLOCK_RETRY_EXHAUSTED");
         verify(sessionMetrics).poseBatchDeadlockRetry("exhausted");
     }
 
@@ -197,9 +197,9 @@ class AiCallbackServiceTest {
     void extractReferenceData_success() {
         ExtractRequest request = ExtractRequest.newBuilder().setExerciseId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<ExtractResponse> obs = mock(RpcReply.class);
+        StreamObserver<ExtractResponse> obs = mock(StreamObserver.class);
 
-        RpcReply.deliver(() -> grpcService.extractReferenceData(request), obs);
+        grpcService.extractReferenceData(request, obs);
 
         ArgumentCaptor<ExtractResponse> captor = ArgumentCaptor.forClass(ExtractResponse.class);
         verify(obs).onNext(captor.capture());
@@ -212,9 +212,9 @@ class AiCallbackServiceTest {
     void completeAnalysis_success() {
         SessionCompleteRequest request = SessionCompleteRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<SessionCompleteResponse> obs = mock(RpcReply.class);
+        StreamObserver<SessionCompleteResponse> obs = mock(StreamObserver.class);
 
-        RpcReply.deliver(() -> grpcService.completeAnalysis(request), obs);
+        grpcService.completeAnalysis(request, obs);
 
         ArgumentCaptor<SessionCompleteResponse> captor = ArgumentCaptor.forClass(SessionCompleteResponse.class);
         verify(obs).onNext(captor.capture());
@@ -227,16 +227,16 @@ class AiCallbackServiceTest {
     void completeAnalysis_serviceThrows_mapsToInternal() {
         SessionCompleteRequest request = SessionCompleteRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<SessionCompleteResponse> obs = mock(RpcReply.class);
+        StreamObserver<SessionCompleteResponse> obs = mock(StreamObserver.class);
         // 🔵 2026-08-23: 같은 이유로 «예상 못한 예외» 로 바꿨다 (#209).
         doThrow(new IllegalStateException("커넥션 풀이 죽었다")).when(sessionService).completeSession(any());
 
-        RpcReply.deliver(() -> grpcService.completeAnalysis(request), obs);
+        grpcService.completeAnalysis(request, obs);
 
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(obs).onError(captor.capture());
-        assertThat(((RpcException) captor.getValue()).status())
-                .isEqualTo(RpcStatus.INTERNAL);
+        assertThat(((StatusRuntimeException) captor.getValue()).getStatus().getCode())
+                .isEqualTo(Status.Code.INTERNAL);
     }
 
     @Test
@@ -244,10 +244,10 @@ class AiCallbackServiceTest {
     void reportFeedbackBatch_success() {
         FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<FeedbackBatchResponse> obs = mock(RpcReply.class);
+        StreamObserver<FeedbackBatchResponse> obs = mock(StreamObserver.class);
         when(feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request))).thenReturn(3);
 
-        RpcReply.deliver(() -> grpcService.reportFeedbackBatch(request), obs);
+        grpcService.reportFeedbackBatch(request, obs);
 
         ArgumentCaptor<FeedbackBatchResponse> captor = ArgumentCaptor.forClass(FeedbackBatchResponse.class);
         verify(obs).onNext(captor.capture());
@@ -260,15 +260,15 @@ class AiCallbackServiceTest {
     void reportFeedbackBatch_businessException_mapsToInvalidArgument() {
         FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<FeedbackBatchResponse> obs = mock(RpcReply.class);
+        StreamObserver<FeedbackBatchResponse> obs = mock(StreamObserver.class);
         when(feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request))).thenThrow(new BusinessException(ErrorCode.INVALID_INPUT_VALUE));
 
-        RpcReply.deliver(() -> grpcService.reportFeedbackBatch(request), obs);
+        grpcService.reportFeedbackBatch(request, obs);
 
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(obs).onError(captor.capture());
-        assertThat(((RpcException) captor.getValue()).status())
-                .isEqualTo(RpcStatus.INVALID_ARGUMENT);
+        assertThat(((StatusRuntimeException) captor.getValue()).getStatus().getCode())
+                .isEqualTo(Status.Code.INVALID_ARGUMENT);
     }
 
     /**
@@ -282,17 +282,17 @@ class AiCallbackServiceTest {
     void reportFeedbackBatch_sessionNotFound_mapsToNotFound() {
         FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<FeedbackBatchResponse> obs = mock(RpcReply.class);
+        StreamObserver<FeedbackBatchResponse> obs = mock(StreamObserver.class);
         when(feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request))).thenThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 
-        RpcReply.deliver(() -> grpcService.reportFeedbackBatch(request), obs);
+        grpcService.reportFeedbackBatch(request, obs);
 
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(obs).onError(captor.capture());
-        RpcException status = (RpcException) captor.getValue();
-        assertThat(status.status()).isEqualTo(RpcStatus.NOT_FOUND);
+        Status status = ((StatusRuntimeException) captor.getValue()).getStatus();
+        assertThat(status.getCode()).isEqualTo(Status.Code.NOT_FOUND);
         // 문자열 파싱에 기대지 않게 됐지만, 사람이 로그로 읽을 코드명은 그대로 실려 나간다.
-        assertThat(status.getMessage()).contains(ErrorCode.SESSION_NOT_FOUND.name());
+        assertThat(status.getDescription()).startsWith(ErrorCode.SESSION_NOT_FOUND.name());
     }
 
     @Test
@@ -300,15 +300,15 @@ class AiCallbackServiceTest {
     void reportFeedbackBatch_unexpectedException_mapsToInternal() {
         FeedbackBatchRequest request = FeedbackBatchRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<FeedbackBatchResponse> obs = mock(RpcReply.class);
+        StreamObserver<FeedbackBatchResponse> obs = mock(StreamObserver.class);
         when(feedbackLogService.saveBatch(AiCallbackMapper.toFeedbackBatch(request))).thenThrow(new RuntimeException("boom"));
 
-        RpcReply.deliver(() -> grpcService.reportFeedbackBatch(request), obs);
+        grpcService.reportFeedbackBatch(request, obs);
 
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(obs).onError(captor.capture());
-        assertThat(((RpcException) captor.getValue()).status())
-                .isEqualTo(RpcStatus.INTERNAL);
+        assertThat(((StatusRuntimeException) captor.getValue()).getStatus().getCode())
+                .isEqualTo(Status.Code.INTERNAL);
     }
 
     // ── SaveRejectedAttempt (V35, 2026-10-21) ─────────────────────────────
@@ -319,27 +319,27 @@ class AiCallbackServiceTest {
                 .setSyncRate(45.0).setMinKneeAngle(101.0).setTimestampSec(3.0).build();
     }
 
-    private RpcException saveRejectedAttemptExpectingError(RejectedAttemptRequest request) {
+    private Status saveRejectedAttemptExpectingError(RejectedAttemptRequest request) {
         @SuppressWarnings("unchecked")
-        RpcReply<RejectedAttemptResponse> obs = mock(RpcReply.class);
+        StreamObserver<RejectedAttemptResponse> obs = mock(StreamObserver.class);
 
-        RpcReply.deliver(() -> grpcService.saveRejectedAttempt(request), obs);
+        grpcService.saveRejectedAttempt(request, obs);
 
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(obs).onError(captor.capture());
         verify(obs, never()).onNext(any());
-        return (RpcException) captor.getValue();
+        return ((StatusRuntimeException) captor.getValue()).getStatus();
     }
 
     @Test
     @DisplayName("saveRejectedAttempt 성공 — success=true + onCompleted (저장·중복·늦은 도착 모두 같은 응답)")
     void saveRejectedAttempt_success() {
         @SuppressWarnings("unchecked")
-        RpcReply<RejectedAttemptResponse> obs = mock(RpcReply.class);
+        StreamObserver<RejectedAttemptResponse> obs = mock(StreamObserver.class);
         RejectedAttemptRequest request = rejectedAttempt();
         when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenReturn(false); // 중복·종료 세션 — 그래도 성공이다
 
-        RpcReply.deliver(() -> grpcService.saveRejectedAttempt(request), obs);
+        grpcService.saveRejectedAttempt(request, obs);
 
         ArgumentCaptor<RejectedAttemptResponse> captor = ArgumentCaptor.forClass(RejectedAttemptResponse.class);
         verify(obs).onNext(captor.capture());
@@ -354,13 +354,13 @@ class AiCallbackServiceTest {
     void saveRejectedAttempt_invalid_mapsToInvalidArgument() {
         RejectedAttemptRequest request = rejectedAttempt();
         when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenThrow(new BusinessException(ErrorCode.INVALID_INPUT_VALUE));
-        assertThat(saveRejectedAttemptExpectingError(request).status()).isEqualTo(RpcStatus.INVALID_ARGUMENT);
+        assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
 
         RejectedAttemptRequest outOfRange = rejectedAttempt().toBuilder().setSyncRate(150.0).build();
         when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(outOfRange))).thenThrow(new BusinessException(ErrorCode.DATA_INTEGRITY_VIOLATION));
-        RpcException status = saveRejectedAttemptExpectingError(outOfRange);
-        assertThat(status.status()).isEqualTo(RpcStatus.INVALID_ARGUMENT);
-        assertThat(status.getMessage()).contains(ErrorCode.DATA_INTEGRITY_VIOLATION.name());
+        Status status = saveRejectedAttemptExpectingError(outOfRange);
+        assertThat(status.getCode()).isEqualTo(Status.Code.INVALID_ARGUMENT);
+        assertThat(status.getDescription()).startsWith(ErrorCode.DATA_INTEGRITY_VIOLATION.name());
     }
 
     @Test
@@ -369,7 +369,7 @@ class AiCallbackServiceTest {
         RejectedAttemptRequest request = rejectedAttempt();
         when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND));
 
-        assertThat(saveRejectedAttemptExpectingError(request).status()).isEqualTo(RpcStatus.NOT_FOUND);
+        assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.NOT_FOUND);
     }
 
     @Test
@@ -378,7 +378,7 @@ class AiCallbackServiceTest {
         RejectedAttemptRequest request = rejectedAttempt();
         when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenThrow(new CannotAcquireLockException("lock wait timeout"));
 
-        assertThat(saveRejectedAttemptExpectingError(request).status()).isEqualTo(RpcStatus.ABORTED);
+        assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.ABORTED);
     }
 
     @Test
@@ -387,36 +387,36 @@ class AiCallbackServiceTest {
         RejectedAttemptRequest request = rejectedAttempt();
         when(rejectedAttemptService.save(AiCallbackMapper.toRejectedAttempt(request))).thenThrow(new IllegalStateException("커넥션 풀이 죽었다"));
 
-        assertThat(saveRejectedAttemptExpectingError(request).status()).isEqualTo(RpcStatus.INTERNAL);
+        assertThat(saveRejectedAttemptExpectingError(request).getCode()).isEqualTo(Status.Code.INTERNAL);
     }
 
     // ── 문서 38 D8: 예상 못한 예외 중 «다시 보내면 대개 성공하는» 것은 INTERNAL 이 아니다 ─────────────
 
-    private RpcException completeAnalysisExpectingError(RuntimeException thrown) {
+    private Status completeAnalysisExpectingError(RuntimeException thrown) {
         SessionCompleteRequest request = SessionCompleteRequest.newBuilder().setSessionId(1L).build();
         @SuppressWarnings("unchecked")
-        RpcReply<SessionCompleteResponse> obs = mock(RpcReply.class);
+        StreamObserver<SessionCompleteResponse> obs = mock(StreamObserver.class);
         doThrow(thrown).when(sessionService).completeSession(any());
-        RpcReply.deliver(() -> grpcService.completeAnalysis(request), obs);
+        grpcService.completeAnalysis(request, obs);
         ArgumentCaptor<Throwable> captor = ArgumentCaptor.forClass(Throwable.class);
         verify(obs).onError(captor.capture());
-        return (RpcException) captor.getValue();
+        return ((StatusRuntimeException) captor.getValue()).getStatus();
     }
 
     @Test
     @DisplayName("completeAnalysis — 낙관락 충돌은 ABORTED (AI 가 다시 보낸다, #799 유실 경로를 막는다)")
     void completeAnalysis_optimisticLock_mapsToAborted() {
         assertThat(completeAnalysisExpectingError(
-                new org.springframework.orm.ObjectOptimisticLockingFailureException(Object.class, 1L)).status())
-                .isEqualTo(RpcStatus.ABORTED);
+                new org.springframework.orm.ObjectOptimisticLockingFailureException(Object.class, 1L)).getCode())
+                .isEqualTo(Status.Code.ABORTED);
     }
 
     @Test
     @DisplayName("completeAnalysis — DB 연결 실패는 UNAVAILABLE")
     void completeAnalysis_dbDown_mapsToUnavailable() {
         assertThat(completeAnalysisExpectingError(
-                new org.springframework.transaction.CannotCreateTransactionException("Could not open JPA EntityManager")).status())
-                .isEqualTo(RpcStatus.UNAVAILABLE);
+                new org.springframework.transaction.CannotCreateTransactionException("Could not open JPA EntityManager")).getCode())
+                .isEqualTo(Status.Code.UNAVAILABLE);
     }
 
     @Test
@@ -424,22 +424,22 @@ class AiCallbackServiceTest {
     void statusForUnexpected_followsCauseChain() {
         RuntimeException wrapped = new RuntimeException("트랜잭션 커밋 실패",
                 new org.springframework.dao.QueryTimeoutException("query timeout"));
-        assertThat(AiCallbackService.statusForUnexpected(wrapped)).isEqualTo(RpcStatus.UNAVAILABLE);
-        assertThat(AiCallbackService.statusForUnexpected(
-                new RuntimeException(new org.springframework.dao.DeadlockLoserDataAccessException("deadlock", null))))
-                .isEqualTo(RpcStatus.ABORTED);
-        assertThat(AiCallbackService.statusForUnexpected(
-                new RuntimeException(new java.sql.SQLTransientConnectionException("pool timeout"))))
-                .isEqualTo(RpcStatus.UNAVAILABLE);
+        assertThat(ExerciseGrpcService.statusForUnexpected(wrapped).getCode()).isEqualTo(Status.Code.UNAVAILABLE);
+        assertThat(ExerciseGrpcService.statusForUnexpected(
+                new RuntimeException(new org.springframework.dao.DeadlockLoserDataAccessException("deadlock", null))).getCode())
+                .isEqualTo(Status.Code.ABORTED);
+        assertThat(ExerciseGrpcService.statusForUnexpected(
+                new RuntimeException(new java.sql.SQLTransientConnectionException("pool timeout"))).getCode())
+                .isEqualTo(Status.Code.UNAVAILABLE);
     }
 
     @Test
     @DisplayName("정말 모르는 예외는 여전히 INTERNAL — 재시도해도 안 되는 실패를 재시도하게 만들지 않는다")
     void statusForUnexpected_unknownStaysInternal() {
-        assertThat(AiCallbackService.statusForUnexpected(new IllegalStateException("버그")))
-                .isEqualTo(RpcStatus.INTERNAL);
-        assertThat(AiCallbackService.statusForUnexpected(
-                new org.springframework.dao.DataIntegrityViolationException("unique")))
-                .as("제약 위반은 다시 보내도 같다").isEqualTo(RpcStatus.INTERNAL);
+        assertThat(ExerciseGrpcService.statusForUnexpected(new IllegalStateException("버그")).getCode())
+                .isEqualTo(Status.Code.INTERNAL);
+        assertThat(ExerciseGrpcService.statusForUnexpected(
+                new org.springframework.dao.DataIntegrityViolationException("unique")).getCode())
+                .as("제약 위반은 다시 보내도 같다").isEqualTo(Status.Code.INTERNAL);
     }
 }

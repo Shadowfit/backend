@@ -147,6 +147,23 @@ class PoseDataCleanupServiceTest {
     }
 
     @Test
+    @DisplayName("한 번에 지우는 양(500행)보다 좌표가 많은 세션도 남김없이 지운다 (#1361)")
+    void cleanupBySessionIds_removesMoreThanOneChunk() {
+        List<Object[]> rows = new java.util.ArrayList<>();
+        for (int i = 1; i <= PoseDataCleanupService.CHUNK_ROWS * 2; i++) {
+            rows.add(new Object[]{targetSession.getId(), i, targetSession.getStartTime()});
+        }
+        jdbcTemplate.batchUpdate("INSERT INTO pose_data (session_id, rep_number, timestamp_sec, joint_coordinates, sync_rate,"
+                + " smoothed_knee_angle, created_at) VALUES (?, 1, ?, '{}', 70, 0, ?)", rows);
+
+        cleanupService.cleanupBySessionIds(List.of(targetSession.getId()));
+
+        String count = "SELECT COUNT(*) FROM pose_data WHERE session_id = ?";
+        assertThat(jdbcTemplate.queryForObject(count, Long.class, targetSession.getId())).isZero();
+        assertThat(jdbcTemplate.queryForObject(count, Long.class, otherSession.getId())).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("빈 리스트/null이면 아무 것도 지우지 않고 조용히 반환")
     void cleanupBySessionIds_emptyOrNull_noop() {
         // CodeRabbit 지적 반영(2026-07-24): null/빈 리스트는 repository를 아예 안 부르는
