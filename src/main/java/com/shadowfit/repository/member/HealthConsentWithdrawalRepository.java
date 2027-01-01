@@ -13,6 +13,7 @@ public interface HealthConsentWithdrawalRepository extends JpaRepository<HealthC
     /** 동의를 거뒀는데 건강정보가 남아 있는 회원 — 백업 복원으로 되살아났거나, 거두는 순간 끝난 운동이 칼로리를 적은 경우다. */
     @Query("select w.memberId from HealthConsentWithdrawal w, Member m where m.id = w.memberId and ("
             + "m.height is not null or m.weight is not null or m.workoutLevel is not null "
+            + "or m.heightCiphertext is not null or m.weightCiphertext is not null "
             + "or exists (select 1 from Session s where s.member.id = m.id and s.caloriesBurned is not null) "
             + "or exists (select 1 from MemberConsent c where c.member.id = m.id and c.active = true "
             + "           and c.consentType = com.shadowfit.model.member.ConsentType.HEALTH_INFO))")

@@ -69,6 +69,13 @@ public class Member {
     @Column(columnDefinition = "DECIMAL(5,1)")
     private Double weight;
 
+    /** 키·몸무게의 암호문(V70, docs/decisions/pii-column-encryption.md). 1단계: 쓰기만 하고 읽기는 위의 평문 열이다. */
+    @Column(name = "height_enc", length = 100)
+    private String heightCiphertext;
+
+    @Column(name = "weight_enc", length = 100)
+    private String weightCiphertext;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "workout_level")
     private WorkoutLevel workoutLevel;
@@ -116,7 +123,14 @@ public class Member {
     public void clearHealthInfo(LocalDateTime at) {
         this.height = null;
         this.weight = null;
+        storeHealthCiphertext(null, null);
         if (workoutLevel != null) changeWorkoutLevel(null, at);
+    }
+
+    /** 평문 키·몸무게를 바꾸면 같은 트랜잭션에서 이것도 부른다({@code HealthDataCipher}). */
+    public void storeHealthCiphertext(String height, String weight) {
+        this.heightCiphertext = height;
+        this.weightCiphertext = weight;
     }
 
     public void completeOnboarding(){

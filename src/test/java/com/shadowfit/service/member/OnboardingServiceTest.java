@@ -1,5 +1,7 @@
 package com.shadowfit.service.member;
 
+import com.shadowfit.global.security.crypto.HealthDataCipher;
+import java.util.Base64;
 import com.shadowfit.dto.onboarding.OnboardingDto;
 import com.shadowfit.dto.onboarding.OnboardingRequestDto;
 import com.shadowfit.global.error.BusinessException;
@@ -37,7 +39,8 @@ class OnboardingServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new OnboardingService(memberRepository, consentService, Clock.fixed(Instant.parse("2026-12-30T00:00:00Z"), ZoneId.of("Asia/Seoul")));
+        service = new OnboardingService(memberRepository, consentService, Clock.fixed(Instant.parse("2026-12-30T00:00:00Z"), ZoneId.of("Asia/Seoul")),
+                new HealthDataCipher(Base64.getEncoder().encodeToString(new byte[32])));
     }
 
     private Member freshMember() {

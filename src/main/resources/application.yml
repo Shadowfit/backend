@@ -634,6 +634,11 @@ outbox:
     interval-minutes: 60
     initial-delay-minutes: 5
 
+app:
+  health-data:
+    # 키·몸무게 암호화 키(Base64 32바이트). 🔴 잃으면 암호문을 되살릴 수 없다 — docs/19-deployment.md §2.1
+    key: ${HEALTH_DATA_KEY}
+
 jwt:
   secret: ${JWT_SECRET}
   # 키를 바꾸는 동안만 함께 받는 키와 그 끝 시각(JwtKeys). 평소에는 비운다. 절차: docs/19-deployment.md §2.2
