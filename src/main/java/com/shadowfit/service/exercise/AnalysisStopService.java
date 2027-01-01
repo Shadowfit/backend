@@ -1,13 +1,13 @@
 package com.shadowfit.service.exercise;
 
 import com.shadowfit.global.observability.CorrelationIds;
-import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.grpc.StopRequest;
 import com.shadowfit.grpc.StopResponse;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.model.outbox.DispatchOutcome;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.grpc.StatusRuntimeException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -70,16 +70,16 @@ public class AnalysisStopService {
             long callStart = System.nanoTime();
             StopResponse response;
             try {
-                response = aiWorkers.stub(route).stopAnalysis(request);
-            } catch (RpcException e) {
+                response = aiWorkers.blockingStub(route).stopAnalysis(request);
+            } catch (StatusRuntimeException e) {
                 final long elapsedNanos = System.nanoTime() - callStart; // 서킷 리스너가 돌기 전에 확정
                 cb.onError(elapsedNanos, TimeUnit.NANOSECONDS, e);
                 sessionMetrics.aiCallLatency("stop", "grpc-error", elapsedNanos);
                 sessionMetrics.aiStopResult("grpc-error");
-                log.error("AI 서버 중단 실패 - sessionId: {}, status: {}", sessionId, e.status());
+                log.error("AI 서버 중단 실패 - sessionId: {}, status: {}", sessionId, e.getStatus());
                 return DispatchOutcome.RETRY;
             } catch (RuntimeException e) {
-                // gRPC 실패는 RpcException 으로 오지만, 인터셉터·직렬화 등 그 바깥에서 나는
+                // gRPC 실패는 StatusRuntimeException 으로 오지만, 인터셉터·직렬화 등 그 바깥에서 나는
                 // 예외도 있다. 여기서 안 잡으면 "예외를 던지지 않는다"는 이 메서드의 계약이 깨진다 —
                 // 발행기가 그 예외를 RETRY 로 세긴 하지만(#759) 서킷브레이커엔 실패가 안 남고
                 // 지표(aiStopResult)도 빠진다. 원인이 무엇이든 "지금은 실패, 나중에 재시도"가 맞다.

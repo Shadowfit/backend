@@ -1,5 +1,7 @@
 package com.shadowfit.global.observability;
 
+import io.grpc.Metadata;
+import io.grpc.stub.StreamObserver;
 import org.slf4j.MDC;
 
 import java.util.Map;
@@ -49,6 +51,9 @@ public final class CorrelationIds {
     /** HTTP 진입점에서 수용/반환하는 헤더명. */
     public static final String HTTP_HEADER = "X-Request-Id";
 
+    /** gRPC metadata 키 — gRPC 규약상 반드시 소문자여야 한다. */
+    public static final Metadata.Key<String> GRPC_HEADER =
+            Metadata.Key.of("x-request-id", Metadata.ASCII_STRING_MARSHALLER);
 
     /**
      * 외부에서 들어온 id를 그대로 MDC에 넣으면 개행 문자를 섞어 가짜 로그 줄을 만들어내는
@@ -133,6 +138,40 @@ public final class CorrelationIds {
         };
     }
 
+    /**
+     * 비동기 gRPC 스텁의 콜백(onNext/onError/onCompleted)은 <b>gRPC 이벤트 루프 스레드</b>에서
+     * 실행돼 호출자의 MDC가 없다. 그 결과 정작 가장 중요한 {@code onError} 실패 로그에 cid가
+     * 안 붙는다 — 호출 시점 MDC를 캡처해 콜백 실행 동안만 복원해주는 데코레이터.
+     */
+    public static <T> StreamObserver<T> preserving(StreamObserver<T> delegate) {
+        Map<String, String> captured = MDC.getCopyOfContextMap();
+        return new StreamObserver<T>() {
+            @Override
+            public void onNext(T value) {
+                restored(() -> delegate.onNext(value));
+            }
+
+            @Override
+            public void onError(Throwable t) {
+                restored(() -> delegate.onError(t));
+            }
+
+            @Override
+            public void onCompleted() {
+                restored(delegate::onCompleted);
+            }
+
+            private void restored(Runnable body) {
+                Map<String, String> previous = MDC.getCopyOfContextMap();
+                setContextMap(captured);
+                try {
+                    body.run();
+                } finally {
+                    setContextMap(previous);
+                }
+            }
+        };
+    }
 
     private static Scope put(String key, String value) {
         String previous = MDC.get(key);

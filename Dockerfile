@@ -16,6 +16,21 @@ RUN chmod +x ./gradlew && ./gradlew bootJar -x test --no-daemon
 # jar 를 라이브러리(lib/)와 우리 코드(app.jar)로 나눈다. app.jar 가 옆의 lib/ 를 가리켜 `java -jar app.jar` 는 그대로 된다.
 RUN java -Djarmode=tools -jar build/libs/backend-*-SNAPSHOT.jar extract --layers --destination /layers --application-filename app.jar
 
+# 클래스 보관함(AppCDS) 만들기 — 기동할 때마다 jar 에서 읽고 검사하던 클래스를 미리 펼쳐 둔다(#1222).
+# 실행 이미지와 같은 JRE, 같은 경로(/app), 같은 jar 여야 JVM 이 받아들인다. 그래서 아래 FROM 은 실행 스테이지와 같은 줄이다.
+# 스프링을 DB 없이 한 번 띄우고 빈을 다 만든 뒤 바로 끝낸다(onRefresh). 값들은 이 단계에서만 쓰는 가짜다.
+FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b AS cds
+WORKDIR /app
+COPY --from=builder /layers/dependencies/ ./
+COPY --from=builder /layers/snapshot-dependencies/ ./
+COPY --from=builder /layers/application/ ./
+RUN DB_PASSWORD=unused JWT_SECRET=class-archive-only-class-archive-only-class-archive-only-00000000 JWT_EXPIRATION_TIME=1000 INTERNAL_API_TOKEN=unused \
+    java -XX:ArchiveClassesAtExit=app.jsa -XX:+UseSerialGC -Dspring.context.exit=onRefresh \
+      -Dspring.flyway.enabled=false -Dspring.datasource.hikari.initialization-fail-timeout=-1 \
+      -Dspring.jpa.database-platform=org.hibernate.dialect.MySQLDialect \
+      -Dspring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false \
+      -jar app.jar && test -s app.jsa
+
 # 실행 스테이지
 FROM eclipse-temurin:21-jre@sha256:29a28010cbba870b62ada5c495c258393aef8476c9ba886059de4901024bbd6b
 # root 로 돌지 않는다(2026-12-11, 보안 점검) — 앱이 뚫려도 컨테이너 안 root 권한·호스트 볼륨 전체 쓰기를 얻지 못하게.
@@ -28,15 +43,17 @@ WORKDIR /app
 COPY --from=builder /layers/dependencies/ ./
 COPY --from=builder /layers/snapshot-dependencies/ ./
 COPY --from=builder /layers/application/ ./
+COPY --from=cds /app/app.jsa ./
 
 # 힙 덤프 자리(docker-compose.prod.yml 의 backend_dump) — 새 볼륨은 이 폴더의 소유자와 권한을 그대로 물려받는다.
 RUN install -d -m 0700 -o app -g app /var/dump/shadowfit
 
 EXPOSE 8080
+EXPOSE 6565
 
 # 컨테이너 인지형 힙 옵션을 compose 에서 주입할 자리 (#570). 고정 ENTRYPOINT 였을 때는
 # -XX:MaxRAMPercentage 같은 옵션을 넣을 방법이 없어, mem_limit 을 걸어도 JVM 힙은 그 값을
 # 몰랐다. 기본값은 빈 문자열 — compose 가 안 주면 지금까지와 동일하게 동작한다.
 ENV JAVA_OPTS=""
 USER 10001:10001
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java -XX:SharedArchiveFile=app.jsa $JAVA_OPTS -jar app.jar"]

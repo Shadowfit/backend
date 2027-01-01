@@ -23,6 +23,7 @@ import com.shadowfit.repository.exercise.SessionDeliveryRepository;
 import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.service.dispatch.OutboxPublisher;
+import io.grpc.stub.StreamObserver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /** 구간마다 하나씩 일부러 잃게 하고, 그 구간으로 잡히는지 본다(#1454). */
 @SpringBootTest
@@ -42,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("세션의 단계별 전달 수 비교")
 class SessionDeliveryIntegrationTest {
 
-    @Autowired private AiCallbackService aiCallbackService;
+    @Autowired private ExerciseGrpcService grpcService;
     @Autowired private SessionService sessionService;
     @Autowired private SessionDeliveryService sessionDeliveryService;
     @Autowired private SessionDeliveryRepository deliveryRepository;
@@ -70,9 +72,9 @@ class SessionDeliveryIntegrationTest {
 
     private void saveReps(int... reps) {
         for (int rep : reps) {
-            aiCallbackService.savePoseDataBatch(PoseDataBatchRequest.newBuilder().setSessionId(session.getId())
+            grpcService.savePoseDataBatch(PoseDataBatchRequest.newBuilder().setSessionId(session.getId())
                     .addPoseData(PoseDataRequest.newBuilder().setRepNumber(rep).setTimestampSec(rep)
-                            .setSyncRate(80).setJointCoordinates("[]").setSmoothedKneeAngle(90)).build());
+                            .setSyncRate(80).setJointCoordinates("[]").setSmoothedKneeAngle(90)).build(), mock(StreamObserver.class));
         }
     }
 
@@ -86,7 +88,7 @@ class SessionDeliveryIntegrationTest {
         if (counts != null) {
             request.setDelivery(counts);
         }
-        aiCallbackService.completeAnalysis(request.build());
+        grpcService.completeAnalysis(request.build(), mock(StreamObserver.class));
         return deliveryRepository.findById(session.getId()).orElseThrow();
     }
 

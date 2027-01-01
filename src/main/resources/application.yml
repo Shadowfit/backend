@@ -17,7 +17,12 @@ spring:
   # 날짜 형식은 DTO 의 @JsonFormat 이 정한다.
 
   # gRPC 서버(AI → Spring 콜백). port 를 빼면 기본값 9090 으로 떠서 관리 포트(management.server.port)와 부딪친다.
-  # 핸들러 스레드 상한(#598)은 shadowfit.rpc.server.threads — AiCallbackExecutorConfig 주석에 근거(Hikari 15 에서 끌어낸 7)
+  # 핸들러 스레드 상한(#598)은 shadowfit.grpc.server.threads — GrpcServerExecutorConfig 주석에 근거(Hikari 15 에서 끌어낸 7)
+  grpc:
+    server:
+      port: 6565
+      reflection:
+        enabled: true
 
   # 관리자 기준 영상(mp4) 업로드 상한 — POST /admin/exercises/{id}/reference-video 가 유일한 multipart 경로다.
   # 기본값 1MB 는 데모 영상(2.56MB)도 막는다.
@@ -220,15 +225,21 @@ spring:
 
 # [2] AI 서버 주소 — 라이브러리 설정이 아니라 우리 코드(AiChannelPool·SessionService)가 직접 읽는 키다.
 #     gRPC 서버 쪽 설정은 위 spring.grpc.server 에 있다.
+grpc:
+  client:
+    fastapi-client:
+      # 주소는 compose 가 주는 환경변수에서 온다 (#285). 이 줄이 하드코딩이던 동안
+      # compose 의 AI_SERVER_HOST·AI_SERVER_GRPC_PORT 는 **아무도 안 읽는 죽은 키**였고,
+      # 값이 우연히 같아서 증상이 없었다. 컨테이너명이나 포트를 바꾸면 옛 주소로 계속
+      # 붙어 UNAVAILABLE → 서킷브레이커(aiServer) 열림 → 「AI 장애」로 오독됐을 자리다.
+      # 기본값은 도커 네트워크 기준이라 로컬 bootRun 은 AI_SERVER_HOST=localhost 를 준다
+      # (위 datasource url 의 ${DB_HOST:shadowfit-mysql} 과 같은 방식).
+      address: 'static://${AI_SERVER_HOST:shadowfit-ai}:${AI_SERVER_GRPC_PORT:8585}'
 
 # AI 채널 풀 크기 — entrypoint.sh 가 띄우는 AI 워커 프로세스 수와 같아야 한다.
 # docker-compose 의 AI_CHANNEL_POOL_SIZE(=AI_WORKER_COUNT 와 같은 소스)를 그대로 받는다
 # (docs/decisions/ai-channel-pool-hardening.md).
 ai:
-  # Spring → AI 호출 주소. ai-nginx 가 X-AI-Worker 헤더로 워커를 고른다(nginx-ai/default.conf).
-  base-url: ${AI_SERVER_BASE_URL:http://ai-nginx:8000}
-  # «이 세션은 어느 워커» 를 DB 에 남기는 이름(host:port+index). 호출에는 쓰지 않는다.
-  worker-address: ${AI_SERVER_HOST:shadowfit-ai}:8000
   channel-pool-size: ${AI_CHANNEL_POOL_SIZE:3}
 
 # 여러 회원의 streak 읽기 전략 — friend-status-streak-fanout-experiment-design.md §10.
@@ -421,6 +432,17 @@ security:
     account-failures-per-window: 3
     # 이 장치 자체가 메모리 고갈 통로가 되지 않게 하는 상한. 넘으면 오래된 키부터 버린다.
     max-keys: 100000
+  # 한 IP 가 동시에 차지하는 요청 처리 스레드 수 (#1218, ConcurrentRequestLimitFilter). 톰캣 기본 스레드 200개의 4분의 1.
+  # Claude 선택(사용자 미확정): 50. 0 이면 제한하지 않는다 — 한 대에서 동시 요청을 많이 보내는 부하 시험은 꺼야 한다.
+  concurrent-requests:
+    per-ip: ${CONCURRENT_REQUESTS_PER_IP:50}
+  # 비밀번호 계산(로그인·가입·재설정)을 서버 전체에서 동시에 몇 개까지 할지 (#1360, PasswordWorkGate).
+  password-gate:
+    # 운영 서버의 CPU 가 2개라 2. 1 이면 로그인이 더 많이 거절되고, 저장·조회 시간은 2 와 차이가 없었다. 0 이면 제한하지 않는다.
+    # Claude 선택(사용자 미확정): 2개·대기 40명·3초.
+    permits: ${PASSWORD_GATE_PERMITS:2}
+    max-waiting: 40
+    wait-ms: 3000
 
 # [5-b] 종료 정책 — #208 조치 후보 1 (2026-08-26/27 실측 후 채택).
 # server.shutdown 이 없어 기본 IMMEDIATE였고, SIGTERM 후 ~2초는 정상 처리되다 그 뒤로는
@@ -600,7 +622,7 @@ outbox:
     # 이벤트 하나가 이미 묶음이다(본문 900자 — 세션 백여 개 또는 사진 20여 장). 그래서 한 번에 하나만 집는다.
     batch-size: 1
     # 사진 20장 × 20s(FeedPhotoBucket 의 시간 제한) = 400s 가 lease 의 절반 안에 든다. 대가는 서버가 강제로 죽었을 때
-    # 그 이벤트를 15분 뒤에야 다시 집는 것인데, 기다리는 사용자가 없다. 좌표 삭제가 얼마나 걸리는지는 재지 않았다.
+    # 그 이벤트를 15분 뒤에야 다시 집는 것인데, 기다리는 사용자가 없다. 좌표 삭제는 23만 행에 약 27초였다(#1361).
     # Claude 선택(사용자 미확정).
     lock-timeout-seconds: 900
     # 주간 리포트와 같은 이유로 1초보다 길게 둔다.

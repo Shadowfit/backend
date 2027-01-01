@@ -8,10 +8,13 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 import java.io.IOException;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -31,14 +34,16 @@ class GroupSocketRegistryTest {
     private static final Long OTHER_MEMBER_ID = 11L;
     private static final long AWAIT_MS = 2000;
 
-    private final GroupSocketRegistry registry = new GroupSocketRegistry(new SimpleMeterRegistry());
+    // 기본은 전부 허용 — 자격 확인에 걸리는 경우만 테스트에서 바꾼다.
+    private final GroupSocketAccess access = mock(GroupSocketAccess.class, invocation -> invocation.getArgument(0));
+    private final GroupSocketRegistry registry = new GroupSocketRegistry(new SimpleMeterRegistry(), access);
     private final AtomicInteger idSeq = new AtomicInteger();
 
     @Test
     @DisplayName("register 후 broadcast — 등록된 세션에 메시지가 전달된다")
     void broadcast_sendsToRegisteredSession() throws IOException {
         WebSocketSession session = openSession();
-        registry.register(GROUP_ID, MEMBER_ID, session);
+        registry.register(GROUP_ID, MEMBER_ID, null, session);
 
         registry.broadcast(GROUP_ID, "{\"type\":\"REP_COMPLETED\"}");
 
@@ -50,8 +55,8 @@ class GroupSocketRegistryTest {
     void broadcast_sendsToAllSessionsInGroup() throws IOException {
         WebSocketSession session1 = openSession();
         WebSocketSession session2 = openSession();
-        registry.register(GROUP_ID, MEMBER_ID, session1);
-        registry.register(GROUP_ID, MEMBER_ID, session2);
+        registry.register(GROUP_ID, MEMBER_ID, null, session1);
+        registry.register(GROUP_ID, MEMBER_ID, null, session2);
 
         registry.broadcast(GROUP_ID, "payload");
 
@@ -63,7 +68,7 @@ class GroupSocketRegistryTest {
     @DisplayName("broadcast — 다른 그룹의 세션에는 전달되지 않는다")
     void broadcast_doesNotLeakToOtherGroups() throws IOException {
         WebSocketSession session = openSession();
-        registry.register(2L, MEMBER_ID, session);
+        registry.register(2L, MEMBER_ID, null, session);
 
         registry.broadcast(GROUP_ID, "payload");
 
@@ -85,7 +90,7 @@ class GroupSocketRegistryTest {
     @DisplayName("deregister된 세션은 이후 broadcast에서 제외된다")
     void broadcast_afterDeregister_excludesSession() throws IOException {
         WebSocketSession session = openSession();
-        registry.register(GROUP_ID, MEMBER_ID, session);
+        registry.register(GROUP_ID, MEMBER_ID, null, session);
         registry.deregister(GROUP_ID, session);
 
         registry.broadcast(GROUP_ID, "payload");
@@ -100,7 +105,7 @@ class GroupSocketRegistryTest {
         WebSocketSession session = mock(WebSocketSession.class);
         when(session.getId()).thenReturn(nextId());
         when(session.isOpen()).thenReturn(false);
-        registry.register(GROUP_ID, MEMBER_ID, session);
+        registry.register(GROUP_ID, MEMBER_ID, null, session);
 
         registry.broadcast(GROUP_ID, "payload");
 
@@ -113,7 +118,7 @@ class GroupSocketRegistryTest {
     void broadcast_sendFailure_deregistersAndClosesSession() throws IOException {
         WebSocketSession session = openSession();
         org.mockito.Mockito.doThrow(new IOException("broken pipe")).when(session).sendMessage(any(TextMessage.class));
-        registry.register(GROUP_ID, MEMBER_ID, session);
+        registry.register(GROUP_ID, MEMBER_ID, null, session);
 
         registry.broadcast(GROUP_ID, "payload");
 
@@ -132,7 +137,7 @@ class GroupSocketRegistryTest {
             releaseFirstSend.await();
             return null;
         }).when(session).sendMessage(any(TextMessage.class));
-        registry.register(GROUP_ID, MEMBER_ID, session);
+        registry.register(GROUP_ID, MEMBER_ID, null, session);
 
         registry.broadcast(GROUP_ID, "in-flight"); // 세션 전용 워커가 이걸 받아 즉시 실행·블록한다
         org.assertj.core.api.Assertions.assertThat(
@@ -164,8 +169,8 @@ class GroupSocketRegistryTest {
     void sendToMember_onlyThatMember() throws IOException {
         WebSocketSession mine = openSession();
         WebSocketSession theirs = openSession();
-        registry.register(GROUP_ID, MEMBER_ID, mine);
-        registry.register(GROUP_ID, OTHER_MEMBER_ID, theirs);
+        registry.register(GROUP_ID, MEMBER_ID, null, mine);
+        registry.register(GROUP_ID, OTHER_MEMBER_ID, null, theirs);
 
         registry.sendToMember(MEMBER_ID, "{\"type\":\"NOTIFICATION\"}");
 
@@ -181,8 +186,8 @@ class GroupSocketRegistryTest {
     void sendToMember_allSessionsOfMemberAcrossGroups() throws IOException {
         WebSocketSession a = openSession();
         WebSocketSession b = openSession();
-        registry.register(GROUP_ID, MEMBER_ID, a);
-        registry.register(2L, MEMBER_ID, b);
+        registry.register(GROUP_ID, MEMBER_ID, null, a);
+        registry.register(2L, MEMBER_ID, null, b);
 
         registry.sendToMember(MEMBER_ID, "n");
 
@@ -200,7 +205,7 @@ class GroupSocketRegistryTest {
     @DisplayName("deregister — 회원 인덱스에서도 빠져 이후 sendToMember 가 닫힌 세션을 안 건드린다")
     void deregister_removesFromMemberIndexToo() throws IOException {
         WebSocketSession session = openSession();
-        registry.register(GROUP_ID, MEMBER_ID, session);
+        registry.register(GROUP_ID, MEMBER_ID, null, session);
         registry.deregister(GROUP_ID, session);
 
         registry.sendToMember(MEMBER_ID, "n");
@@ -213,7 +218,7 @@ class GroupSocketRegistryTest {
     void sendFailure_cleansBothIndexes() throws IOException {
         WebSocketSession session = openSession();
         org.mockito.Mockito.doThrow(new IOException("broken pipe")).when(session).sendMessage(any(TextMessage.class));
-        registry.register(GROUP_ID, MEMBER_ID, session);
+        registry.register(GROUP_ID, MEMBER_ID, null, session);
 
         registry.sendToMember(MEMBER_ID, "n");
         verify(session, timeout(AWAIT_MS)).close(CloseStatus.SERVER_ERROR);
@@ -229,6 +234,35 @@ class GroupSocketRegistryTest {
         when(session.getId()).thenReturn(nextId());
         when(session.isOpen()).thenReturn(true);
         return session;
+    }
+
+    @Test
+    @DisplayName("broadcast — 자격을 잃은 연결에는 보내지 않고 끊는다")
+    void broadcast_closesSessionThatLostAccess() throws IOException {
+        WebSocketSession stays = openSession();
+        WebSocketSession left = openSession();
+        registry.register(GROUP_ID, MEMBER_ID, null, stays);
+        registry.register(GROUP_ID, OTHER_MEMBER_ID, null, left);
+        doReturn(Set.of(new GroupSocketAccess.Connection(GROUP_ID, MEMBER_ID, null))).when(access).allowed(any());
+
+        registry.broadcast(GROUP_ID, "payload");
+
+        verify(stays, timeout(AWAIT_MS)).sendMessage(any(TextMessage.class));
+        verify(left).close(any(CloseStatus.class));
+        verify(left, never()).sendMessage(any(TextMessage.class));
+    }
+
+    @Test
+    @DisplayName("sendToMember — 자격 확인이 실패하면 보내지 않고 연결은 둔다")
+    void sendToMember_skipsWhenAccessCheckFails() throws IOException {
+        WebSocketSession session = openSession();
+        registry.register(GROUP_ID, MEMBER_ID, null, session);
+        doThrow(new IllegalStateException("db down")).when(access).allowed(any());
+
+        registry.sendToMember(MEMBER_ID, "payload");
+
+        verify(session, never()).sendMessage(any(TextMessage.class));
+        verify(session, never()).close(any(CloseStatus.class));
     }
 
     private String nextId() {
