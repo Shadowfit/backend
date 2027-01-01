@@ -1,4 +1,4 @@
-package com.shadowfit.service.report.llm;
+package com.shadowfit.service.llm;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

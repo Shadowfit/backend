@@ -7,7 +7,7 @@ import com.shadowfit.model.member.Member;
 import com.shadowfit.model.report.WeeklyReport;
 import com.shadowfit.model.report.WeeklyReportSource;
 import com.shadowfit.repository.member.MemberRepository;
-import com.shadowfit.service.report.llm.GeminiClient;
+import com.shadowfit.service.llm.LlmGateway;
 import com.shadowfit.service.report.llm.WeeklyReportStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +34,7 @@ public class WeeklyReportService {
     private final WeeklySummaryService weeklySummaryService;
     private final WeeklyReportStore weeklyReportStore;
     private final MemberRepository memberRepository;
-    private final GeminiClient geminiClient;
+    private final LlmGateway llm;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
 
     /**
@@ -53,7 +53,7 @@ public class WeeklyReportService {
         var summary = weeklySummaryService.getWeeklySummary(memberId, start);
         // LLM 이 꺼져 있으면 «준비 중»(PENDING)이라고 답하지 않는다 — 오지 않을 총평을 기다리게 된다. 행도 만들지 않아
         // 나중에 키를 넣으면 그 주의 총평을 만들 수 있다. 이미 끝난 행은 그대로 보여 준다.
-        if (!geminiClient.isEnabled() && saved.filter(r -> r.getSummarySource().isTerminal()).isEmpty()) {
+        if (!llm.isEnabled() && saved.filter(r -> r.getSummarySource().isTerminal()).isEmpty()) {
             return new WeeklyReportResponseDto(start, end, summary, null, WeeklyReportSource.TEMPLATE_FALLBACK, null);
         }
 
