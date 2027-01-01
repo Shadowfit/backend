@@ -8,6 +8,7 @@ import com.shadowfit.service.dispatch.OutboxPublisher;
 import com.shadowfit.service.exercise.AnalysisStopService;
 import com.shadowfit.service.exercise.SessionReattachService;
 import com.shadowfit.service.group.SessionCompletedFeedService;
+import com.shadowfit.service.member.MemberPurgeOutboxPublisher;
 import com.shadowfit.service.member.MemberPurgeService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ class OutboxRollbackCompatibilityTest {
 
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private OutboxPublisher publisher;
+    @Autowired private MemberPurgeOutboxPublisher purgePublisher;
     @Autowired private AdminOutboxService adminOutboxService;
     @Autowired private MemberPurgeService memberPurgeService;
     @MockitoBean private AnalysisStopService analysisStopService;
@@ -70,11 +72,15 @@ class OutboxRollbackCompatibilityTest {
     @DisplayName("PENDING 인 모르는 종류는 집지 않고 남겨 두며, 뒤의 이벤트는 나간다")
     void unknownPending_isLeftAlone_andLaterEventsStillGo() {
         insert(UNKNOWN, "PENDING", "{}");
+        insert("STOP_ANALYSIS", "PENDING", "{\"sessionId\":1}");
         insert("PURGE_MEMBER_DATA", "PENDING", "{\"photos\":[\"없는-파일.jpg\"]}");
+        when(analysisStopService.stop(eq(1L), anyBoolean())).thenReturn(DispatchOutcome.SENT);
 
         publisher.dispatchPending();
+        purgePublisher.dispatchPending();
 
         assertThat(status(UNKNOWN)).isEqualTo("PENDING");
+        assertThat(status("STOP_ANALYSIS")).isEqualTo("SENT");
         assertThat(status("PURGE_MEMBER_DATA")).isEqualTo("SENT");
     }
 
@@ -102,7 +108,7 @@ class OutboxRollbackCompatibilityTest {
     void purgeWithMixedFields_isNotTreatedAsDone() {
         insert("PURGE_MEMBER_DATA", "PENDING", "{\"photos\":[\"없는-파일.jpg\"],\"videos\":[\"a\"]}");
 
-        publisher.dispatchPending();
+        purgePublisher.dispatchPending();
 
         assertThat(status("PURGE_MEMBER_DATA")).isEqualTo("PENDING");
         assertThat(jdbcTemplate.queryForObject("SELECT retry_count FROM outbox_events", Integer.class)).isEqualTo(1);
@@ -113,7 +119,7 @@ class OutboxRollbackCompatibilityTest {
     void purgeWithoutKnownField_isNotTreatedAsDone() {
         insert("PURGE_MEMBER_DATA", "PENDING", "{}");
 
-        publisher.dispatchPending();
+        purgePublisher.dispatchPending();
 
         assertThat(status("PURGE_MEMBER_DATA")).isEqualTo("PENDING");
         assertThat(jdbcTemplate.queryForObject("SELECT retry_count FROM outbox_events", Integer.class)).isEqualTo(1);

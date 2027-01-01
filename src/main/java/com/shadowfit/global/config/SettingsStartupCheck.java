@@ -50,6 +50,10 @@ public class SettingsStartupCheck implements InitializingBean {
         MINIMUMS.put("outbox.push.lock-timeout-seconds", 1L);
         MINIMUMS.put("outbox.push.max-retry", 1L);
         MINIMUMS.put("outbox.push.max-backoff-seconds", 1L);
+        MINIMUMS.put("outbox.member-purge.batch-size", 1L);
+        MINIMUMS.put("outbox.member-purge.lock-timeout-seconds", 1L);
+        MINIMUMS.put("outbox.member-purge.max-retry", 1L);
+        MINIMUMS.put("outbox.member-purge.max-backoff-seconds", 1L);
         MINIMUMS.put("llm.gemini.timeout-seconds", 1L);
         MINIMUMS.put("llm.budget.daily-calls", 1L);
         MINIMUMS.put("llm.budget.daily-cost-micro-usd", 1L);

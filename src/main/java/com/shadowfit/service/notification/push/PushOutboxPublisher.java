@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
  * 푸시 차선 발행기 — {@code PUSH_NOTIFICATION} 만 집는다(#1664).
  *
  * <p>기본 차선에 있을 때는 Expo 가 답하지 않으면 서킷이 열리기까지 5건 × 5초 동안 운동 종료 알림이 뒤에서 기다렸다.
- * 스케줄러 스레드는 5개라(SchedulerConfig) 이 차선과 주간 리포트가 함께 멈춰도 기본 차선이 쓸 스레드가 남는다.
+ * 스케줄러 스레드는 6개라(SchedulerConfig) 이 차선과 주간 리포트·탈퇴 삭제가 함께 멈춰도 기본 차선이 쓸 스레드가 남는다.
  */
 @Service
 public class PushOutboxPublisher extends AbstractOutboxPublisher {

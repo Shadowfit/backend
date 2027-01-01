@@ -15,6 +15,7 @@ import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import com.shadowfit.service.dispatch.OutboxPublisher;
+import com.shadowfit.service.member.MemberPurgeOutboxPublisher;
 import com.shadowfit.service.member.MemberService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,7 @@ class WithdrawalPurgeOutboxIntegrationTest {
 
     @Autowired private MemberService memberService;
     @Autowired private OutboxPublisher outboxPublisher;
+    @Autowired private MemberPurgeOutboxPublisher purgePublisher;
     @Autowired private OutboxEventRepository outboxRepository;
     @Autowired private MemberRepository memberRepository;
     @Autowired private SessionRepository sessionRepository;
@@ -87,7 +89,7 @@ class WithdrawalPurgeOutboxIntegrationTest {
     }
 
     @Test
-    @DisplayName("탈퇴하면 세션 id 가 담긴 삭제 이벤트가 PENDING 으로 적재되고, 발행기가 집으면 SENT 가 된다")
+    @DisplayName("탈퇴하면 세션 id 가 담긴 삭제 이벤트가 PENDING 으로 적재되고, 기본 차선이 아니라 삭제 차선이 집어 SENT 가 된다")
     void withdrawal_enqueuesPurgeEvent_andPublisherCompletesIt() {
         Long memberId = member.getId();
         Long sessionId = session.getId();
@@ -104,6 +106,10 @@ class WithdrawalPurgeOutboxIntegrationTest {
         assertThat(memberRepository.findByEmail("purge@test.com")).isEmpty();
 
         outboxPublisher.dispatchPending();
+        assertThat(purgeEvents()).singleElement()
+                .satisfies(left -> assertThat(left.getStatus()).as("기본 차선은 안 집는다").isEqualTo(OutboxStatus.PENDING));
+
+        purgePublisher.dispatchPending();
 
         assertThat(purgeEvents()).singleElement()
                 .satisfies(done -> assertThat(done.getStatus()).isEqualTo(OutboxStatus.SENT));
