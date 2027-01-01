@@ -194,10 +194,10 @@ class SessionAndGroupIntegrityRaceTest extends MySqlContainerSupport {
         Member owner = member(), left = member();
         Long g = group(owner, left);
         WebSocketSession ws = socket(g, left);
-        registry.register(g, left.getId(), ws);
+        registry.register(g, left.getId(), null, ws);
         Long other = group(left);
         WebSocketSession otherWs = socket(other, left);
-        registry.register(other, left.getId(), otherWs);
+        registry.register(other, left.getId(), null, otherWs);
         groupService.leaveGroup(g, left.getId());
         groupEventService.publish(g, owner.getId(), GroupEventTypes.SESSION_SHARED, "{\"memo\":\"나간 뒤 글\"}");
         Mockito.verify(ws, Mockito.after(1500).never()).sendMessage(any());
