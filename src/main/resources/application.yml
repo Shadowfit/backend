@@ -178,6 +178,8 @@ spring:
   # 스탬피드(2026-12-17): 세 @Cacheable 모두 sync = true — 키가 빈 순간(처음·만료·@CacheEvict 직후) 몰린 요청 중 한 번만 DB 를
   # 치고 나머지는 기다린다. Caffeine 이 키 단위로 잠그므로 불러오는 메서드 안에서 같은 캐시를 다시 부르면 안 된다(재귀 갱신 오류).
   # CacheEvictCoverageTest 가 sync 누락과 «몰려도 한 번» 을 검사한다.
+  # 캐시를 채우는 쪽은 «모두 트랜잭션 안»(exercises) 이거나 «모두 밖»(feedbackTemplates·exerciseReferences) 이어야 한다. 섞이면 연결을 쥔
+  # 요청이 연결을 기다리는 불러오기를 기다려 풀이 막힌다(2026-12-31 재현, ReferenceCacheInTransactionTest). 기준 좌표는 ExerciseReferenceReader 로 읽는다.
   cache:
     type: caffeine
     cache-names: feedbackTemplates,exercises,exerciseReferences # 시작 시 미리 등록 — 안 하면 Micrometer 가 지연생성 캐시를 못 잡음
@@ -542,6 +544,12 @@ llm:
     # 약속(threshold). 실측 max 1.66s 의 6배 — «여유 배수» 자체는 근거 없는 숫자다. 이 값의 실제 의미는 제약 쪽이다:
     # lease 60s 의 절반(30s) 안에 batch 3 × timeout 10s 가 들어와야 회수·중복 호출이 안 난다(아래 outbox.weekly-report).
     timeout-seconds: 10
+
+# [9-1] 내 기록에 묻기 (#1684, docs/decisions/record-question.md) — 켜면 회원이 쓴 질문이 LLM 회사로 나간다.
+# 처리방침 5절을 고치고 #1513 을 정하기 전에는 켜지 않는다. LLM 키가 없으면 켜도 꺼진 것과 같다.
+record-question:
+  enabled: ${RECORD_QUESTION_ENABLED:false}
+  per-member-daily: ${RECORD_QUESTION_PER_MEMBER_DAILY:10} # Claude 선택(사용자 미확정)
 
 outbox:
   # 기본 차선(STOP_ANALYSIS·REATTACH·SESSION_COMPLETED·PURGE_MEMBER_DATA)은 코드 기본값(lease 60s·batch 20·max-retry 10·backoff ≤300s)
