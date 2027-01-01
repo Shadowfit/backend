@@ -87,7 +87,7 @@ dependencies {
 	testImplementation 'io.micrometer:micrometer-registry-prometheus'
 	implementation 'io.github.resilience4j:resilience4j-spring-boot4:2.4.0'
 	// 피드 사진 S3(service/photo/FeedPhotoBucket). JDK HTTP 만 쓰고 기본으로 딸려 오는 Netty·Apache 클라이언트는 뺀다.
-	implementation platform('software.amazon.awssdk:bom:2.61.6')
+	implementation platform('software.amazon.awssdk:bom:2.61.7')
 	implementation('software.amazon.awssdk:s3') {
 		exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
 		exclude group: 'software.amazon.awssdk', module: 'apache-client'
