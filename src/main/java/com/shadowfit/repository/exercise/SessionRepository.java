@@ -85,7 +85,7 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
      * «출석으로 셀 세션» 의 측정 조건 — {@link Session#isMeasured()} 와 같은 규칙의 JPQL 판. 인정 반복이 있거나 점수가 있다.
      * 측정된 것이 없는 세션(0회 + 점수 없음 — 카메라 가림·사람 안 잡힘 등)은 COMPLETED 여도 출석·연속 기록에서 제외한다
      * (사용자 결정 2026-11-22). 아래 출석 쿼리 전부가 이 조건을 건다 — 하나라도 빠지면 같은 날이 어느 화면에서는 출석이고 어느
-     * 화면에서는 아니게 된다. 네이티브 쿼리({@link #findCompletedStartTimesBeforeBatch})는 같은 조건을 SQL 로 직접 적었다.
+     * 화면에서는 아니게 된다.
      *
      * <p>⚠️ 이 조건은 {@code idx_session_member_status_start} 에 없는 컬럼(total_reps·avg_sync_rate)을 읽는다 — 커버링 스캔이던
      * 쿼리가 후보 행마다 표 본문을 한 번 읽는다. 연속 출석은 «답의 크기» 만큼만 읽으므로 영향이 작지만, 최장 연속(전 기간)은
@@ -489,29 +489,19 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
                                                       Pageable page);
 
     /**
-     * 위 {@link #findCompletedStartTimesBefore} 의 <b>여러 회원 한 방</b> 판 — 실험용 후보 b
-     * (friend-status-streak-fanout-experiment-design.md §2). 회원마다 {@code LATERAL} 로 같은 인덱스
-     * 구간을 역방향으로 {@code limit} 행까지만 걷는다 — 왕복 N 회를 1회로 줄이는 대신 회원당 읽는
-     * 행이 «streak+1» 이 아니라 «최대 limit» 로 캡된다. 드라이버는 {@code users} PK(회원당 1행)라 세션 표를
-     * 한 번 더 훑지 않는다. 어느 쪽이 싼지는 RTT 와 행당 비용의 비율에
-     * 달렸고 그게 실험이 재는 것이다. 결과 행은 {@code (member_id, start_time)} 이며 회원별 최신순.
+     * 여러 회원의 {@code [from, before)} 세션 시작 시각 — 연속 출석을 회원 수와 무관한 쿼리 수로 세는
+     * {@code AttendanceService.currentStreaks} 전용. 행은 {@code (member_id, start_time)}, 순서는 정하지 않는다.
      *
-     * <p>MySQL 8.0.14+ 문법이라 H2 로는 안 돈다 — 테스트는 {@code race} 프로파일에서만.
+     * <p>기간에 하한이 있어 {@code idx_session_member_status_start} 를 회원마다 그 기간만큼만 읽는다 — 상한만 있던
+     * 첫 페이지가 회원의 전 기록을 읽은 것(#761)과 다르다. 계획은 {@code AttendanceMeasuredMySqlTest} 가 지킨다.
+     * DISTINCT 와 ORDER BY 를 안 거는 이유는 임시 테이블·정렬을 피하려는 것이다.
      */
-    @Query(value = """
-            SELECT m.member_id, s.start_time
-            FROM (SELECT id AS member_id FROM users WHERE id IN (:memberIds)) m
-            JOIN LATERAL (
-                SELECT start_time FROM exercise_sessions
-                WHERE member_id = m.member_id AND status = :status AND start_time < :before
-                  AND (total_reps > 0 OR avg_sync_rate IS NOT NULL)
-                ORDER BY start_time DESC
-                LIMIT :limit
-            ) s
-            ORDER BY m.member_id, s.start_time DESC
-            """, nativeQuery = true)
-    List<Object[]> findCompletedStartTimesBeforeBatch(@Param("memberIds") Collection<Long> memberIds,
-                                                      @Param("status") String status,
-                                                      @Param("before") LocalDateTime before,
-                                                      @Param("limit") int limit);
+    @Query("SELECT s.member.id, s.startTime FROM Session s "
+         + "WHERE s.member.id IN :memberIds AND s.status = :status "
+         + "AND s.startTime >= :from AND s.startTime < :before "
+         + "AND " + MEASURED_JPQL)
+    List<Object[]> findCompletedStartTimesBetween(@Param("memberIds") Collection<Long> memberIds,
+                                                  @Param("status") Status status,
+                                                  @Param("from") LocalDateTime from,
+                                                  @Param("before") LocalDateTime before);
 }
