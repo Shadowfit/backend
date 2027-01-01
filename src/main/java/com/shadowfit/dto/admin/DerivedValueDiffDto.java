@@ -11,9 +11,9 @@ import java.util.List;
  */
 public record DerivedValueDiffDto(Long memberId, @Schema(nullable = true) Long sessionId,
                                   @Schema(nullable = true) @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd") LocalDate logDate,
-                                  List<Field> fields) {
+                                  List<DerivedValueField> fields) {
 
     /** @param stored 지금 저장된 값. {@code null} = 비어 있음. {@code recomputed} 는 다시 계산한 값 */
-    public record Field(String name, @Schema(nullable = true) String stored, @Schema(nullable = true) String recomputed) {
+    public record DerivedValueField(String name, @Schema(nullable = true) String stored, @Schema(nullable = true) String recomputed) {
     }
 }

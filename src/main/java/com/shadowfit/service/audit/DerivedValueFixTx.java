@@ -1,7 +1,7 @@
 package com.shadowfit.service.audit;
 
 import com.shadowfit.dto.admin.DerivedValueDiffDto;
-import com.shadowfit.dto.admin.DerivedValueDiffDto.Field;
+import com.shadowfit.dto.admin.DerivedValueDiffDto.DerivedValueField;
 import com.shadowfit.model.audit.DerivedValueChange;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.Status;
@@ -88,7 +88,7 @@ class DerivedValueFixTx {
         return true;
     }
 
-    private void record(String admin, Long memberId, Long sessionId, LocalDate day, List<Field> fields) {
+    private void record(String admin, Long memberId, Long sessionId, LocalDate day, List<DerivedValueField> fields) {
         LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         changeRepository.saveAllAndFlush(fields.stream().map(f -> {
             boolean calories = f.name().equals("total_calories"); // 체중에서 나온 값 — 바뀐 사실만 남긴다

@@ -1,8 +1,8 @@
 package com.shadowfit.service.audit;
 
-import com.shadowfit.dto.admin.DailyLogFixRequestDto.Day;
+import com.shadowfit.dto.admin.DailyLogFixRequestDto.DailyLogKey;
 import com.shadowfit.dto.admin.DerivedValueDiffDto;
-import com.shadowfit.dto.admin.DerivedValueDiffDto.Field;
+import com.shadowfit.dto.admin.DerivedValueDiffDto.DerivedValueField;
 import com.shadowfit.dto.admin.DerivedValueFixResultDto;
 import com.shadowfit.dto.admin.SessionValueAuditDto;
 import com.shadowfit.global.observability.DataRuleMonitor;
@@ -175,19 +175,19 @@ class DerivedValueAuditRaceTest extends MySqlContainerSupport {
         jdbc.update("UPDATE daily_logs SET total_exercise_time = total_exercise_time + 10, total_calories = total_calories + 1 WHERE member_id = ?", member.getId());
 
         assertThat(sessionDiffs()).extracting(DerivedValueDiffDto::sessionId).containsExactlyElementsOf(ids.subList(0, 5));
-        assertThat(sessionDiffs()).flatExtracting(DerivedValueDiffDto::fields).extracting(Field::name)
+        assertThat(sessionDiffs()).flatExtracting(DerivedValueDiffDto::fields).extracting(DerivedValueField::name)
                 .containsExactly("avg_sync_rate", "max_sync_rate", "set_2", "set_1", "set_3");
         assertThat(dailyDiffs()).singleElement().satisfies(d -> {
             assertThat(d.logDate()).isEqualTo(day);
-            assertThat(d.fields()).extracting(Field::name).containsExactly("total_exercise_time", "total_calories");
-            assertThat(d.fields().getFirst()).isEqualTo(new Field("total_exercise_time", "70", "60"));
+            assertThat(d.fields()).extracting(DerivedValueField::name).containsExactly("total_exercise_time", "total_calories");
+            assertThat(d.fields().getFirst()).isEqualTo(new DerivedValueField("total_exercise_time", "70", "60"));
         });
         assertThat(changes()).as("보기만 해서는 아무것도 안 바뀐다").isEmpty();
 
         // 절반만 고치고 멈춘 뒤 전부 다시 실행한다
         assertThat(audit.fixSessions(ids.subList(0, 2), ADMIN)).isEqualTo(new DerivedValueFixResultDto(2, 0, 0));
         assertThat(audit.fixSessions(ids, ADMIN)).isEqualTo(new DerivedValueFixResultDto(3, 3, 0));
-        assertThat(audit.fixDailyLogs(List.of(new Day(member.getId(), day)), ADMIN)).isEqualTo(new DerivedValueFixResultDto(1, 0, 0));
+        assertThat(audit.fixDailyLogs(List.of(new DailyLogKey(member.getId(), day)), ADMIN)).isEqualTo(new DerivedValueFixResultDto(1, 0, 0));
 
         assertThat(sessionDiffs()).isEmpty();
         assertThat(dailyDiffs()).isEmpty();
@@ -198,7 +198,7 @@ class DerivedValueAuditRaceTest extends MySqlContainerSupport {
         assertThat(after.replaceAll("version=\\d+", "").replace(changes().toString(), "[]")).isEqualTo(values);
 
         assertThat(audit.fixSessions(ids, ADMIN)).isEqualTo(new DerivedValueFixResultDto(0, 6, 0));
-        assertThat(audit.fixDailyLogs(List.of(new Day(member.getId(), day)), ADMIN)).isEqualTo(new DerivedValueFixResultDto(0, 1, 0));
+        assertThat(audit.fixDailyLogs(List.of(new DailyLogKey(member.getId(), day)), ADMIN)).isEqualTo(new DerivedValueFixResultDto(0, 1, 0));
         assertThat(snapshot()).as("두 번째 실행은 기록까지 그대로").isEqualTo(after);
     }
 
@@ -212,7 +212,7 @@ class DerivedValueAuditRaceTest extends MySqlContainerSupport {
         jdbc.update("INSERT INTO daily_logs (member_id, log_date, memo, total_exercise_time, total_calories) VALUES (?, ?, '운동 안 함', NULL, NULL)", member.getId(), day.minusDays(2));
 
         assertThat(dailyDiffs()).extracting(DerivedValueDiffDto::logDate).containsExactly(day.minusDays(1), day);
-        audit.fixDailyLogs(List.of(new Day(member.getId(), day), new Day(member.getId(), day.minusDays(1))), ADMIN);
+        audit.fixDailyLogs(List.of(new DailyLogKey(member.getId(), day), new DailyLogKey(member.getId(), day.minusDays(1))), ADMIN);
         assertThat(dailyDiffs()).isEmpty();
         assertThat(jdbc.queryForMap("SELECT memo, total_exercise_time FROM daily_logs WHERE member_id = ? AND log_date = ?", member.getId(), day.minusDays(1)))
                 .containsEntry("memo", "메모").containsEntry("total_exercise_time", 0);
@@ -248,7 +248,7 @@ class DerivedValueAuditRaceTest extends MySqlContainerSupport {
             CyclicBarrier start = new CyclicBarrier(2);
             CompletableFuture<Void> fix = CompletableFuture.runAsync(() -> {
                 await(start);
-                assertThat(audit.fixDailyLogs(List.of(new Day(member.getId(), day)), ADMIN).failed()).isZero();
+                assertThat(audit.fixDailyLogs(List.of(new DailyLogKey(member.getId(), day)), ADMIN).failed()).isZero();
             });
             await(start);
             complete(id);

@@ -1,7 +1,7 @@
 package com.shadowfit.service.audit;
 
 import com.shadowfit.dto.admin.DerivedValueDiffDto;
-import com.shadowfit.dto.admin.DerivedValueDiffDto.Field;
+import com.shadowfit.dto.admin.DerivedValueDiffDto.DerivedValueField;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -67,12 +67,12 @@ class DailyLogCheck {
 
     private static DerivedValueDiffDto diff(long memberId, LocalDate day, boolean rowExists,
                                             long storedMinutes, long minutes, BigDecimal storedCalories, BigDecimal calories) {
-        List<Field> fields = new ArrayList<>();
+        List<DerivedValueField> fields = new ArrayList<>();
         if (!rowExists || storedMinutes != minutes) {
-            fields.add(new Field("total_exercise_time", rowExists ? String.valueOf(storedMinutes) : null, String.valueOf(minutes)));
+            fields.add(new DerivedValueField("total_exercise_time", rowExists ? String.valueOf(storedMinutes) : null, String.valueOf(minutes)));
         }
         if (!rowExists || storedCalories.compareTo(calories) != 0) {
-            fields.add(new Field("total_calories", rowExists ? storedCalories.toPlainString() : null, calories.toPlainString()));
+            fields.add(new DerivedValueField("total_calories", rowExists ? storedCalories.toPlainString() : null, calories.toPlainString()));
         }
         return new DerivedValueDiffDto(memberId, null, day, fields);
     }

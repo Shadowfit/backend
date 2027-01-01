@@ -93,7 +93,7 @@ public class DerivedValueAuditService {
         return fixEach("세션", sessionIds, id -> fixTx.fixSession(id, since, admin));
     }
 
-    public DerivedValueFixResultDto fixDailyLogs(List<DailyLogFixRequestDto.Day> days, String admin) {
+    public DerivedValueFixResultDto fixDailyLogs(List<DailyLogFixRequestDto.DailyLogKey> days, String admin) {
         return fixEach("일지", days, d -> fixTx.fixDailyLog(d.memberId(), d.logDate(), admin));
     }
 

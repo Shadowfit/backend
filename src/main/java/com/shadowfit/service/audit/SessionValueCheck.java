@@ -1,6 +1,6 @@
 package com.shadowfit.service.audit;
 
-import com.shadowfit.dto.admin.DerivedValueDiffDto.Field;
+import com.shadowfit.dto.admin.DerivedValueDiffDto.DerivedValueField;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.SessionDelivery;
 import com.shadowfit.model.exercise.SessionSet;
@@ -42,7 +42,7 @@ class SessionValueCheck {
      * @param sync   다시 구한 통계. {@code null} = 이 세션은 통계를 비교하지 않는다
      * @param fields 다른 값. 비었으면 맞다
      */
-    record Result(boolean checkable, SyncStats sync, List<SessionSet> sets, List<Field> fields) {
+    record Result(boolean checkable, SyncStats sync, List<SessionSet> sets, List<DerivedValueField> fields) {
 
         private static final Result UNCHECKABLE = new Result(false, null, List.of(), List.of());
 
@@ -60,7 +60,7 @@ class SessionValueCheck {
         if (rawIsMissing(session, reps.size())) {
             return Result.UNCHECKABLE;
         }
-        List<Field> fields = new ArrayList<>();
+        List<DerivedValueField> fields = new ArrayList<>();
 
         SyncStats sync = null;
         // 횟수만 세는 종목은 완료할 때 통계를 비운다. 종목 설정을 나중에 바꿨으면 옛 점수는 당시 규칙의 값이므로 비교하지 않는다.
@@ -92,21 +92,21 @@ class SessionValueCheck {
                 .isPresent();
     }
 
-    private static void compare(List<Field> out, String name, BigDecimal stored, BigDecimal now) {
+    private static void compare(List<DerivedValueField> out, String name, BigDecimal stored, BigDecimal now) {
         boolean same = stored == null || now == null ? stored == now : stored.compareTo(now) == 0;
         if (!same) {
-            out.add(new Field(name, text(stored), text(now)));
+            out.add(new DerivedValueField(name, text(stored), text(now)));
         }
     }
 
-    private static void compareSets(List<Field> out, List<SessionSet> stored, List<SessionSet> now) {
+    private static void compareSets(List<DerivedValueField> out, List<SessionSet> stored, List<SessionSet> now) {
         Map<Integer, String> before = describe(stored);
         Map<Integer, String> after = describe(now);
         Map<Integer, String> all = new TreeMap<>(before);
         all.putAll(after);
         for (Integer no : all.keySet()) {
             if (!Objects.equals(before.get(no), after.get(no))) {
-                out.add(new Field("set_" + no, before.get(no), after.get(no)));
+                out.add(new DerivedValueField("set_" + no, before.get(no), after.get(no)));
             }
         }
     }
