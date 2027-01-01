@@ -21,6 +21,7 @@ import org.mockito.MockitoAnnotations;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,7 +51,7 @@ class MemberAttendanceStatusServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        // 기본 전략(per-member) — 이 테스트가 보는 정렬·권한·dedup 규칙은 전략과 무관하다.
+        // 기본 전략(batch) — 이 테스트가 보는 정렬·권한·dedup 규칙은 전략과 무관하다.
         service = new MemberAttendanceStatusService(groupRepository, groupMemberRepository, attendanceService,
                 new AttendanceProperties(), memberBlockService);
         me = member(1L, "me");
@@ -68,10 +69,7 @@ class MemberAttendanceStatusServiceTest {
         when(groupMemberRepository.findAllWithMemberByGroupIdAndStatus(10L, GroupMemberStatus.ACTIVE))
                 .thenReturn(List.of(membership(none), membership(alive), membership(done), membership(me)));
         when(attendanceService.attendedOn(anyCollection(), eq(TODAY))).thenReturn(Set.of(2L, 1L));
-        when(attendanceService.currentStreak(2L, TODAY)).thenReturn(3);
-        when(attendanceService.currentStreak(1L, TODAY)).thenReturn(3);
-        when(attendanceService.currentStreak(3L, TODAY)).thenReturn(8);
-        when(attendanceService.currentStreak(4L, TODAY)).thenReturn(0);
+        when(attendanceService.currentStreaks(anyCollection(), eq(TODAY))).thenReturn(Map.of(2L, 3, 1L, 3, 3L, 8, 4L, 0));
 
         List<MemberAttendanceStatusDto> result = service.groupMemberStatuses(10L, 1L, TODAY);
 
@@ -116,7 +114,7 @@ class MemberAttendanceStatusServiceTest {
                 .thenReturn(List.of(membership(group, me), membership(group, done), membership(group, alive),
                                     membership(other, me), membership(other, alive), membership(other, none)));
         when(attendanceService.attendedOn(anyCollection(), eq(TODAY))).thenReturn(Set.of(2L));
-        when(attendanceService.currentStreak(any(), eq(TODAY))).thenReturn(0);
+        when(attendanceService.currentStreaks(anyCollection(), eq(TODAY))).thenReturn(Map.of());
 
         List<MemberAttendanceStatusDto> result = service.friendStatuses(1L, TODAY);
 

@@ -31,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * «측정된 것이 없는 세션은 출석에서 제외» (사용자 결정 2026-11-22) 를 <b>실 MySQL</b> 에서 확인한다 — H2 로는 안 보이는 둘:
- * ① 네이티브 LATERAL 배치({@code findCompletedStartTimesBeforeBatch})가 같은 조건을 거는가 ② 조건을 더한 연속 출석 첫 페이지 쿼리가
- * 여전히 {@code idx_session_member_status_start} 를 뒤에서부터 걷고 filesort 를 안 쓰는가.
+ * ① 여러 회원 조회도 같은 조건을 거는가 ② 조건을 더한 연속 출석 첫 페이지 쿼리가
+ * 여전히 {@code idx_session_member_status_start} 를 뒤에서부터 걷고 filesort 를 안 쓰는가, 여러 회원 조회가 같은 인덱스로 그 기간만 읽는가.
  *
  * <p>②는 이 저장소가 한 번 데인 자리다 — 첫 페이지 술어 모양 하나가 계획을 ref + filesort 로 바꿔 읽는 행이 streak 길이가 아니라
  * 회원의 세션 수가 됐다(#761). 비-인덱스 컬럼 조건을 더하는 이 변경이 같은 일을 만들지 않는지 계획으로 본다.
@@ -71,7 +71,7 @@ class AttendanceMeasuredMySqlTest extends MySqlContainerSupport {
     }
 
     @Test
-    @DisplayName("LATERAL 배치도 측정 안 된 세션을 건너뛴다 — 배치 == 단건, 구멍은 연속을 끊는다")
+    @DisplayName("여러 회원 조회도 측정 안 된 세션을 건너뛴다 — 배치 == 단건, 구멍은 연속을 끊는다")
     void batchSkipsUnmeasured() {
         Member solid = member("solid");        // 오늘·어제·그제 모두 측정됨 → 3
         Member hole = member("hole");          // 오늘 측정 · 어제 «측정 안 됨» · 그제 측정 → 1 (어제가 구멍)
@@ -145,6 +145,18 @@ class AttendanceMeasuredMySqlTest extends MySqlContainerSupport {
         Map<String, Object> row = plan.get(0);
         assertThat(String.valueOf(row.get("key"))).as("EXPLAIN key: %s", row).isEqualTo("idx_session_member_status_start");
         assertThat(String.valueOf(row.get("Extra"))).as("EXPLAIN Extra: %s", row).doesNotContain("filesort");
+
+        // 여러 회원 조회(findCompletedStartTimesBetween)의 첫 기간 — start_time 까지 인덱스로 좁혀 그 기간만 읽는다(하루 2건 × 31일 × 31명).
+        String ids = members.stream().map(m -> m.getId().toString()).collect(java.util.stream.Collectors.joining(","));
+        Map<String, Object> batch = jdbcTemplate.queryForList(
+                "EXPLAIN SELECT member_id, start_time FROM exercise_sessions WHERE member_id IN (" + ids + ") AND status = 'COMPLETED' "
+                        + "AND start_time >= ? AND start_time < ? AND (total_reps > 0 OR avg_sync_rate IS NOT NULL)",
+                today.minusDays(AttendanceService.FETCH_BATCH - 1).atStartOfDay(), today.plusDays(1).atStartOfDay()).get(0);
+        System.out.println("PLAN-BATCH " + batch);
+        assertThat(batch.get("key")).as("EXPLAIN: %s", batch).isEqualTo("idx_session_member_status_start");
+        assertThat(batch.get("type")).as("EXPLAIN: %s", batch).isEqualTo("range");
+        assertThat(((Number) batch.get("rows")).longValue()).as("EXPLAIN: %s", batch)
+                .isLessThan(2L * 2 * AttendanceService.FETCH_BATCH * members.size());
 
         // 답도 맞다 — 오늘이 측정됨이므로 streak 는 «측정된 날» 만큼(안 된 세션은 같은 날 다른 시각에 측정된 세션이 있어 영향 없음).
         assertThat(attendanceService.currentStreak(heavy.getId(), today)).isEqualTo(1000);
