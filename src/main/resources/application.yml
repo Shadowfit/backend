@@ -424,7 +424,7 @@ security:
   # Claude 선택(사용자 미확정): 50. 0 이면 제한하지 않는다 — 한 대에서 동시 요청을 많이 보내는 부하 시험은 꺼야 한다.
   concurrent-requests:
     per-ip: ${CONCURRENT_REQUESTS_PER_IP:50}
-  # 비밀번호 계산(로그인·가입·재설정)을 서버 전체에서 동시에 몇 개까지 할지 (#1360, PasswordWorkGateFilter).
+  # 비밀번호 계산(로그인·가입·재설정)을 서버 전체에서 동시에 몇 개까지 할지 (#1360, PasswordWorkGate).
   password-gate:
     # 운영 서버의 CPU 가 2개라 2. 1 이면 로그인이 더 많이 거절되고, 저장·조회 시간은 2 와 차이가 없었다. 0 이면 제한하지 않는다.
     # Claude 선택(사용자 미확정): 2개·대기 40명·3초.
