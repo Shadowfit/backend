@@ -4,6 +4,11 @@ import com.shadowfit.dto.report.weekly.RepCurvePointDto;
 import com.shadowfit.dto.report.weekly.WeeklySummaryResponseDto;
 import com.shadowfit.dto.report.weekly.WeeklyTotalsDto;
 import com.shadowfit.dto.report.weekly.WorstRepFrequencyDto;
+import com.shadowfit.service.llm.GeminiClient;
+import com.shadowfit.service.llm.GeminiProperties;
+import com.shadowfit.service.llm.LlmClient;
+import com.shadowfit.service.llm.LlmResult;
+import com.shadowfit.service.llm.LlmTransportException;
 import com.shadowfit.service.report.WeeklySentenceRules;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.DisplayName;
@@ -74,7 +79,7 @@ class WeeklyReportSentenceEvalTest {
         SimpleClientHttpRequestFactory http = new SimpleClientHttpRequestFactory();
         http.setConnectTimeout(Duration.ofSeconds(properties.getTimeoutSeconds()));
         http.setReadTimeout(Duration.ofSeconds(properties.getTimeoutSeconds()));
-        GeminiClient client = new GeminiClient(RestClient.builder().requestFactory(http).build(), properties,
+        LlmClient client = new GeminiClient(RestClient.builder().requestFactory(http).build(), properties,
                 CircuitBreakerRegistry.ofDefaults());
 
         Path dir = Path.of("..", "loadtest", "results", "weekly-report-eval-" + LocalDate.now());
@@ -97,7 +102,7 @@ class WeeklyReportSentenceEvalTest {
         assertThat(collected).as("받은 문장 수 — 모자라면 채점 결과가 60건 기준이 아니다").isEqualTo(ROUNDS * scenarios().size());
     }
 
-    private Map<String, Object> callOnce(GeminiClient client, Scenario s, int round) throws InterruptedException {
+    private Map<String, Object> callOnce(LlmClient client, Scenario s, int round) throws InterruptedException {
         WeeklyReportPrompt prompt = prompt(s);
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("scenario", s.name());
@@ -106,8 +111,12 @@ class WeeklyReportSentenceEvalTest {
         row.put("input", mapper.readTree(prompt.userText()));
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                GeminiResult result = client.generate(prompt.systemInstruction(), prompt.userText(), prompt.responseSchema(),
-                        WeeklyReportPrompt.TEMPERATURE);
+                long start = System.nanoTime();
+                LlmResult result = client.generate(prompt.toRequest());
+                // 제공자끼리 비교할 때 쓴다(#1680) — 같은 입력, 같은 칸.
+                row.put("provider", client.provider());
+                row.put("latencyMs", Duration.ofNanos(System.nanoTime() - start).toMillis());
+                row.put("costMicroUsd", client.costMicroUsd(result));
                 WeeklyReportOutputValidator.Verdict verdict =
                         WeeklyReportOutputValidator.validate(result.text(), prompt.allowedNumbers());
                 row.put("model", result.model());
@@ -116,7 +125,7 @@ class WeeklyReportSentenceEvalTest {
                 row.put("outputTokens", result.outputTokens());
                 row.put("output", result.text());
                 return row;
-            } catch (GeminiTransportException e) {
+            } catch (LlmTransportException e) {
                 row.put("error", e.getMessage());
                 Thread.sleep(RETRY_WAIT.toMillis());
             }

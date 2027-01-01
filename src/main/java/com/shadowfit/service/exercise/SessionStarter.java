@@ -1,13 +1,12 @@
 package com.shadowfit.service.exercise;
 
 import com.shadowfit.dto.exercises.VideoRequestDto;
+import com.shadowfit.global.db.MySqlDeadlock;
 import com.shadowfit.service.exercise.ExerciseAnalysisService.StartedSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
-
-import java.sql.SQLException;
 
 /**
  * 세션 시작을 교착(MySQL 1213)에 한해 다시 시도한다.
@@ -32,7 +31,6 @@ import java.sql.SQLException;
 public class SessionStarter {
 
     static final int MAX_RETRIES = 2;
-    private static final int MYSQL_DEADLOCK = 1213;
 
     private final ExerciseAnalysisService analysisService;
 
@@ -41,21 +39,12 @@ public class SessionStarter {
             try {
                 return analysisService.startAnalysis(dto, memberId);
             } catch (PessimisticLockingFailureException e) {
-                if (retry >= MAX_RETRIES || !isDeadlock(e)) {
+                // 잠금 대기 시간 초과는 이미 오래 기다린 요청이라 다시 시도하지 않는다.
+                if (retry >= MAX_RETRIES || !MySqlDeadlock.isCauseOf(e)) {
                     throw e;
                 }
                 log.warn("세션 시작이 교착으로 되돌려져 다시 시도한다 ({}/{})", retry + 1, MAX_RETRIES);
             }
         }
-    }
-
-    /** 잠금 대기 시간 초과(1205)도 같은 Spring 예외로 온다. 이미 오래 기다린 요청이라 다시 시도하지 않는다. */
-    private static boolean isDeadlock(Throwable e) {
-        for (Throwable t = e; t != null; t = t.getCause()) {
-            if (t instanceof SQLException sql && sql.getErrorCode() == MYSQL_DEADLOCK) {
-                return true;
-            }
-        }
-        return false;
     }
 }
