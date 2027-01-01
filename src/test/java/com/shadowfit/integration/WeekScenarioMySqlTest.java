@@ -227,7 +227,7 @@ class WeekScenarioMySqlTest extends MySqlContainerSupport {
         jisu = login(JISU);
         // 0-2
         mockMvc.perform(json(jisu, patch("/member/onboarding/" + JISU),
-                        "{\"selectedPersona\":\"BEGINNER\",\"height\":165,\"weight\":60,\"preferredUrl\":\"https://example.com/squat\"}"))
+                        "{\"selectedPersona\":\"BEGINNER\",\"workoutLevel\":\"BEGINNER\",\"height\":165,\"weight\":60,\"preferredUrl\":\"https://example.com/squat\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.onboardingCompleted").value(true));
         // 0-3
