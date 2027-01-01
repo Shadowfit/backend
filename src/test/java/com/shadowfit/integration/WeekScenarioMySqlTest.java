@@ -440,12 +440,12 @@ class WeekScenarioMySqlTest extends MySqlContainerSupport {
         mockMvc.perform(as(jisu, get("/goals")))
                 .andExpect(jsonPath("$[0].currentValue").value(5))
                 .andExpect(jsonPath("$[0].status").value("ACHIEVED"));
-        // 7-6 최근 세 번(수·금·토)의 평균
+        // 7-6 월·화·수는 목표 횟수에 많이 모자라 난이도가 3 → 2 로 내려갔다. 평균은 지금 난이도로 한 금·토만 낸다
         mockMvc.perform(as(jisu, get("/patterns/consistency")))
                 .andExpect(jsonPath("$.currentStreakDays").value(2))
                 .andExpect(jsonPath("$.missedDaysInLast4Weeks").value(23));
         mockMvc.perform(as(jisu, get("/recommendations/next-session")))
-                .andExpect(jsonPath("$.reason").value(containsString("83.3%")));
+                .andExpect(jsonPath("$.reason").value(containsString("난이도 2로 2번, 평균 싱크로율 87.5%")));
         // 7-7
         mockMvc.perform(json(jisu, post("/reports/daily-logs"),
                         "{\"logDate\":\"2037-03-08\",\"memo\":\"첫 주 끝\",\"mood\":\"GOOD\"}"))
