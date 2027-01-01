@@ -271,13 +271,23 @@ class DerivedValueAuditRaceTest extends MySqlContainerSupport {
     @DisplayName("밤 점검은 세기만 한다 — 게이지가 알람 지표로 나가고 값은 그대로다")
     void monitorOnlyCounts() {
         Long id = completed(9);
+        // DB 를 다른 시험과 함께 쓴다 — 남이 남긴 행이 있을 수 있어 전체 건수가 아니라 늘어난 수를 본다.
+        refreshNow();
+        double sessionsBefore = gauge(DerivedValueMonitor.SESSION_RULE);
+        double dailyBefore = gauge(DerivedValueMonitor.DAILY_RULE);
         jdbc.update("UPDATE exercise_sessions SET avg_sync_rate = 1 WHERE id = ?", id);
         jdbc.update("UPDATE daily_logs SET total_exercise_time = 1 WHERE member_id = ?", member.getId());
         String before = snapshot();
-        monitor.refresh();
-        assertThat(gauge(DerivedValueMonitor.SESSION_RULE)).isEqualTo(1);
-        assertThat(gauge(DerivedValueMonitor.DAILY_RULE)).isEqualTo(1);
+        refreshNow();
+        assertThat(gauge(DerivedValueMonitor.SESSION_RULE) - sessionsBefore).isEqualTo(1);
+        assertThat(gauge(DerivedValueMonitor.DAILY_RULE) - dailyBefore).isEqualTo(1);
         assertThat(snapshot()).isEqualTo(before);
+    }
+
+    /** 방금 돈 작업의 잠금(최소 1분)이 남아 있으면 건너뛰므로 먼저 푼다. */
+    private void refreshNow() {
+        jdbc.update("UPDATE shedlock SET lock_until = NOW(3) - INTERVAL 1 HOUR WHERE name = 'derivedValueMonitor'");
+        monitor.refresh();
     }
 
     private double gauge(String rule) {
