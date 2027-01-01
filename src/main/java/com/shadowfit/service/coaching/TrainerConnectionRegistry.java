@@ -35,7 +35,12 @@ public class TrainerConnectionRegistry {
 
     /** 서버가 내려가는 중이면 넣자마자 닫는다 — {@link #closeAll} 이 훑고 지나간 뒤에 들어온 연결이 종료를 붙잡지 않게. */
     public void register(Long userId, SseEmitter emitter) {
-        connectionsByUserId.computeIfAbsent(userId, id -> new CopyOnWriteArrayList<>()).add(emitter);
+        // 넣기까지 compute 안에서 한다 — 밖에서 넣으면 그 사이 remove 가 빈 리스트를 맵에서 떼어 내 새 연결이 사라진다.
+        connectionsByUserId.compute(userId, (id, emitters) -> {
+            CopyOnWriteArrayList<SseEmitter> target = emitters == null ? new CopyOnWriteArrayList<>() : emitters;
+            target.add(emitter);
+            return target;
+        });
         if (closing) {
             close(userId, emitter);
         }
