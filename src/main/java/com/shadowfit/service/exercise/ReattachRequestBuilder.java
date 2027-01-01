@@ -4,7 +4,6 @@ import com.shadowfit.grpc.PoseDataRequest;
 import com.shadowfit.grpc.ReattachRequest;
 import com.shadowfit.model.exercise.ExerciseReference;
 import com.shadowfit.model.exercise.Session;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import com.shadowfit.repository.exercise.PoseDataRepository;
 import com.shadowfit.repository.exercise.RejectedAttemptRepository;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +26,7 @@ public class ReattachRequestBuilder {
     private final SessionService sessionService;
     // 재부착 시 MAX(rep_number)/MAX(timestamp_sec) 복원 전용 (이슈 #59 2단계)
     private final PoseDataRepository poseDataRepository;
-    private final ExerciseReferenceRepository referenceRepository;
+    private final ExerciseReferenceReader referenceReader;
     // 재부착 시 미인정 시도 수 복원 전용 (V35, 2026-10-21)
     private final RejectedAttemptRepository rejectedAttemptRepository;
 
@@ -110,7 +109,7 @@ public class ReattachRequestBuilder {
                 .setSyncWarnThreshold(targets.syncWarnThreshold());
 
         // 기준 좌표는 AI 가 보관하지 않는다 — 시작 때와 똑같이 Spring 이 DB 에서 읽어 실어 보낸다.
-        for (ExerciseReference ref : referenceRepository.findByExerciseId(exerciseId)) {
+        for (ExerciseReference ref : referenceReader.read(exerciseId)) {
             requestBuilder.addReferencePoses(PoseDataRequest.newBuilder()
                     .setTimestampSec(ref.getTimestampSec())
                     .setJointCoordinates(ref.getJointCoordinates())

@@ -38,8 +38,8 @@ public class ReferenceVideoService {
 
     public AdminExerciseDetailDto upload(Long exerciseId, MultipartFile file) {
         // 존재 확인을 파일 저장보다 앞에 둔다 — 없는 id 로 디스크에 쓰고 지우는 왕복을 안 한다.
-        // 값을 쓰지 않으므로 캐시된 조회로 충분하다(갱신은 3 에서 findById 로 다시 읽는다).
-        if (exercisesRepository.findByIdCached(exerciseId).isEmpty()) {
+        // 캐시된 조회를 쓰지 않는다 — 트랜잭션 밖에서 캐시를 채우면 세션 시작과 연결 풀에서 서로 막힐 수 있다(#1564, ExerciseReferenceReader).
+        if (!exercisesRepository.existsById(exerciseId)) {
             throw new BusinessException(ErrorCode.EXERCISE_NOT_FOUND);
         }
 

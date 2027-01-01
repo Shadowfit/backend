@@ -12,7 +12,7 @@ import com.shadowfit.model.exercise.RejectedAttemptReason;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.SquatDepthMode;
 import com.shadowfit.model.exercise.Status;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
+import com.shadowfit.service.exercise.ExerciseReferenceReader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,18 +41,18 @@ import static org.mockito.Mockito.when;
 @DisplayName("SquatDepthAnalysisCalculator 테스트")
 class SquatDepthAnalysisCalculatorTest {
 
-    private ExerciseReferenceRepository referenceRepository;
+    private ExerciseReferenceReader referenceReader;
     private SquatDepthAnalysisCalculator calculator;
     private Session squatSession;
     private long nextPoseDataId;
 
     @BeforeEach
     void setUp() {
-        referenceRepository = mock(ExerciseReferenceRepository.class);
+        referenceReader = mock(ExerciseReferenceReader.class);
         // 현재 기준(3D 마네킹 시범)과 같은 깊이 — 서 있는 프레임 170°, 가장 깊은 프레임 71.2° → 목표 76.2°
-        when(referenceRepository.findByExerciseId(1L))
+        when(referenceReader.read(1L))
                 .thenReturn(List.of(referenceFrame(170.0), referenceFrame(71.2), referenceFrame(120.0)));
-        calculator = new SquatDepthAnalysisCalculator(referenceRepository, JacksonConfig.createMapper());
+        calculator = new SquatDepthAnalysisCalculator(referenceReader, JacksonConfig.createMapper());
         nextPoseDataId = 1L;
         squatSession = session(1L, SquatDepthMode.FULL);
     }
@@ -100,7 +100,7 @@ class SquatDepthAnalysisCalculatorTest {
         List<PoseFrameProjection> frames = List.of(frame(1, 90.0));
 
         assertThat(calculator.calculate(lungeSession, frames)).isNull();
-        verify(referenceRepository, never()).findByExerciseId(anyLong());
+        verify(referenceReader, never()).read(anyLong());
     }
 
     @Test
@@ -133,7 +133,7 @@ class SquatDepthAnalysisCalculatorTest {
     @Test
     @DisplayName("FULL 목표는 기준을 따라간다 — 기준이 90° 면 목표 95°, 95°→100점·100°→80점")
     void full_targetFollowsReference() {
-        when(referenceRepository.findByExerciseId(1L)).thenReturn(List.of(referenceFrame(165.0), referenceFrame(90.0)));
+        when(referenceReader.read(1L)).thenReturn(List.of(referenceFrame(165.0), referenceFrame(90.0)));
 
         SquatDepthAnalysisDto result = calculator.calculate(squatSession, List.of(frame(1, 95.0), frame(2, 100.0)));
 
@@ -144,7 +144,7 @@ class SquatDepthAnalysisCalculatorTest {
     @Test
     @DisplayName("기준 행이 없으면 폴백 71.2 — 목표 76.2, 85.3°→64점")
     void full_noReference_fallsBackToMannequinDemo() {
-        when(referenceRepository.findByExerciseId(1L)).thenReturn(List.of());
+        when(referenceReader.read(1L)).thenReturn(List.of());
 
         SquatDepthAnalysisDto result = calculator.calculate(squatSession, List.of(frame(1, 85.3)));
 
@@ -155,7 +155,7 @@ class SquatDepthAnalysisCalculatorTest {
     @Test
     @DisplayName("기준을 잴 수 없으면(깨진 JSON·무릎 랜드마크 없음) 폴백 71.2")
     void full_unmeasurableReference_fallsBack() {
-        when(referenceRepository.findByExerciseId(1L)).thenReturn(List.of(
+        when(referenceReader.read(1L)).thenReturn(List.of(
                 ExerciseReference.builder().timestampSec(0.0).jointCoordinates("not json").build(),
                 ExerciseReference.builder().timestampSec(0.1).jointCoordinates("[{\"index\":0,\"x\":0.5,\"y\":0.1}]").build()));
 
@@ -212,7 +212,7 @@ class SquatDepthAnalysisCalculatorTest {
         SquatDepthAnalysisDto result = calculator.calculate(halfSession, List.of(frame(1, 127.5)));
         assertThat(result.getRepDepths().get(0).getDepthScore()).isEqualTo(100);
         assertThat(result.getTargetKneeDeg()).isNull();
-        verify(referenceRepository, never()).findByExerciseId(anyLong());
+        verify(referenceReader, never()).read(anyLong());
     }
 
     @Test

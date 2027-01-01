@@ -9,7 +9,7 @@ import com.shadowfit.dto.report.detailreport.SquatDepthAnalysisDto;
 import com.shadowfit.model.exercise.RejectedAttemptReason;
 import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.SquatDepthMode;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
+import com.shadowfit.service.exercise.ExerciseReferenceReader;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -81,7 +81,7 @@ public class SquatDepthAnalysisCalculator {
     private static final double HALF_CENTER = 127.5;  // (115+140)/2
     private static final double HALF_HALF_WIDTH = 12.5;
 
-    private final ExerciseReferenceRepository exerciseReferenceRepository;
+    private final ExerciseReferenceReader referenceReader;
     private final ObjectMapper objectMapper;
 
     public SquatDepthAnalysisDto calculate(Session session, List<PoseFrameProjection> poseFrames) {
@@ -200,12 +200,12 @@ public class SquatDepthAnalysisCalculator {
     /**
      * FULL 목표 무릎각 = 이 종목 기준의 최저 무릎각 + {@link #KNEE_TOLERANCE_DEG}, 소수 첫째 자리.
      *
-     * <p>기준 행은 AI 에 보내는 것과 같은 조회({@code findByExerciseId}, 캐시됨 — 기준이 바뀌면 evict)라 AI 가 싱크로율에
+     * <p>기준 행은 AI 에 보내는 것과 같은 조회({@code ExerciseReferenceReader}, 캐시됨 — 기준이 바뀌면 evict)라 AI 가 싱크로율에
      * 쓰는 기준과 같은 벌이다. 화면에 보이는 목표(소수 첫째 자리)와 채점에 쓰는 목표가 갈리지 않게 반올림한 값으로 채점한다.
      */
     private double fullTargetKneeDeg(Long exerciseId) {
         Double measured = ReferenceDepth.measure(
-                exerciseReferenceRepository.findByExerciseId(exerciseId), objectMapper).minKneeDeg();
+                referenceReader.read(exerciseId), objectMapper).minKneeDeg();
         double referenceMinKnee = measured != null ? measured : FALLBACK_REFERENCE_MIN_KNEE_DEG;
         return Math.round((referenceMinKnee + KNEE_TOLERANCE_DEG) * 10) / 10.0;
     }
