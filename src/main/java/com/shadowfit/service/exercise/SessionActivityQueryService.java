@@ -59,12 +59,11 @@ public class SessionActivityQueryService {
         List<Session> allWeekly = sessionRepository.findWeeklySessionsWithExercise(
                 memberId, startOfWeek.atStartOfDay(), endOfWeek.atTime(23, 59, 59));
 
-        // 측정된 것이 없이 끝난 세션(카메라 가림·사람 미검출 등 — Session.isMeasured)은 이번 주 «운동 횟수·시간·칼로리» 합계와 요일 막대에서
-        // 뺀다. 출석(2026-11-22)·일지(#908)에서 이미 빼는 세션이라, 여기만 세면 «운동한 날도 아닌데 이번 주 합계에는 있는» 어긋남이 된다.
-        // 진행 중·실패 세션은 그대로 둔다(아직/원래 판단 대상이 아니다). 오늘 카드의 세션 목록은 아래에서 전부 보여 준다 — «측정 안 됨» 표시가
-        // 붙어 나가므로 사용자가 이유를 본다.
+        // 이번 주 «완료 횟수·시간·칼로리» 합계와 요일 막대는 측정된 완료 세션만 센다 — 같은 응답의 summary(WeeklySummaryQueryRepository)·
+        // 출석·일지와 같은 규칙이다. 시간 초과로 실패한 세션은 종료 시각이 «정리한 시각» 이라, 더하면 하지 않은 시간이 쌓인다.
+        // 오늘 카드의 세션 목록은 아래에서 전부 보여 준다 — «측정 안 됨» 표시가 붙어 나가므로 사용자가 이유를 본다.
         List<Session> weeklySessions = allWeekly.stream()
-                .filter(s -> s.getStatus() != Status.COMPLETED || s.isMeasured())
+                .filter(s -> s.getStatus() == Status.COMPLETED && s.isMeasured())
                 .toList();
 
         // 3. 통계 계산 (Duration 계산 시 NPE 방어)
@@ -87,7 +86,7 @@ public class SessionActivityQueryService {
             LocalDate date = startOfWeek.plusDays(i);
             int dailyMins = weeklySessions.stream()
                     .filter(s -> s.getStartTime() != null && s.getStartTime().toLocalDate().equals(date))
-                    .mapToInt(this::calculateDuration) // endTime == null(진행중 세션) NPE 방어 — totalMinutes 블록과 동일 가드
+                    .mapToInt(this::calculateDuration)
                     .sum();
 
             dailyLogs.add(new DailyLogSummaryDto(
