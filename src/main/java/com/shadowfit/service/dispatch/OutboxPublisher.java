@@ -22,9 +22,10 @@ import java.util.Set;
 
 /**
  * 기본 차선 발행기 — {@code PENDING} 행을 집어 실제로 송신하고 결과를 행 상태로 되돌린다.
- * 상대는 타입에 따라 AI(HTTP)·같은 DB 의 그룹 애그리거트({@link SessionCompletedFeedService})·탈퇴 회원 데이터다.
- * 우리 밖의 서비스를 부르는 둘은 이 차선이 아니다 — 주간 리포트 LLM({@link OutboxEventType#GENERATE_WEEKLY_REPORT})은
- * {@code WeeklyReportOutboxPublisher}, 푸시({@link OutboxEventType#PUSH_NOTIFICATION})는 {@code PushOutboxPublisher} 가 집는다.
+ * 상대는 타입에 따라 AI(HTTP)·같은 DB 의 그룹 애그리거트({@link SessionCompletedFeedService})다.
+ * 오래 걸릴 수 있는 셋은 이 차선이 아니다 — 주간 리포트 LLM({@link OutboxEventType#GENERATE_WEEKLY_REPORT})은
+ * {@code WeeklyReportOutboxPublisher}, 푸시({@link OutboxEventType#PUSH_NOTIFICATION})는 {@code PushOutboxPublisher},
+ * 탈퇴 삭제({@link OutboxEventType#PURGE_MEMBER_DATA})는 {@code MemberPurgeOutboxPublisher} 가 집는다.
  * 이유는 {@link AbstractOutboxPublisher} 클래스 주석.
  *
  * <p>[전체 그림] {@code endSession} 은 세션 변경과 통보 행 INSERT 를 한 트랜잭션에 커밋하고 끝난다
@@ -46,16 +47,15 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
 
     public static final String LANE = "default";
 
-    /** 이 차선이 집는 타입. 주간 리포트와 푸시만 빼고 전부 — 새 타입을 enum 에 더하면 어느 차선인지 여기서 정한다. */
+    /** 이 차선이 집는 타입. 주간 리포트·푸시·탈퇴 삭제만 빼고 전부 — 새 타입을 enum 에 더하면 어느 차선인지 여기서 정한다. */
     public static final Set<OutboxEventType> TYPES = Set.of(
             OutboxEventType.STOP_ANALYSIS, OutboxEventType.REATTACH_ANALYSIS,
-            OutboxEventType.SESSION_COMPLETED, OutboxEventType.PURGE_MEMBER_DATA);
+            OutboxEventType.SESSION_COMPLETED);
 
     private final OutboxEventRepository outboxRepository;
     private final AnalysisStopService analysisStopService;
     private final SessionReattachService sessionReattachService;
     private final SessionCompletedFeedService sessionCompletedFeedService;
-    private final com.shadowfit.service.member.MemberPurgeService memberPurgeService;
     private final SessionMetrics sessionMetrics;
 
     public OutboxPublisher(@Qualifier("outboxEventStore") OutboxEventStore outboxEventStore,
@@ -63,7 +63,6 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
                            AnalysisStopService analysisStopService,
                            SessionReattachService sessionReattachService,
                            SessionCompletedFeedService sessionCompletedFeedService,
-                           com.shadowfit.service.member.MemberPurgeService memberPurgeService,
                            SessionMetrics sessionMetrics,
                            /* 이 횟수를 넘기면 독 메시지로 보고 종료 상태로 보낸다. */
                            @Value("${outbox.publisher.max-retry:10}") int maxRetry,
@@ -74,7 +73,6 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
         this.analysisStopService = analysisStopService;
         this.sessionReattachService = sessionReattachService;
         this.sessionCompletedFeedService = sessionCompletedFeedService;
-        this.memberPurgeService = memberPurgeService;
         this.sessionMetrics = sessionMetrics;
     }
 
@@ -113,10 +111,8 @@ public class OutboxPublisher extends AbstractOutboxPublisher {
             // possiblyRedelivered 를 안 쓴다 — 회수분이든 아니든 group_events.source_id 의 exists·UNIQUE 가
             // 같은 글의 재생성을 막는다(social-cheer-and-group-feed.md §4-4 ④ c). aggregateId 는 session id.
             case SESSION_COMPLETED -> sessionCompletedFeedService.dispatch(event.getAggregateId());
-            // possiblyRedelivered 를 안 쓴다 — 삭제는 멱등이라 회수분이든 아니든 결과가 같다. aggregateId 는 이미 지워진 회원 id 다.
-            case PURGE_MEMBER_DATA -> memberPurgeService.dispatch(event);
             // 선점 쿼리가 TYPES 로 거르므로 여기 올 수 없다 — 왔다면 차선 설정이 어긋난 것이라 조용히 넘기지 않는다.
-            case GENERATE_WEEKLY_REPORT, PUSH_NOTIFICATION -> throw new IllegalStateException(
+            case GENERATE_WEEKLY_REPORT, PUSH_NOTIFICATION, PURGE_MEMBER_DATA -> throw new IllegalStateException(
                     "기본 차선이 다른 차선의 이벤트를 집었다(" + event.getEventType() + ") — OutboxEventStore 의 타입 집합 확인 (id=" + event.getId() + ")");
         };
     }

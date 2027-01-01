@@ -10,7 +10,7 @@ import java.time.LocalTime;
 /**
  * 하루 한 번 도는 작업. 실행 기록({@code job_runs})의 이름과 도는 시각의 정본이다 (#1453).
  *
- * <p>여덟 모두 «지금 상태» 를 보고 할 일을 정하므로 <b>빠진 날을 날짜별로 따로 돌릴 필요가 없다</b> — 가장 최근 것 한 번이
+ * <p>모두 «지금 상태» 를 보고 할 일을 정하므로 <b>빠진 날을 날짜별로 따로 돌릴 필요가 없다</b> — 가장 최근 것 한 번이
  * 지난 며칠 치를 메운다. 날짜별 결과를 만드는 작업(하루 집계 등)이 생기면 그 작업은 빠진 날마다 돌려야 하니 여기에 구분을 더한다.
  *
  * <p>1분·1시간마다 도는 작업(세션 타임아웃, outbox 정리·발행)은 다음 실행이 곧 메우므로 기록하지 않는다.
@@ -26,7 +26,8 @@ public enum DailyJob {
     HEALTH_WITHDRAWAL_REPLAY("healthWithdrawalReplay", "거둔 건강정보 재삭제", Cron.HEALTH_WITHDRAWAL_REPLAY, false),
     DATA_RULE("dataRuleMonitor", "데이터 규칙 점검", Cron.DATA_RULE, true),
     ORPHAN_FILE("orphanFileMonitor", "파일과 DB 대조", Cron.ORPHAN_FILE, true),
-    JUDGEMENT_DRIFT("judgementDriftMonitor", "판정이 달라졌는지 보기", Cron.JUDGEMENT_DRIFT, true);
+    JUDGEMENT_DRIFT("judgementDriftMonitor", "판정이 달라졌는지 보기", Cron.JUDGEMENT_DRIFT, true),
+    DERIVED_VALUE("derivedValueMonitor", "저장한 합계값 대조", Cron.DERIVED_VALUE, true);
 
     /** {@code @Scheduled} 가 상수만 받아서 따로 둔다. */
     public static final class Cron {
@@ -39,6 +40,7 @@ public enum DailyJob {
         public static final String DATA_RULE = "${data-rule-monitor.cron:0 40 4 * * *}";
         public static final String ORPHAN_FILE = "${orphan-file-monitor.cron:0 50 4 * * *}";
         public static final String JUDGEMENT_DRIFT = "${judgement-drift-monitor.cron:0 55 4 * * *}";
+        public static final String DERIVED_VALUE = "${derived-value-monitor.cron:0 5 5 * * *}";
 
         private Cron() {
         }

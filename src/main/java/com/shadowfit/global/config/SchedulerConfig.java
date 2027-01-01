@@ -31,7 +31,8 @@ public class SchedulerConfig {
     /**
      * 스케줄 실행용 스레드 풀 설정
      *
-     * maxPoolSize: 스케줄러 작업을 처리할 최대 스레드 수
+     * poolSize: 아웃박스 차선이 넷이고 그중 셋(주간 리포트·푸시·탈퇴 삭제)은 상대가 멈추면 오래 붙잡힌다.
+     *   6 이면 셋이 붙잡혀도 기본 차선과 세션 타임아웃 같은 나머지 작업에 셋이 남는다. 차선을 더하면 함께 올린다.
      * threadNamePrefix: 스레드 이름 접두사 (로그 추적용)
      * waitForTasksToCompleteOnShutdown: 애플리케이션 종료 시 진행 중인 작업 대기
      * awaitTerminationSeconds: 작업 완료 대기 시간
@@ -39,7 +40,7 @@ public class SchedulerConfig {
     @Bean
     public ThreadPoolTaskScheduler taskScheduler() {
         ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
-        scheduler.setPoolSize(5);
+        scheduler.setPoolSize(6);
         scheduler.setThreadNamePrefix("shadowfit-scheduler-");
         scheduler.setWaitForTasksToCompleteOnShutdown(true);
         scheduler.setAwaitTerminationSeconds(60);

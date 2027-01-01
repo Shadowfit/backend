@@ -242,11 +242,10 @@ grpc:
 ai:
   channel-pool-size: ${AI_CHANNEL_POOL_SIZE:3}
 
-# 출석·streak 읽기 전략 — friend-status-streak-fanout-experiment-design.md 의 비교 후보.
-# per-member(기본) = 회원마다 커서 쿼리 1회(현재 구현). batch = LATERAL 한 방(MySQL 8.0.14+, H2 불가).
-# batch 는 실험 rig 가 ATTENDANCE_STREAK_STRATEGY 로만 켠다 — 채택은 실측 뒤 별도 결정이라 기본값을 안 바꾼다.
+# 여러 회원의 streak 읽기 전략 — friend-status-streak-fanout-experiment-design.md §10.
+# batch(기본) = 쿼리 수가 회원 수와 무관. per-member = 회원마다 쿼리(비교 측정용).
 attendance:
-  streak-strategy: ${ATTENDANCE_STREAK_STRATEGY:per-member}
+  streak-strategy: ${ATTENDANCE_STREAK_STRATEGY:batch}
 
 # 관리자 기준 영상(mp4) 저장 루트 (ReferenceVideoProperties, 2026-09-17 confirm — 공유 볼륨 전달).
 # dir    = Spring 이 쓰는 곳. compose 는 /data/reference-videos 로 넘기고 같은 폴더를 AI 에 ro 로 마운트한다.
@@ -563,7 +562,7 @@ record-question:
   per-member-daily: ${RECORD_QUESTION_PER_MEMBER_DAILY:10} # Claude 선택(사용자 미확정)
 
 outbox:
-  # 기본 차선(STOP_ANALYSIS·REATTACH·SESSION_COMPLETED·PURGE_MEMBER_DATA)은 코드 기본값(lease 60s·batch 20·max-retry 10·backoff ≤300s)
+  # 기본 차선(STOP_ANALYSIS·REATTACH·SESSION_COMPLETED)은 코드 기본값(lease 60s·batch 20·max-retry 10·backoff ≤300s)
   # 그대로 — 여기 안 적는 건 값을 안 바꿨다는 뜻이다(OutboxLaneConfig·OutboxPublisher).
   #
   # 주간 리포트 차선(GENERATE_WEEKLY_REPORT) — 별도 발행기(§5-2 안 A). 기본 차선과 다른 이유는 호출 1건이 초 단위라서다.
@@ -592,6 +591,21 @@ outbox:
     lock-timeout-seconds: 60
     # 아래 셋은 기본 차선에 있을 때의 값 그대로다.
     poll-interval-ms: 1000
+    max-retry: 10
+    max-backoff-seconds: 300
+
+  # 탈퇴 삭제 차선(PURGE_MEMBER_DATA) — 삭제가 길어져도 종료 알림과 재부착이 뒤에서 기다리지 않게 갈랐다.
+  member-purge:
+    # 이벤트 하나가 이미 묶음이다(본문 900자 — 세션 백여 개 또는 사진 20여 장). 그래서 한 번에 하나만 집는다.
+    batch-size: 1
+    # 사진 20장 × 20s(FeedPhotoBucket 의 시간 제한) = 400s 가 lease 의 절반 안에 든다. 대가는 서버가 강제로 죽었을 때
+    # 그 이벤트를 15분 뒤에야 다시 집는 것인데, 기다리는 사용자가 없다. 좌표 삭제가 얼마나 걸리는지는 재지 않았다.
+    # Claude 선택(사용자 미확정).
+    lock-timeout-seconds: 900
+    # 주간 리포트와 같은 이유로 1초보다 길게 둔다.
+    poll-interval-ms: 5000
+    initial-delay-ms: 15000
+    # 아래 둘은 기본 차선에 있을 때의 값 그대로다.
     max-retry: 10
     max-backoff-seconds: 300
 

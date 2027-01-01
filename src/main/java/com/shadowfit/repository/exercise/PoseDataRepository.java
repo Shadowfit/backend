@@ -135,7 +135,7 @@ public interface PoseDataRepository extends JpaRepository<PoseData, Long> {
      * <p>{@code syncRate IS NOT NULL} 을 거는 이유: 횟수만 세는 종목({@code ExerciseAnalysisCapabilities.isCountOnly})
      * 은 프레임에 sync_rate 가 없다. 그 행이 섞이면 {@code AVG} 가 null 인 rep 이 생겨 "미측정" 이 통계에 끼어든다.
      * {@link #findRepSummaries} 는 세트 경계(시작·끝 시각)도 같이 쓰므로 거기서는 거르지 않고, 호출부
-     * ({@code SessionCompletionTx.resolveSyncStats})가 null 을 건너뛴다 — 두 쿼리의 통계 의미는 같다.
+     * ({@code SessionSyncStats.resolve})가 null 을 건너뛴다 — 두 쿼리의 통계 의미는 같다.
      */
     @Query("SELECT AVG(p.syncRate) FROM PoseData p " +
            "WHERE p.session.id = :sessionId AND p.createdAt = :sessionAnchor AND p.repNumber > 0 AND p.syncRate IS NOT NULL " +

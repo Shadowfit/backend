@@ -24,7 +24,7 @@ import java.time.Clock;
  * [AI → Spring] «미인정 시도» 1건 저장 (V35, proto {@code SaveRejectedAttempt}, 2026-10-21).
  *
  * <p>내려갔다 올라왔지만 AI 가 1회로 인정하지 않은 시도다. 횟수·세트에는 안 들어가고 점수·리포트에만 들어간다
- * ({@code SessionCompletionTx.resolveSyncStats}, 리포트 precompute). 판정 기준은 그대로 엄격하게 두고 «미달 시도가
+ * ({@code SessionSyncStats.resolve}, 리포트 precompute). 판정 기준은 그대로 엄격하게 두고 «미달 시도가
  * 안 보이는» 구멍만 막는다 — {@code docs/decisions/counted-reps-vs-scored-attempts.md}.
  *
  * <p><b>세션 상태 규칙은 {@code PoseDataService.savePoseDataBatch} 와 같다</b>:

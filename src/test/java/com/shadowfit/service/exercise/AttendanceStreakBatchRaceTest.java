@@ -30,20 +30,17 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * friend-status-streak-fanout-experiment-design.md §2 후보 b — {@link AttendanceService#currentStreaks} 가
- * 회원마다 부르는 {@link AttendanceService#currentStreak} 과 <b>같은 답</b>을 내는가. 실험은 두 후보의 비용을
- * 비교하는 것이지 답을 비교하는 게 아니므로, 답이 같다는 것은 실험 전에 여기서 못박아 둔다.
- *
- * <p>LATERAL 이 MySQL 8.0.14+ 문법이라 H2 로는 안 돈다 — {@code race} 프로파일(Testcontainers). Docker 가 없으면
+ * {@link AttendanceService#currentStreaks} 가
+ * 회원마다 부르는 {@link AttendanceService#currentStreak} 과 <b>같은 답</b>을 내는가(실 MySQL). Docker 가 없으면
  * 건너뜀({@link MySqlContainerSupport}).
  *
  * <p>회원 구성은 배치 경로의 가지를 전부 밟게 짠다: 세션 없음(0) · 오늘부터 3일 · 어제부터 3일(관대한 앵커) ·
- * 그제부터(=0, 앵커 실패) · 중간에 빈 날 · 같은 날 세션 2개 · FETCH_BATCH 를 넘는 연속(배치 한 페이지로 안 끝나
- * 단건 커서로 이어 걷는 가지).
+ * 그제부터(=0, 앵커 실패) · 중간에 빈 날 · 같은 날 세션 2개 · FETCH_BATCH 를 넘는 연속(둘째 기간까지
+ * 읽는 가지).
  */
 @SpringBootTest(properties = {"scheduling.enabled=false", "spring.grpc.server.enabled=false"})
 @ActiveProfiles("race")
-@DisplayName("후보 b(LATERAL 한 방) streak 가 단건 커서와 같은 답을 낸다 (실 MySQL)")
+@DisplayName("여러 회원 streak 가 단건 커서와 같은 답을 낸다 (실 MySQL)")
 class AttendanceStreakBatchRaceTest extends MySqlContainerSupport {
 
     @Autowired private AttendanceService attendanceService;
@@ -71,7 +68,7 @@ class AttendanceStreakBatchRaceTest extends MySqlContainerSupport {
         Member stale = member("stale");                     // 그제·3일전만 → 0 (앵커 실패)
         Member gap = member("gap");                         // 오늘·어제·(빈 날)·3일전 → 2
         Member twice = member("twice");                     // 오늘 2개·어제 → 2
-        Member longRun = member("long");                    // FETCH_BATCH+5 일 연속 → 두 번째 페이지 필요
+        Member longRun = member("long");                    // FETCH_BATCH+5 일 연속 → 둘째 기간 필요
 
         for (int i = 0; i < 3; i++) {
             sessionOn(three, today.minusDays(i));
