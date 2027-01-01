@@ -1,5 +1,6 @@
 package com.shadowfit.service.exercise;
 
+import com.shadowfit.repository.exercise.ExerciseReferenceReader;
 import com.shadowfit.global.observability.CorrelationIds;
 import com.shadowfit.global.rpc.RpcException;
 import com.shadowfit.global.rpc.RpcStatus;
@@ -9,7 +10,6 @@ import com.shadowfit.grpc.AnalyzeResponse;
 import com.shadowfit.grpc.PoseDataRequest;
 import com.shadowfit.model.exercise.ExerciseReference;
 import com.shadowfit.model.exercise.Status;
-import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class AnalysisRequestSender {
 
-    private final ExerciseReferenceRepository referenceRepository;
+    private final ExerciseReferenceReader referenceReader;
     private final SessionService sessionService;
     private final SessionMetrics sessionMetrics;
     private final AiWorkers aiWorkers;
@@ -49,7 +49,7 @@ public class AnalysisRequestSender {
         try (CorrelationIds.Scope ignored = CorrelationIds.withSession(sessionId)) {
             log.info("비동기 분석 요청 시작 - 세션 ID: {}", sessionId);
 
-            List<ExerciseReference> referencePoses = referenceRepository.findByExerciseId(command.exerciseId());
+            List<ExerciseReference> referencePoses = referenceReader.read(command.exerciseId());
 
             // nonce 는 호출부에서 인자로 받는다 — 여기서 세션을 다시 읽지 않는 것은 쿼리 하나를
             // 아끼려는 게 아니라, «클라에 나간 값» 과 «AI 에 가는 값» 이 같은 한 곳에서 나오게

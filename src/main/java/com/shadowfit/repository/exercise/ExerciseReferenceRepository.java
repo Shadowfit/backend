@@ -3,6 +3,8 @@ package com.shadowfit.repository.exercise;
 import com.shadowfit.model.exercise.ExerciseReference;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 
@@ -10,8 +12,13 @@ public interface ExerciseReferenceRepository extends JpaRepository<ExerciseRefer
 
     // 이 조회는 saveReferencePoses(쓰기 경로)에서 재사용되지 않고 gRPC 전송용 읽기 전용 경로에서만
     // 쓰이므로, exercises의 findByIdCached와 달리 findByExerciseId 자체에 바로 캐시를 붙여도 안전.
+    // 직접 부르지 않고 ExerciseReferenceReader 를 거친다 — 트랜잭션 안에서 부르면 연결 풀이 막힐 수 있다(#1564).
     @Cacheable(cacheNames = "exerciseReferences", key = "#exerciseId", sync = true)
     List<ExerciseReference> findByExerciseId(Long exerciseId);
+
+    /** 캐시를 보지도 채우지도 않는 같은 조회 — 트랜잭션 안에서 캐시가 비었을 때({@code ExerciseReferenceReader}). */
+    @Query("SELECT r FROM ExerciseReference r WHERE r.exercise.id = :exerciseId")
+    List<ExerciseReference> findUncachedByExerciseId(@Param("exerciseId") Long exerciseId);
 
     /**
      * 이 종목에 기준 좌표가 하나라도 있는가 — 관리자 분석 활성화 가드

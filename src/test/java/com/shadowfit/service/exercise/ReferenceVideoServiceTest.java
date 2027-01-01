@@ -3,7 +3,6 @@ package com.shadowfit.service.exercise;
 import com.shadowfit.dto.admin.AdminExerciseDetailDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.model.exercise.Exercise;
 import com.shadowfit.repository.exercise.ExercisesRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,7 +13,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockMultipartFile;
 
-import java.util.Optional;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,14 +47,14 @@ class ReferenceVideoServiceTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new ReferenceVideoService(exercisesRepository, adminExerciseService, referencePoseExtractor, storage);
-        when(exercisesRepository.findByIdCached(1L)).thenReturn(Optional.of(mock(Exercise.class)));
+        when(exercisesRepository.existsById(1L)).thenReturn(true);
         when(referencePoseExtractor.isAiReachable(1L)).thenReturn(true);
     }
 
     @Test
     @DisplayName("없는 운동이면 404 — 파일도 서킷도 안 본다")
     void notFound_touchesNothing() {
-        when(exercisesRepository.findByIdCached(99L)).thenReturn(Optional.empty());
+        when(exercisesRepository.existsById(99L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.upload(99L, file))
                 .isInstanceOf(BusinessException.class)
