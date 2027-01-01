@@ -114,10 +114,23 @@ class AutoReattachTest {
     class ReattachFromOutbox {
 
         @Test
-        @DisplayName("이어붙일 대상이 아니면(SESSION_NOT_FOUND 등) TERMINAL_FAILED, gRPC 는 안 부른다")
-        void 대상아님_TERMINAL_FAILED() {
+        @DisplayName("그사이 세션이 끝났으면(SESSION_NOT_FOUND) SENT — FAILED 로 남기지 않는다(#1710), gRPC 는 안 부른다")
+        void 끝난_세션_SENT() {
             when(sessionService.findReattachableSessionById(SESSION_ID))
                     .thenThrow(new BusinessException(ErrorCode.SESSION_NOT_FOUND));
+
+            DispatchOutcome outcome = service.reattachFromOutbox(SESSION_ID);
+
+            assertThat(outcome).isEqualTo(DispatchOutcome.SENT);
+            assertThat(counter("not-reattachable")).isEqualTo(1.0);
+            verify(blockingStub, never()).reattachAnalysis(any());
+        }
+
+        @Test
+        @DisplayName("진행 중인데 허용 시간이 지났으면(SESSION_REATTACH_EXPIRED) TERMINAL_FAILED")
+        void 시간초과_TERMINAL_FAILED() {
+            when(sessionService.findReattachableSessionById(SESSION_ID))
+                    .thenThrow(new BusinessException(ErrorCode.SESSION_REATTACH_EXPIRED));
 
             DispatchOutcome outcome = service.reattachFromOutbox(SESSION_ID);
 
