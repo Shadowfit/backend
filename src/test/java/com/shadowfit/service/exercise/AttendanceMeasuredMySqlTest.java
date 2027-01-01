@@ -146,8 +146,9 @@ class AttendanceMeasuredMySqlTest extends MySqlContainerSupport {
         assertThat(String.valueOf(row.get("key"))).as("EXPLAIN key: %s", row).isEqualTo("idx_session_member_status_start");
         assertThat(String.valueOf(row.get("Extra"))).as("EXPLAIN Extra: %s", row).doesNotContain("filesort");
 
-        // 여러 회원 조회(findCompletedStartTimesBetween)의 첫 기간 — start_time 까지 인덱스로 좁혀 그 기간만 읽는다(하루 2건 × 31일 × 31명).
-        String ids = members.stream().map(m -> m.getId().toString()).collect(java.util.stream.Collectors.joining(","));
+        // 여러 회원 조회(findCompletedStartTimesBetween)의 첫 기간 — start_time 까지 인덱스로 좁혀 그 기간만 읽는다(하루 2건 × 31일 × 5명).
+        // 표에 있는 31명을 다 물으면 표의 17% 라 전체 읽기가 더 싸고, 옵티마이저도 그쪽을 고른다 — 모임은 전체 회원의 일부이므로 일부만 묻는다.
+        String ids = members.stream().limit(5).map(m -> m.getId().toString()).collect(java.util.stream.Collectors.joining(","));
         Map<String, Object> batch = jdbcTemplate.queryForList(
                 "EXPLAIN SELECT member_id, start_time FROM exercise_sessions WHERE member_id IN (" + ids + ") AND status = 'COMPLETED' "
                         + "AND start_time >= ? AND start_time < ? AND (total_reps > 0 OR avg_sync_rate IS NOT NULL)",
@@ -156,7 +157,7 @@ class AttendanceMeasuredMySqlTest extends MySqlContainerSupport {
         assertThat(batch.get("key")).as("EXPLAIN: %s", batch).isEqualTo("idx_session_member_status_start");
         assertThat(batch.get("type")).as("EXPLAIN: %s", batch).isEqualTo("range");
         assertThat(((Number) batch.get("rows")).longValue()).as("EXPLAIN: %s", batch)
-                .isLessThan(2L * 2 * AttendanceService.FETCH_BATCH * members.size());
+                .isLessThan(2L * 2 * AttendanceService.FETCH_BATCH * 5);
 
         // 답도 맞다 — 오늘이 측정됨이므로 streak 는 «측정된 날» 만큼(안 된 세션은 같은 날 다른 시각에 측정된 세션이 있어 영향 없음).
         assertThat(attendanceService.currentStreak(heavy.getId(), today)).isEqualTo(1000);
