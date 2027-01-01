@@ -22,6 +22,7 @@ import com.shadowfit.model.group.GroupMemberStatus;
 import com.shadowfit.model.group.GroupRole;
 import com.shadowfit.model.member.Member;
 import com.shadowfit.model.notification.NotificationType;
+import com.shadowfit.repository.exercise.SessionRepository;
 import com.shadowfit.repository.group.GroupRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.service.photo.FeedPhotoStorage;
@@ -75,9 +76,13 @@ public class AdminInsightService {
         Object[] agg = em.createQuery(
                         "select count(s), "
                                 + "sum(case when s.status = :done then 1 else 0 end), "
-                                + "avg(case when s.status = :done then s.avgSyncRate end), "
                                 + "max(s.startTime) "
                                 + "from Session s where s.member.id = :id", Object[].class)
+                .setParameter("done", Status.COMPLETED)
+                .setParameter("id", memberId)
+                .getSingleResult();
+        Object average = em.createQuery("select " + SessionRepository.AVG_SYNC_RATE_JPQL
+                        + " from Session s where s.member.id = :id and s.status = :done", Object.class)
                 .setParameter("done", Status.COMPLETED)
                 .setParameter("id", memberId)
                 .getSingleResult();
@@ -111,7 +116,7 @@ public class AdminInsightService {
 
         return new AdminMemberDetailDto(m.getId(), m.getUsername(), m.getEmail(), m.getRole(), m.getSex(),
                 m.getSelectedPersona(), m.getWorkoutLevel(), m.getHeight(), m.getWeight(), m.isOnboardingCompleted(),
-                m.getCreatedAt(), toLong(agg[0]), toLong(agg[1]), toDouble(agg[2]), (LocalDateTime) agg[3],
+                m.getCreatedAt(), toLong(agg[0]), toLong(agg[1]), toDouble(average), (LocalDateTime) agg[2],
                 m.getSuspendedUntil(), toLong(reports[0]), toLong(reports[1]), groups, recent);
     }
 
@@ -262,12 +267,17 @@ public class AdminInsightService {
         Map<LocalDate, Object[]> sessions = new HashMap<>();
         for (Object row : em.createNativeQuery(
                         "select cast(start_time as date) d, count(*) c, "
-                                + "sum(case when status = 'COMPLETED' then 1 else 0 end) done, "
-                                + "avg(case when status = 'COMPLETED' then avg_sync_rate end) av "
+                                + "sum(case when status = 'COMPLETED' then 1 else 0 end) done "
                                 + "from exercise_sessions where start_time >= ?1 group by cast(start_time as date)")
                 .setParameter(1, fromAt).getResultList()) {
             Object[] r = (Object[]) row;
             sessions.put(toDate(r[0]), r);
+        }
+        Map<LocalDate, Double> averages = new HashMap<>();
+        for (Object[] r : em.createQuery("select cast(s.startTime as date), " + SessionRepository.AVG_SYNC_RATE_JPQL
+                        + " from Session s where s.status = :done and s.startTime >= :from group by cast(s.startTime as date)", Object[].class)
+                .setParameter("done", Status.COMPLETED).setParameter("from", fromAt).getResultList()) {
+            averages.put(toDate(r[0]), toDouble(r[1]));
         }
         Map<LocalDate, Long> joined = new HashMap<>();
         for (Object row : em.createNativeQuery(
@@ -281,7 +291,7 @@ public class AdminInsightService {
         for (LocalDate d = from; !d.isAfter(today); d = d.plusDays(1)) {
             Object[] s = sessions.get(d);
             out.add(new AdminDailyStatDto(d, s == null ? 0 : toLong(s[1]), s == null ? 0 : toLong(s[2]),
-                    s == null ? null : toDouble(s[3]), joined.getOrDefault(d, 0L)));
+                    averages.get(d), joined.getOrDefault(d, 0L)));
         }
         return out;
     }

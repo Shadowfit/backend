@@ -6,12 +6,11 @@ import com.shadowfit.dto.pattern.PeriodicityResponseDto;
 import com.shadowfit.dto.pattern.TimeBucket;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.repository.exercise.SessionRepository;
+import com.shadowfit.repository.exercise.SyncRateAverage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -75,18 +74,18 @@ public class PatternAnalysisService {
     }
 
     // 주 단위 평균 syncRate·총 운동 시간 추세. 월요일 시작 주 4개 고정 배열(2026-08-30 사용자
-    // 확인) — 진행 중인 이번 주(월~오늘)를 마지막 버킷으로 포함한다. syncRate가 null인 세션(미완료·
-    // rep 미측정)은 두 지표 모두에서 제외 — findIntensitySamplesByMemberAndRange가 DB에서 이미 거른다.
+    // 확인) — 진행 중인 이번 주(월~오늘)를 마지막 버킷으로 포함한다. 측정된 완료 세션만 센다.
+    // 점수가 없는 종목은 평균에서만 빠지고 운동 시간에는 들어간다 — 활동 탭의 «운동 시간» 과 같은 값이어야 한다.
     public IntensityTrendResponseDto getIntensityTrend(Long memberId, LocalDateTime memberCreatedAt) {
         LocalDate thisMonday = LocalDate.now(clock).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate windowStartDate = thisMonday.minusWeeks(INTENSITY_TREND_WEEKS - 1L);
         LocalDateTime windowStart = windowStartDate.atStartOfDay();
         LocalDateTime windowEnd = LocalDateTime.now(clock);
 
-        List<SessionRepository.IntensitySample> samples =
-                sessionRepository.findIntensitySamplesByMemberAndRange(memberId, windowStart, windowEnd);
+        List<SessionRepository.ScoreSample> samples =
+                sessionRepository.findScoreSamples(memberId, windowStart, windowEnd);
 
-        Map<LocalDate, List<SessionRepository.IntensitySample>> byWeek = samples.stream()
+        Map<LocalDate, List<SessionRepository.ScoreSample>> byWeek = samples.stream()
                 .collect(Collectors.groupingBy(s -> weekStartOf(s.getStartTime())));
 
         // 세션 없는 주도 avgSyncRate=null·totalMinutes=0으로 채워 항상 4칸을 반환한다
@@ -94,9 +93,9 @@ public class PatternAnalysisService {
         List<IntensityTrendResponseDto.WeeklyIntensity> weeklyTrend = new ArrayList<>();
         for (int i = 0; i < INTENSITY_TREND_WEEKS; i++) {
             LocalDate weekStart = windowStartDate.plusWeeks(i);
-            List<SessionRepository.IntensitySample> weekSamples = byWeek.getOrDefault(weekStart, List.of());
+            List<SessionRepository.ScoreSample> weekSamples = byWeek.getOrDefault(weekStart, List.of());
             weeklyTrend.add(new IntensityTrendResponseDto.WeeklyIntensity(
-                    weekStart, averageSyncRate(weekSamples), totalMinutes(weekSamples)));
+                    weekStart, SyncRateAverage.of(weekSamples), totalMinutes(weekSamples)));
         }
         return new IntensityTrendResponseDto(hasSufficientData(memberCreatedAt), weeklyTrend);
     }
@@ -105,17 +104,7 @@ public class PatternAnalysisService {
         return time.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
-    private static BigDecimal averageSyncRate(List<SessionRepository.IntensitySample> samples) {
-        if (samples.isEmpty()) {
-            return null;
-        }
-        BigDecimal sum = samples.stream()
-                .map(SessionRepository.IntensitySample::getAvgSyncRate)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return sum.divide(BigDecimal.valueOf(samples.size()), 2, RoundingMode.HALF_UP);
-    }
-
-    private static int totalMinutes(List<SessionRepository.IntensitySample> samples) {
+    private static int totalMinutes(List<SessionRepository.ScoreSample> samples) {
         return (int) samples.stream()
                 .mapToLong(s -> Duration.between(s.getStartTime(), s.getEndTime()).toMinutes())
                 .sum();

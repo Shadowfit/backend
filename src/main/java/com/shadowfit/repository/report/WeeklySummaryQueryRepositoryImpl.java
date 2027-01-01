@@ -3,10 +3,12 @@ package com.shadowfit.repository.report;
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.dsl.Expressions;
 import com.querydsl.core.types.dsl.NumberExpression;
+import com.querydsl.jpa.JPAExpressions;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import com.shadowfit.dto.report.weekly.RepCurvePointDto;
 import com.shadowfit.dto.report.weekly.WeeklyTotalsDto;
 import com.shadowfit.dto.report.weekly.WorstRepFrequencyDto;
+import com.shadowfit.model.exercise.QRejectedAttempt;
 import com.shadowfit.model.exercise.QSession;
 import com.shadowfit.model.exercise.Status;
 import jakarta.persistence.EntityManager;
@@ -63,26 +65,24 @@ import java.util.List;
 public class WeeklySummaryQueryRepositoryImpl implements WeeklySummaryQueryRepository {
 
     private static final QSession session = QSession.session;
+    private static final QRejectedAttempt rejected = QRejectedAttempt.rejectedAttempt;
 
     private final JPAQueryFactory queryFactory;
     private final EntityManager entityManager;
 
     @Override
     public WeeklyTotalsDto totalsBetween(Long memberId, LocalDateTime from, LocalDateTime to) {
-        // 회차 가중의 분자 SUM(avg_sync_rate * total_reps).
-        // 🔴 avg_sync_rate 가 null 인 세션(= 측정된 회차가 하나도 없는 세션)은 곱이 null 이 되고
-        //    SQL 의 SUM 은 null 을 건너뛴다. 그래서 분자에서는 «저절로» 빠지는데, 분모를 그냥
-        //    SUM(total_reps) 로 두면 그 세션의 회차가 분모에만 남아 평균이 조용히 아래로 끌린다.
-        //    분모도 같은 행 집합이어야 짝이 맞는다 — 아래 CaseBuilder 가 그 일을 한다.
-        NumberExpression<BigDecimal> weightedNumerator =
-                session.avgSyncRate.multiply(session.totalReps).sum();
+        // 무게는 SessionRepository.ATTEMPTS_JPQL 과 같은 식이다 — 인정 횟수 + 인정하지 않은 시도, 적어도 1.
+        NumberExpression<Long> attempts = Expressions.numberTemplate(Long.class,
+                "greatest(1, coalesce({0}, 0) + {1})", session.totalReps,
+                JPAExpressions.select(rejected.id.count()).from(rejected).where(rejected.session.eq(session)));
 
-        // 분모 — «평균값이 있는» 세션의 회차만 센다. 위 분자와 같은 행 집합이어야 한다.
-        NumberExpression<Integer> weightedDenominator =
-                new com.querydsl.core.types.dsl.CaseBuilder()
-                        .when(session.avgSyncRate.isNotNull()).then(session.totalReps)
-                        .otherwise(0)
-                        .sum();
+        // 🔴 점수가 없는 세션은 곱이 null 이라 분자에서 저절로 빠진다. 분모에서도 빼야 평균이 조용히 내려가지 않는다.
+        NumberExpression<BigDecimal> weightedNumerator = session.avgSyncRate.multiply(attempts).sum();
+        NumberExpression<Long> weightedDenominator = new com.querydsl.core.types.dsl.CaseBuilder()
+                .when(session.avgSyncRate.isNotNull()).then(attempts)
+                .otherwise(0L)
+                .sum();
 
         // COUNT(DISTINCT 날짜) — 「운동한 날 수」. 같은 날 두 세션은 하루다.
         // QueryDSL 에 DATE() 가 없어 템플릿으로 내린다. 🔴 MySQL 의 date() 가 아니라
@@ -127,7 +127,7 @@ public class WeeklySummaryQueryRepositoryImpl implements WeeklySummaryQueryRepos
     }
 
     /** 분모가 0·null 이면 «측정된 회차가 없다» 는 뜻이라 평균이 존재하지 않는다. */
-    private BigDecimal divide(BigDecimal numerator, Integer denominator) {
+    private BigDecimal divide(BigDecimal numerator, Long denominator) {
         if (numerator == null || denominator == null || denominator == 0) return null;
         return numerator.divide(BigDecimal.valueOf(denominator), 2, RoundingMode.HALF_UP);
     }

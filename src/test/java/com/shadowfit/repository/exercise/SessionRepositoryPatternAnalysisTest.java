@@ -123,41 +123,41 @@ class SessionRepositoryPatternAnalysisTest {
     }
 
     @Nested
-    @DisplayName("findIntensitySamplesByMemberAndRange — intensity-trend 전용")
-    class FindIntensitySamples {
+    @DisplayName("findScoreSamples — intensity-trend 전용")
+    class FindScoreSamples {
 
         @Test
         @DisplayName("0건 — 세션이 없으면 빈 리스트")
         void noSessions_returnsEmptyList() {
-            List<SessionRepository.IntensitySample> result =
-                    sessionRepository.findIntensitySamplesByMemberAndRange(member.getId(), START, END);
+            List<SessionRepository.ScoreSample> result =
+                    sessionRepository.findScoreSamples(member.getId(), START, END);
 
             assertThat(result).isEmpty();
         }
 
         @Test
-        @DisplayName("avgSyncRate가 null인 세션은 창 안에 있어도 제외된다")
+        @DisplayName("끝나지 않은 세션과 측정된 것이 없는 세션은 창 안에 있어도 제외된다")
         void nullAvgSyncRate_isExcluded() {
             saveSession(member, START.plusDays(1), Status.IN_PROGRESS, null);
             saveSession(member, START.plusDays(2), Status.COMPLETED, "85.00");
 
-            List<SessionRepository.IntensitySample> result =
-                    sessionRepository.findIntensitySamplesByMemberAndRange(member.getId(), START, END);
+            List<SessionRepository.ScoreSample> result =
+                    sessionRepository.findScoreSamples(member.getId(), START, END);
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).getAvgSyncRate()).isEqualByComparingTo("85.00");
         }
 
         @Test
-        @DisplayName("경계 포함 — start·end 정각의 세션도 포함된다")
-        void boundaryTimestamps_areIncluded() {
+        @DisplayName("시작 정각은 포함, 끝 정각은 미포함")
+        void halfOpenRange() {
             saveSession(member, START, Status.COMPLETED, "60.00");
             saveSession(member, END, Status.COMPLETED, "60.00");
 
-            List<SessionRepository.IntensitySample> result =
-                    sessionRepository.findIntensitySamplesByMemberAndRange(member.getId(), START, END);
+            List<SessionRepository.ScoreSample> result =
+                    sessionRepository.findScoreSamples(member.getId(), START, END);
 
-            assertThat(result).hasSize(2);
+            assertThat(result).hasSize(1);
         }
 
         @Test
@@ -166,8 +166,8 @@ class SessionRepositoryPatternAnalysisTest {
             saveSession(member, START.minusSeconds(1), Status.COMPLETED, "60.00");
             saveSession(member, END.plusSeconds(1), Status.COMPLETED, "60.00");
 
-            List<SessionRepository.IntensitySample> result =
-                    sessionRepository.findIntensitySamplesByMemberAndRange(member.getId(), START, END);
+            List<SessionRepository.ScoreSample> result =
+                    sessionRepository.findScoreSamples(member.getId(), START, END);
 
             assertThat(result).isEmpty();
         }

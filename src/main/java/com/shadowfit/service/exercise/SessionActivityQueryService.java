@@ -13,6 +13,7 @@ import com.shadowfit.model.exercise.Session;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.model.report.DailyLog;
 import com.shadowfit.repository.exercise.SessionRepository;
+import com.shadowfit.repository.exercise.SyncRateAverage;
 import com.shadowfit.repository.exercise.SessionSetRepository;
 import com.shadowfit.repository.report.DailyLogRepository;
 import com.shadowfit.model.exercise.SessionSet;
@@ -20,6 +21,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -107,7 +110,7 @@ public class SessionActivityQueryService {
                         endOfWeek.getDayOfMonth()))
                 .totalWorkouts(weeklySessions.size())
                 .totalMinutes(totalMinutes)
-                .totalCalories((int) totalCalories)
+                .totalCalories((int) Math.round(totalCalories))   // 세션 리포트의 칼로리와 같이 반올림
                 .dailyLogs(dailyLogs)
                 .todayDetails(todayDetails)
                 .build();
@@ -128,16 +131,12 @@ public class SessionActivityQueryService {
         List<Session> monthlySessions = sessionRepository.findByMemberIdAndStartTimeBetween(
                 memberId, startOfMonth.atStartOfDay(), endOfMonth.atTime(23, 59, 59));
 
-        // 2. 상단 카드 데이터 계산 (평균 싱크로율)
-        // avg_sync_rate 는 nullable — 분석 전/실패 세션은 값이 없다. 예전엔 null 을 0.0 으로
-        // 치환해 평균에 넣었는데, 그러면 "측정 안 됨"이 "싱크로율 0%"로 집계돼 사용자에게
-        // 보이는 평균이 실제보다 낮아진다. 값이 있는 세션만으로 평균을 낸다.
-        double avgSyncRate = monthlySessions.stream()
-                .map(Session::getAvgSyncRate)
-                .filter(java.util.Objects::nonNull)
-                .mapToDouble(java.math.BigDecimal::doubleValue)
-                .average()
-                .orElse(0.0);
+        // 2. 평균 싱크로율 — 측정된 완료 세션의 동작 하나가 한 표(docs/53-metric-definitions.md). 점수가 없는 세션은 0점으로 치지 않고 뺀다.
+        List<SessionRepository.ScoreSample> samples = sessionRepository.findScoreSamples(
+                memberId, startOfMonth.atStartOfDay(), endOfMonth.atTime(23, 59, 59, 999_000_000));   // 다음 달 1일로 쓰면 9999년 12월이 DB 범위를 넘는다
+        Map<LocalDate, List<SessionRepository.ScoreSample>> samplesByDay = samples.stream()
+                .collect(Collectors.groupingBy(s -> s.getStartTime().toLocalDate()));
+        BigDecimal monthAverage = SyncRateAverage.of(samples);
 
         // 3. 달력 날짜별 기록 여부 표시
         List<CalendarDayDto> dayDtos = monthlySessions.stream()
@@ -148,16 +147,9 @@ public class SessionActivityQueryService {
                     dto.setDate(date.toString());
                     dto.setHasRecord(true);
 
-                    // 월 평균과 같은 이유로 값 없는 세션은 평균에서 제외한다(0점으로 치지 않음)
-                    // 하나도 없으면 null — 0.0 으로 주면 앱이 «위험» 빨간 점을 찍는다.
-                    java.util.OptionalDouble dailyAvg = monthlySessions.stream()
-                            .filter(s -> s.getStartTime().toLocalDate().equals(date))
-                            .map(Session::getAvgSyncRate)
-                            .filter(java.util.Objects::nonNull)
-                            .mapToDouble(java.math.BigDecimal::doubleValue)
-                            .average();
-
-                    dto.setDailyAvgSyncRate(dailyAvg.isPresent() ? dailyAvg.getAsDouble() : null);
+                    // 점수가 하나도 없으면 null — 0.0 으로 주면 앱이 «위험» 빨간 점을 찍는다.
+                    BigDecimal dayAverage = SyncRateAverage.of(samplesByDay.getOrDefault(date, List.of()));
+                    dto.setDailyAvgSyncRate(dayAverage == null ? null : dayAverage.doubleValue());
 
                     return dto;
                 })
@@ -166,9 +158,8 @@ public class SessionActivityQueryService {
         CalendarMainResponseDto response = new CalendarMainResponseDto();
         // 운동일수는 출석과 같은 뜻이라 측정된 것이 없는 세션만 있던 날은 세지 않는다(사용자 결정 2026-11-22). 달력의 «기록 있음» 점(records)은
         // 그대로 둔다 — 눌러서 «측정 안 됨» 세션을 볼 수 있어야 하므로 «볼 기록이 있다» 와 «운동했다» 를 구분한다.
-        response.setMonthlyExerciseDays((int) monthlySessions.stream().filter(Session::isMeasured)
-                .map(s -> s.getStartTime().toLocalDate()).distinct().count());
-        response.setTotalAvgSyncRate((int) avgSyncRate);
+        response.setMonthlyExerciseDays(samplesByDay.size());
+        response.setTotalAvgSyncRate(monthAverage == null ? 0 : monthAverage.setScale(0, RoundingMode.HALF_UP).intValue());
         // 연속일수는 출석 정의(COMPLETED 만, 창 없이 커서)를 한곳에 둔 AttendanceService 가 센다 —
         // 예전엔 여기서 status 전부·100일 창으로 따로 셌다(social-cheer-and-group-feed.md §3-B).
         response.setConsecutiveDays(attendanceService.currentStreak(memberId, LocalDate.now(clock)));

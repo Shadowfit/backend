@@ -448,7 +448,7 @@ class WeekScenarioMySqlTest extends MySqlContainerSupport {
                 .andExpect(jsonPath("$.currentStreakDays").value(2))
                 .andExpect(jsonPath("$.missedDaysInLast4Weeks").value(23));
         mockMvc.perform(as(jisu, get("/recommendations/next-session")))
-                .andExpect(jsonPath("$.reason").value(containsString("난이도 2로 2번, 평균 싱크로율 87.5%")));
+                .andExpect(jsonPath("$.reason").value(containsString("난이도 2로 2번, 운동별 평균 싱크로율 87.5%")));
         // 7-7
         mockMvc.perform(json(jisu, post("/reports/daily-logs"),
                         "{\"logDate\":\"2037-03-08\",\"memo\":\"첫 주 끝\",\"mood\":\"GOOD\"}"))
