@@ -2,6 +2,7 @@ package com.shadowfit.global.config;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -34,6 +35,8 @@ import java.sql.Statement;
  */
 @Slf4j
 @Component
+// 이미지를 만들 때의 클래스 보관함 준비(backend/Dockerfile, onRefresh)에는 DB 가 없다. 그 모드는 요청을 받기 전에 끝난다.
+@ConditionalOnProperty(name = "spring.context.exit", havingValue = "never", matchIfMissing = true)
 public class BinlogFormatStartupCheck implements InitializingBean {
 
     private final DataSource dataSource;
