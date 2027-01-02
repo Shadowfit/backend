@@ -103,6 +103,91 @@ class ArchitectureTest {
         slices().matching(ROOT + "service.(*)..").should().beFreeOfCycles().check(classes);
     }
 
+    /**
+     * 다른 기능의 표는 그 기능의 서비스를 거쳐 읽고 쓴다(docs/decisions/feature-boundaries.md, #1408). 목록은 지금 있는 위반이다.
+     * {@code outbox} 는 여러 기능이 자기 트랜잭션 안에서 이벤트를 적재하는 공용 표라 뺀다. 한 저장소의 쿼리가 다른 기능의 표를
+     * 조인하거나 {@code EntityManager} 로 직접 읽는 것은 잡지 못한다.
+     */
+    @Test
+    @DisplayName("서비스는 다른 기능의 저장소를 직접 부르지 않는다")
+    void featureBoundaries() {
+        Set<String> found = new TreeSet<>();
+        for (JavaClass c : classes) {
+            if (!in(c, "service")) {
+                continue;
+            }
+            c.getDirectDependenciesFromSelf().stream()
+                    .map(d -> d.getTargetClass().getBaseComponentType())
+                    .filter(t -> in(t, "repository") && !feature(t).equals(feature(c)) && !feature(t).equals("outbox"))
+                    .forEach(t -> found.add(name(c).substring("service.".length()) + " -> " + name(t).substring("repository.".length())));
+        }
+        assertThat(found).containsExactlyInAnyOrder(
+                "Analysis.PatternAnalysisService -> exercise.SessionRepository",
+                "Analysis.PatternAnalysisService -> exercise.SyncRateAverage",
+                "admin.AdminInsightService -> group.GroupRepository",
+                "admin.AdminInsightService -> member.MemberRepository",
+                "admin.AdminStatsService -> exercise.SessionRepository",
+                "admin.AdminStatsService -> member.MemberRepository",
+                "appevent.AppEventService -> member.MemberRepository",
+                "audit.DerivedValueAuditService -> exercise.SessionRepository",
+                "audit.DerivedValueFixTx -> exercise.SessionRepository",
+                "audit.DerivedValueFixTx -> exercise.SessionSetRepository",
+                "audit.DerivedValueFixTx -> member.MemberRepository",
+                "audit.SessionValueCheck -> exercise.PoseDataRepository",
+                "audit.SessionValueCheck -> exercise.RejectedAttemptRepository",
+                "audit.SessionValueCheck -> exercise.SessionDeliveryRepository",
+                "audit.SessionValueCheck -> exercise.SessionSetRepository",
+                "exercise.AdminSessionTimelineService -> report.ReportRepository",
+                "exercise.AdminSessionTimelineService -> verdict.VerdictReportRepository",
+                "exercise.ExerciseAnalysisService -> member.MemberRepository",
+                "exercise.SessionActivityQueryService -> report.DailyLogRepository",
+                "exercise.SessionCompletionTx -> group.GroupMemberRepository",
+                "exercise.SessionService -> member.MemberRepository",
+                "goal.GoalService -> exercise.SessionRepository",
+                "goal.GoalService -> member.MemberRepository",
+                "group.GroupEventService -> member.MemberRepository",
+                "group.GroupFeedFanoutTx -> exercise.SessionRepository",
+                "group.GroupFeedService -> member.MemberRepository",
+                "group.GroupFeedService -> moderation.ContentReportRepository",
+                "group.GroupInvitationService -> member.MemberRepository",
+                "group.GroupService -> member.MemberRepository",
+                "group.GroupShareService -> exercise.SessionRepository",
+                "group.GroupShareService -> member.MemberRepository",
+                "inquiry.InquiryService -> member.MemberRepository",
+                "member.MemberService -> exercise.SessionRepository",
+                "member.MemberService -> notification.PushTokenRepository",
+                "member.PasswordResetService -> notification.PushTokenRepository",
+                "member.UsageConsentWithdrawalService -> appevent.AppEventRepository",
+                "moderation.AdminModerationService -> member.MemberRepository",
+                "moderation.AdminModerationService -> member.RefreshTokenRepository",
+                "moderation.AdminModerationService -> notification.PushTokenRepository",
+                "moderation.ContentReportService -> member.MemberRepository",
+                "notification.NotificationService -> group.GroupMemberRepository",
+                "notification.NotificationService -> member.MemberRepository",
+                "notification.PushTokenStore -> member.MemberRepository",
+                "recommendation.RecommendationService -> exercise.SessionRepository",
+                "recommendation.RecommendationService -> member.MemberRepository",
+                "recordquestion.RecordAnswers -> report.WeeklySummaryQueryRepository",
+                "report.DailyLogService -> member.MemberRepository",
+                "report.ReportService -> exercise.PoseDataRepository",
+                "report.ReportService -> exercise.RejectedAttemptRepository",
+                "report.ReportService -> exercise.SessionRepository",
+                "report.ReportService -> exercise.SessionSetRepository",
+                "report.SessionAnalyzer -> exercise.PoseDataRepository",
+                "report.SessionReportWriter -> exercise.PoseDataRepository",
+                "report.SquatDepthAnalysisCalculator -> exercise.ExerciseReferenceReader",
+                "report.WeeklyReportService -> member.MemberRepository",
+                "socket.GroupSocketAccess -> group.GroupMemberRepository",
+                "verdict.VerdictReportService -> exercise.SessionFeedbackLogRepository",
+                "verdict.VerdictReportService -> exercise.SessionRepository");
+    }
+
+    /** {@code com.shadowfit.service.report.llm} → {@code report} */
+    private static String feature(JavaClass c) {
+        String[] parts = c.getPackageName().substring(ROOT.length()).split("\\.");
+        return parts.length < 2 ? "" : parts[1];
+    }
+
     /** 시각은 주입받은 {@code Clock} 으로 읽는다(ClockConfig, #640) — 그래야 테스트가 «지금» 을 정할 수 있다. */
     @Test
     @DisplayName("인자 없는 now() 로 현재 시각을 읽지 않는다")

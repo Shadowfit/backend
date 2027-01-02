@@ -47,7 +47,7 @@ public class NotificationService {
     private final GroupMemberRepository groupMemberRepository;
     private final NotificationRelay notificationRelay;
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
-    private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.global.validation.ProfanityFilter profanityFilter;
     private final com.shadowfit.service.member.ConsentService consentService;
 
     /** 재촉하기 — 본문 없음. */

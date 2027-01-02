@@ -51,7 +51,7 @@ class NotificationServiceTest {
         MockitoAnnotations.openMocks(this);
         service = new NotificationService(notificationRepository, notificationWriter, memberRepository,
                 groupMemberRepository, notificationRelay, memberBlockService,
-                new com.shadowfit.service.moderation.ProfanityFilter(), consentService);
+                new com.shadowfit.global.validation.ProfanityFilter(), consentService);
         me = member(1L, "me");
         friend = member(2L, "friend");
         when(memberRepository.findById(1L)).thenReturn(Optional.of(me));

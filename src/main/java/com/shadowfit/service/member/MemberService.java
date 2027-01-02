@@ -53,7 +53,7 @@ public class MemberService{
     private final PushTokenRepository pushTokenRepository;
     private final GroupDetachment groupDetachment;
     private final ConsentService consentService;
-    private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.global.validation.ProfanityFilter profanityFilter;
     private final Clock clock; // «지금» 의 기준 — ClockConfig 빈(#640)
     private final MemberErasureRepository memberErasureRepository;
     private final com.shadowfit.service.member.social.KakaoUnlinkService kakaoUnlinkService;
