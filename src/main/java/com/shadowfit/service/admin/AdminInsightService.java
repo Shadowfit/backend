@@ -57,7 +57,7 @@ import java.util.Map;
 public class AdminInsightService {
 
     private static final int RECENT_SESSIONS = 10;
-    private static final int MAX_DAILY_DAYS = 90;
+    private static final int MAX_DAILY_DAYS = 365;
 
     private final EntityManager em;
     private final MemberRepository memberRepository;

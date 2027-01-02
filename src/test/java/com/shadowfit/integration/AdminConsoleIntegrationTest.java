@@ -398,6 +398,8 @@ class AdminConsoleIntegrationTest {
         mockMvc.perform(auth(get("/admin/stats/daily").param("days", "7"), admin))
                 .andExpect(jsonPath("$", hasSize(7)))
                 .andExpect(jsonPath("$[6].date").value(LocalDate.now().toString()));
+        mockMvc.perform(auth(get("/admin/stats/daily").param("days", "1000"), admin))
+                .andExpect(jsonPath("$", hasSize(365)));
         mockMvc.perform(auth(get("/admin/stats/activation").param("weeks", "2"), admin))
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[0].weekStart").isString());
