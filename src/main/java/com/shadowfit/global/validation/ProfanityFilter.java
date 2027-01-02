@@ -1,4 +1,4 @@
-package com.shadowfit.service.moderation;
+package com.shadowfit.global.validation;
 
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;

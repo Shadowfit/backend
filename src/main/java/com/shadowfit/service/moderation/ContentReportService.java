@@ -3,17 +3,12 @@ package com.shadowfit.service.moderation;
 import com.shadowfit.dto.moderation.ReportRequestDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
-import com.shadowfit.model.group.EventCheer;
-import com.shadowfit.model.group.GroupEvent;
-import com.shadowfit.model.group.GroupMemberStatus;
 import com.shadowfit.model.member.Member;
 import com.shadowfit.model.moderation.ContentReport;
 import com.shadowfit.model.moderation.ReportTargetType;
-import com.shadowfit.repository.group.EventCheerRepository;
-import com.shadowfit.repository.group.GroupEventRepository;
-import com.shadowfit.repository.group.GroupMemberRepository;
 import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.moderation.ContentReportRepository;
+import com.shadowfit.service.group.GroupContentAccess;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -36,26 +31,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ContentReportService {
 
     private final ContentReportRepository reportRepository;
-    private final GroupEventRepository groupEventRepository;
-    private final EventCheerRepository eventCheerRepository;
-    private final GroupMemberRepository groupMemberRepository;
+    private final GroupContentAccess groupContents;
     private final MemberRepository memberRepository;
     private final ModerationMetrics moderationMetrics;
     private final TransactionTemplate tx;
     private final int autoHideThreshold;
 
     public ContentReportService(ContentReportRepository reportRepository,
-                                GroupEventRepository groupEventRepository,
-                                EventCheerRepository eventCheerRepository,
-                                GroupMemberRepository groupMemberRepository,
+                                GroupContentAccess groupContents,
                                 MemberRepository memberRepository,
                                 ModerationMetrics moderationMetrics,
                                 TransactionTemplate tx,
                                 @Value("${moderation.auto-hide-threshold:3}") int autoHideThreshold) {
         this.reportRepository = reportRepository;
-        this.groupEventRepository = groupEventRepository;
-        this.eventCheerRepository = eventCheerRepository;
-        this.groupMemberRepository = groupMemberRepository;
+        this.groupContents = groupContents;
         this.memberRepository = memberRepository;
         this.moderationMetrics = moderationMetrics;
         this.tx = tx;
@@ -85,7 +74,10 @@ public class ContentReportService {
     private void save(Long reporterId, ReportRequestDto request) {
         ReportTargetType type = request.targetType();
         Long targetId = request.targetId();
-        Member owner = ownerOf(reporterId, type, targetId);
+        GroupContentAccess.Reportable target = type == ReportTargetType.MEMBER
+                ? new GroupContentAccess.Reportable(reportableMember(reporterId, targetId), null)
+                : groupContents.findReportable(type, targetId, reporterId);
+        Member owner = target.owner();
         if (owner.getId().equals(reporterId)) {
             throw new BusinessException(ErrorCode.REPORT_SELF_NOT_ALLOWED);
         }
@@ -97,8 +89,7 @@ public class ContentReportService {
                 .reporter(memberRepository.getReferenceById(reporterId))
                 .targetType(type).targetId(targetId).targetOwner(owner)
                 .reason(request.reason()).detail(detail)
-                .reportedText(type != ReportTargetType.CHEER ? null
-                        : eventCheerRepository.findById(targetId).map(EventCheer::getMessage).orElse(null))
+                .reportedText(target.cheerText())
                 .build());
         moderationMetrics.reported(type);
     }
@@ -114,53 +105,22 @@ public class ContentReportService {
         if (reportRepository.countOpenReporters(type, targetId) < autoHideThreshold) {
             return;
         }
-        int changed = type == ReportTargetType.FEED_POST
-                ? groupEventRepository.hideIfVisible(targetId)
-                : eventCheerRepository.hideIfVisible(targetId);
-        if (changed == 1) {
+        if (groupContents.hideIfVisible(type, targetId)) {
             moderationMetrics.autoHidden(type);
             log.warn("누적 신고로 자동 숨김 — {} {} (기준 {}명). 관리자 검토 대기", type, targetId, autoHideThreshold);
         }
     }
 
-    /** 대상의 주인(피신고자). 신고자가 볼 수 없는 대상이면 404. */
-    private Member ownerOf(Long reporterId, ReportTargetType type, Long targetId) {
-        return switch (type) {
-            case FEED_POST -> {
-                GroupEvent e = groupEventRepository.findById(targetId)
-                        .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND));
-                assertActiveMember(e.getGroup().getId(), reporterId);
-                if (e.getSender() == null) {
-                    throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_REPORTABLE);
-                }
-                yield e.getSender();
-            }
-            case CHEER -> {
-                EventCheer c = eventCheerRepository.findByIdForUpdate(targetId)
-                        .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND));
-                assertActiveMember(c.getEvent().getGroup().getId(), reporterId);
-                if (c.isWithdrawn()) {
-                    throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
-                }
-                yield c.getMember();
-            }
-            case MEMBER -> {
-                if (targetId.equals(reporterId)) {
-                    throw new BusinessException(ErrorCode.REPORT_SELF_NOT_ALLOWED);
-                }
-                Member m = memberRepository.findById(targetId)
-                        .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND));
-                if (!groupMemberRepository.shareGroupWithStatus(reporterId, targetId, GroupMemberStatus.ACTIVE)) {
-                    throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
-                }
-                yield m;
-            }
-        };
-    }
-
-    private void assertActiveMember(Long groupId, Long memberId) {
-        if (!groupMemberRepository.existsByGroupIdAndMemberIdAndStatus(groupId, memberId, GroupMemberStatus.ACTIVE)) {
+    /** 신고할 회원 — 모임을 같이 하지 않으면 404. */
+    private Member reportableMember(Long reporterId, Long targetId) {
+        if (targetId.equals(reporterId)) {
+            throw new BusinessException(ErrorCode.REPORT_SELF_NOT_ALLOWED);
+        }
+        Member member = memberRepository.findById(targetId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND));
+        if (!groupContents.shareActiveGroup(reporterId, targetId)) {
             throw new BusinessException(ErrorCode.REPORT_TARGET_NOT_FOUND);
         }
+        return member;
     }
 }

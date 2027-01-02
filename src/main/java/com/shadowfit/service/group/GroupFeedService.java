@@ -56,7 +56,7 @@ public class GroupFeedService {
     private final FeedPhotoUrlSigner photoUrls;
     private final com.shadowfit.service.member.MemberBlockService memberBlockService;
     private final com.shadowfit.repository.moderation.ContentReportRepository contentReportRepository;
-    private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.global.validation.ProfanityFilter profanityFilter;
     private final com.shadowfit.service.member.ConsentService consentService;
     private final TransactionTemplate tx;
 

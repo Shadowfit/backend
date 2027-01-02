@@ -40,7 +40,7 @@ public class GroupService {
     private final GroupEventService groupEventService;
     private final GroupSocketRegistry groupSocketRegistry;
     private final ObjectMapper objectMapper;
-    private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.global.validation.ProfanityFilter profanityFilter;
     private final com.shadowfit.service.member.ConsentService consentService;
     private final GroupWithdrawalService groupWithdrawalService;
     private final com.shadowfit.service.member.MemberPurgeService memberPurgeService;

@@ -56,7 +56,7 @@ public class GroupShareService {
     private final FeedPhotoStorage feedPhotoStorage;
     private final FeedPhotoUrlSigner photoUrls;
     private final ObjectMapper objectMapper;
-    private final com.shadowfit.service.moderation.ProfanityFilter profanityFilter;
+    private final com.shadowfit.global.validation.ProfanityFilter profanityFilter;
     private final com.shadowfit.service.member.ConsentService consentService;
 
     public GroupFeedResponseDto.Item share(Long groupId, Long memberId, Long sessionId, String caption, MultipartFile photo) {

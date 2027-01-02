@@ -68,7 +68,7 @@ class GroupServiceTest {
         MockitoAnnotations.openMocks(this);
         groupService = new GroupService(groupRepository, groupMemberRepository, memberRepository, inviteCodeGenerator,
                 groupInvitationRepository, groupEventService, groupSocketRegistry, JacksonConfig.createMapper(),
-                new com.shadowfit.service.moderation.ProfanityFilter(), consentService,
+                new com.shadowfit.global.validation.ProfanityFilter(), consentService,
                 groupWithdrawalService, memberPurgeService);
         creator = newMember(MEMBER_ID, "creator");
         // 기본: 첫 번째로 뽑은 코드가 곧 통과한다. 충돌 시나리오는 개별 테스트에서 덮어쓴다.
