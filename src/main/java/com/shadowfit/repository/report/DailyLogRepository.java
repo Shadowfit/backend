@@ -82,6 +82,8 @@ public interface DailyLogRepository extends JpaRepository<DailyLog,Long> {
      * {@code upsertStats} 가 잡은 행 락 뒤에 줄을 서므로 «읽고-쓰기» 사이 틈이 없다. 자바에서
      * 남은 세션을 세어 덮어쓰면 그 틈에 완료된 세션이 사라진다.
      *
+     * <p>{@code READ_COMMITTED} 트랜잭션에서 부른다. 기본 격리 수준이면 서브쿼리가 읽는 세션 행까지 잠가 완료와 교착이 난다.
+     *
      * @return 갱신된 행 수 — 그날 daily_logs 행이 없으면 0 (COMPLETED 였다면 있어야 한다)
      */
     @Modifying
