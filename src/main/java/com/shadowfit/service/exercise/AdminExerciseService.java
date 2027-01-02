@@ -484,7 +484,8 @@ public class AdminExerciseService {
         log.info("운동 ID {} : 기준 좌표 {}개 삭제", exerciseId, removed);
     }
 
-    private void rejectIfReferenceExists(Long exerciseId) {
+    /** 기준이 이미 있으면 거부한다(W024). 추출을 접수하기 전에 컨트롤러도 부른다. */
+    public void rejectIfReferenceExists(Long exerciseId) {
         if (exerciseReferenceRepository.existsByExerciseId(exerciseId)) {
             throw new BusinessException(ErrorCode.REFERENCE_ALREADY_EXISTS);
         }
