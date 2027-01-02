@@ -38,7 +38,8 @@ import java.util.concurrent.TimeUnit;
  * 이 채널은 Spring gRPC 가 만든 것이 아니라 {@code @GlobalClientInterceptor} 가 안 걸린다(#555). 그래서
  * 내부 토큰 헤더와 correlation id 인터셉터를 여기서 직접 붙인다. 데드라인도 여기서 건다 — AI 가 죽지 않고 응답만
  * 안 주면(hang) 데드라인 없이는 콜백이 영영 안 불려 서킷브레이커가 그 호출을 실패로 못 센다. 셋 다 «빠른 ack»
- * 성격의 제어 호출이라 5초로 통일(실측 튜닝 값이 아닌 보수적 기본값).
+ * 성격의 제어 호출이라 5초로 통일(실측 튜닝 값이 아닌 보수적 기본값). 호출을 시작하다 난 예외는
+ * {@link StartFailureClientInterceptor} 가 다시 걸거나 평범한 실패로 바꾼다(#1548).
  */
 @Slf4j
 @Component
@@ -48,6 +49,7 @@ public class AiChannelPool {
 
     // 상태가 없어 인스턴스 하나를 공유해도 안전하다.
     private static final GrpcCorrelationClientInterceptor CORRELATION_INTERCEPTOR = new GrpcCorrelationClientInterceptor();
+    private static final StartFailureClientInterceptor START_FAILURE_INTERCEPTOR = new StartFailureClientInterceptor();
     private static final Metadata.Key<String> AUTHORIZATION =
             Metadata.Key.of("Authorization", Metadata.ASCII_STRING_MARSHALLER);
 
@@ -156,7 +158,8 @@ public class AiChannelPool {
     /** 인증 헤더·cid·데드라인을 붙인 비동기 스텁. */
     public ExerciseServiceGrpc.ExerciseServiceStub asyncStub(long routingKey) {
         return asyncStubs.get(indexFor(routingKey))
-                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(authHeader()), CORRELATION_INTERCEPTOR)
+                .withInterceptors(START_FAILURE_INTERCEPTOR, // 맨 앞이 채널에 가장 가깝다
+                        MetadataUtils.newAttachHeadersInterceptor(authHeader()), CORRELATION_INTERCEPTOR)
                 .withDeadlineAfter(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 
@@ -165,7 +168,8 @@ public class AiChannelPool {
      */
     public ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub(long routingKey) {
         return blockingStubs.get(indexFor(routingKey))
-                .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(authHeader()), CORRELATION_INTERCEPTOR)
+                .withInterceptors(START_FAILURE_INTERCEPTOR, // 맨 앞이 채널에 가장 가깝다
+                        MetadataUtils.newAttachHeadersInterceptor(authHeader()), CORRELATION_INTERCEPTOR)
                 .withDeadlineAfter(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 
