@@ -136,7 +136,7 @@ class GroupQueryCountIntegrationTest {
     }
 
     @Test
-    @DisplayName("달력 — 1년 연속 회원도 쿼리 5번 (그 달 세션 1 + 31·62·124·248건씩 4)")
+    @DisplayName("달력 — 1년 연속 회원도 쿼리 6번 (그 달 세션 1 + 평균용 점수 1 + 31·62·124·248건씩 4)")
     void calendarWithLongStreak() {
         sessions(me, exercise(), 365);
         LocalDate now = LocalDate.now();
@@ -144,7 +144,7 @@ class GroupQueryCountIntegrationTest {
             var calendar = activityQueryService.getCalendarMain(me.getId(), now.getYear(), now.getMonthValue());
             assertThat(calendar.getConsecutiveDays()).isEqualTo(365);
             return calendar;
-        })).isEqualTo(5);
+        })).isEqualTo(6);
     }
 
     private Group crew(int others, int streak) {
