@@ -47,11 +47,11 @@ public class AdminStatsController {
     }
 
     @Operation(summary = "일별 추이",
-               description = "최근 days 일(오늘 포함, 최대 90)의 하루치 세션 수·완료 수·완료 평균 싱크로율·신규 가입자. "
+               description = "최근 days 일(오늘 포함, 최대 365)의 하루치 세션 수·완료 수·완료 평균 싱크로율·신규 가입자. "
                        + "기록이 없는 날도 0 으로 채워 돌려준다(그래프 축이 끊기지 않게).")
     @GetMapping("/daily")
     public ResponseEntity<List<AdminDailyStatDto>> getDaily(
-            @Parameter(description = "기간 (일, 1~90)") @RequestParam(defaultValue = "14") int days
+            @Parameter(description = "기간 (일, 1~365)") @RequestParam(defaultValue = "14") int days
     ) {
         return ResponseEntity.ok(adminInsightService.daily(days, LocalDate.now(clock)));
     }
