@@ -75,6 +75,21 @@ public interface GroupMemberRepository extends JpaRepository<GroupMember, Long> 
     List<GroupMember> findAllWithMemberByGroupIdInAndStatus(@Param("groupIds") Collection<Long> groupIds,
                                                             @Param("status") GroupMemberStatus status);
 
+    // 그룹 WebSocket 으로 보내기 직전의 자격 확인(GroupSocketAccess) — 연결마다 묻지 않고 한 번에.
+    @Query("select gm.group.id as groupId, m.id as memberId, m.suspendedUntil as suspendedUntil, "
+         + "m.credentialsChangedAt as credentialsChangedAt from GroupMember gm join gm.member m "
+         + "where gm.status = :status and gm.group.id in :groupIds and m.id in :memberIds")
+    List<SocketAccessRow> findSocketAccess(@Param("groupIds") Collection<Long> groupIds,
+                                           @Param("memberIds") Collection<Long> memberIds,
+                                           @Param("status") GroupMemberStatus status);
+
+    interface SocketAccessRow {
+        Long getGroupId();
+        Long getMemberId();
+        java.time.LocalDateTime getSuspendedUntil();
+        java.time.LocalDateTime getCredentialsChangedAt();
+    }
+
     // 재촉 권한 — «두 회원이 같은 그룹에 둘 다 ACTIVE 인가»(social-cheer-and-group-feed.md §3-G).
     // 친구 = 같은 모임 멤버(§3-A b)라 이 한 조인이 곧 «친구인가» 다. 자기 자신은 항상 참이므로
     // 호출자가 먼저 걸러야 한다.

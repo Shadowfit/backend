@@ -12,12 +12,15 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 /**
  * 그룹 id → 이 인스턴스가 들고 있는 로컬 WebSocket 세션 집합. 단일 인스턴스 전제라
@@ -79,8 +82,10 @@ public class GroupSocketRegistry {
     private static final int QUEUE_CAPACITY = 32;
 
     private record Entry(ConcurrentWebSocketSessionDecorator session, ExecutorService executor,
-                         Long groupId, Long memberId) {
+                         Long groupId, Long memberId, Instant tokenIssuedAt) {
     }
+
+    private final GroupSocketAccess access;
 
     private final Map<Long, Map<String, Entry>> sessionsByGroup = new ConcurrentHashMap<>();
     private final Map<Long, Map<String, Entry>> sessionsByMember = new ConcurrentHashMap<>();
@@ -91,7 +96,8 @@ public class GroupSocketRegistry {
      * 줄어들므로, TCP만으로 감지되는 시간(§9-3의 "60~120초 사이 어딘가")을 이 값이 베이스라인으로
      * 돌아오는 시점으로 직접 관측할 수 있다.
      */
-    public GroupSocketRegistry(MeterRegistry registry) {
+    public GroupSocketRegistry(MeterRegistry registry, GroupSocketAccess access) {
+        this.access = access;
         Gauge.builder("shadowfit.group.ws.active.sessions", this, GroupSocketRegistry::totalSessionCount)
                 .description("이 인스턴스가 들고 있는 그룹 WebSocket 활성 세션 수(전체 그룹 합산)")
                 .register(registry);
@@ -101,12 +107,14 @@ public class GroupSocketRegistry {
         return sessionsByGroup.values().stream().mapToInt(Map::size).sum();
     }
 
-    public void register(Long groupId, Long memberId, WebSocketSession session) {
+    public void register(Long groupId, Long memberId, Instant tokenIssuedAt, WebSocketSession session) {
         Entry entry = new Entry(
                 new ConcurrentWebSocketSessionDecorator(session, SEND_TIME_LIMIT_MS, BUFFER_SIZE_LIMIT_BYTES),
-                newBoundedSingleThreadExecutor(), groupId, memberId);
-        sessionsByGroup.computeIfAbsent(groupId, id -> new ConcurrentHashMap<>()).put(session.getId(), entry);
-        sessionsByMember.computeIfAbsent(memberId, id -> new ConcurrentHashMap<>()).put(session.getId(), entry);
+                newBoundedSingleThreadExecutor(), groupId, memberId, tokenIssuedAt);
+        // 회원 인덱스가 먼저다 — 그룹에 먼저 보이면 그 사이 전송 실패로 정리된 세션이 회원 인덱스에 뒤늦게
+        // 들어가고, 그룹에는 이미 없어 deregister 도 못 치운다.
+        addTo(sessionsByMember, memberId, session.getId(), entry);
+        addTo(sessionsByGroup, groupId, session.getId(), entry);
     }
 
     // Executors.newSingleThreadExecutor()와 동일(스레드 1개)하되 큐가 무제한이 아니다 — 위 클래스
@@ -120,13 +128,11 @@ public class GroupSocketRegistry {
         if (sessions == null) {
             return;
         }
-        Entry entry = sessions.remove(session.getId());
+        Entry entry = sessions.get(session.getId());
         if (entry != null) {
+            removeFrom(sessionsByGroup, groupId, session.getId(), entry);
             removeFrom(sessionsByMember, entry.memberId(), session.getId(), entry);
             entry.executor().shutdownNow();
-        }
-        if (sessions.isEmpty()) {
-            sessionsByGroup.remove(groupId, sessions);
         }
     }
 
@@ -190,12 +196,31 @@ public class GroupSocketRegistry {
         if (sessions == null || sessions.isEmpty()) {
             return;
         }
+        // 보내기 직전에 자격을 다시 본다. disconnect* 는 이 서버의 연결만 끊으므로, 다른 서버에서 처리한
+        // 탈퇴·정지·비밀번호 재설정은 여기서 걸러야 한다(docs/decisions/spring-two-instances.md §3 4번).
+        Map<String, Entry> targets = Map.copyOf(sessions);
+        Set<GroupSocketAccess.Connection> allowed;
+        try {
+            allowed = access.allowed(targets.values().stream()
+                    .map(e -> new GroupSocketAccess.Connection(e.groupId(), e.memberId(), e.tokenIssuedAt()))
+                    .collect(Collectors.toSet()));
+        } catch (RuntimeException e) {
+            // 확인하지 못하면 보내지 않는다. 끊지는 않는다 — 저장이 원천이라 다음 전송이나 재연결 때 채워진다.
+            log.warn("그룹 WebSocket 자격 확인 실패 — 이번 전송을 건너뛴다", e);
+            return;
+        }
         TextMessage message = new TextMessage(json);
         // 세션별 전용 스레드로 넘기고 이 호출은 바로 리턴한다 — 발행자 스레드가 느린
         // 세션 하나 때문에 묶이지 않는 게 이 메서드의 핵심 계약이다.
-        for (Map.Entry<String, Entry> e : sessions.entrySet()) {
+        for (Map.Entry<String, Entry> e : targets.entrySet()) {
             String sessionId = e.getKey();
             Entry entry = e.getValue();
+            if (!allowed.contains(new GroupSocketAccess.Connection(
+                    entry.groupId(), entry.memberId(), entry.tokenIssuedAt()))) {
+                removeEntry(sessionId, entry);
+                closeQuietly(entry.session());
+                continue;
+            }
             try {
                 entry.executor().execute(() -> send(sessionId, entry, message));
             } catch (java.util.concurrent.RejectedExecutionException ex) {
@@ -238,11 +263,21 @@ public class GroupSocketRegistry {
         entry.executor().shutdown();
     }
 
+    // 넣기와 «비었으면 떼기» 를 같은 키의 compute 안에서 한다 — 밖에서 하면 마지막 세션이 빠지는 순간 들어온
+    // 새 세션이 떼어 낸 맵에 들어가, 연결은 살아 있는데 아무것도 못 받는다.
+    private static void addTo(Map<Long, Map<String, Entry>> index, Long key, String sessionId, Entry entry) {
+        index.compute(key, (id, sessions) -> {
+            Map<String, Entry> target = sessions == null ? new ConcurrentHashMap<>() : sessions;
+            target.put(sessionId, entry);
+            return target;
+        });
+    }
+
     private static void removeFrom(Map<Long, Map<String, Entry>> index, Long key, String sessionId, Entry entry) {
-        Map<String, Entry> sessions = index.get(key);
-        if (sessions != null && sessions.remove(sessionId, entry) && sessions.isEmpty()) {
-            index.remove(key, sessions);
-        }
+        index.computeIfPresent(key, (id, sessions) -> {
+            sessions.remove(sessionId, entry);
+            return sessions.isEmpty() ? null : sessions;
+        });
     }
 
     private void closeQuietly(WebSocketSession session) {

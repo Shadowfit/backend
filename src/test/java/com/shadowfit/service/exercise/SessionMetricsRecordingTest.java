@@ -1,14 +1,12 @@
 package com.shadowfit.service.exercise;
 
 import com.shadowfit.repository.exercise.ExerciseReferenceReader;
-import com.shadowfit.global.rpc.RpcStatus;
-import com.shadowfit.global.rpc.RpcException;
-import com.shadowfit.support.RpcReply;
 import com.shadowfit.service.exercise.callback.SessionCompletion;
 import com.shadowfit.dto.exercises.VideoRequestDto;
 import com.shadowfit.global.observability.SessionMetrics;
 import com.shadowfit.grpc.AnalyzeRequest;
 import com.shadowfit.grpc.AnalyzeResponse;
+import com.shadowfit.grpc.ExerciseServiceGrpc;
 import com.shadowfit.grpc.StopRequest;
 import com.shadowfit.grpc.StopResponse;
 import com.shadowfit.model.exercise.Session;
@@ -21,6 +19,9 @@ import com.shadowfit.repository.member.MemberRepository;
 import com.shadowfit.repository.outbox.OutboxEventRepository;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.grpc.Status.Code;
+import io.grpc.StatusRuntimeException;
+import io.grpc.stub.StreamObserver;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +39,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -110,9 +110,9 @@ SessionMetricsRecordingTest {
         // 재부착 준비(ReattachRequestBuilder)는 이 테스트가 보는 경로가 안 쓴다.
 
         private CircuitBreakerRegistry circuitBreakerRegistry;
-        private AiStub stub;
+        private ExerciseServiceGrpc.ExerciseServiceStub stub;
         // 중단 송신만 블로킹 스텁을 쓴다 — 발행기가 결과로 행 상태를 정하므로 반환값이 필요하다.
-        private AiStub blockingStub;
+        private ExerciseServiceGrpc.ExerciseServiceBlockingStub blockingStub;
         private AnalysisRequestSender sender;
         private AnalysisStopService stopService;
 
@@ -120,10 +120,15 @@ SessionMetricsRecordingTest {
         void setUp() {
             MockitoAnnotations.openMocks(this);
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults();
-            stub = mock(AiStub.class);
-            blockingStub = stub;
+            stub = mock(ExerciseServiceGrpc.ExerciseServiceStub.class);
+            // AiChannelPool.asyncStub() 의 빌더 체인 — 어느 단계든 같은 목을 돌려주면 된다
+            when(stub.withInterceptors(any(io.grpc.ClientInterceptor[].class))).thenReturn(stub);
+            when(stub.withDeadlineAfter(anyLong(), any())).thenReturn(stub);
+            blockingStub = mock(ExerciseServiceGrpc.ExerciseServiceBlockingStub.class);
+            when(blockingStub.withInterceptors(any(io.grpc.ClientInterceptor[].class))).thenReturn(blockingStub);
+            when(blockingStub.withDeadlineAfter(anyLong(), any())).thenReturn(blockingStub);
 
-            AiWorkers workers = new AiWorkers(AiChannelPool.ofStubs("localhost:8000", 1, List.of(stub)), circuitBreakerRegistry, sessionRepository);
+            AiWorkers workers = new AiWorkers(AiChannelPool.ofStubs("static://localhost:6565", 1, "test-token", List.of(stub), List.of(blockingStub)), circuitBreakerRegistry, sessionRepository);
             sender = new AnalysisRequestSender(referenceReader, sessionService, metrics, workers, java.time.Clock.systemDefaultZone());
             stopService = new AnalysisStopService(sessionService, sessionCompletionTx, metrics, workers, java.time.Clock.systemDefaultZone());
 
@@ -169,7 +174,7 @@ SessionMetricsRecordingTest {
             sender.send(new AnalysisStartCommand(3L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "HALF",
                     new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
-            verify(stub).startAnalysis(captor.capture());
+            verify(stub).startAnalysis(captor.capture(), any());
             assertThat(captor.getValue().getDepthMode()).isEqualTo("HALF");
         }
 
@@ -182,7 +187,7 @@ SessionMetricsRecordingTest {
             sender.send(new AnalysisStartCommand(4L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
                     new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
-            verify(stub).startAnalysis(captor.capture());
+            verify(stub).startAnalysis(captor.capture(), any());
             assertThat(captor.getValue().getDepthMode()).isEmpty();
         }
 
@@ -199,13 +204,13 @@ SessionMetricsRecordingTest {
             sender.send(new AnalysisStartCommand(6L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", null,
                     new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
 
-            verify(stub, org.mockito.Mockito.times(2)).startAnalysis(captor.capture());
+            verify(stub, org.mockito.Mockito.times(2)).startAnalysis(captor.capture(), any());
             assertThat(captor.getAllValues().get(0).getInputSource()).isEqualTo("device");
             assertThat(captor.getAllValues().get(1).getInputSource()).isEmpty();
         }
 
         @Test
-        @DisplayName("AI 호출 실패로 세션을 걷어내면 FAILED 전이가 source=grpc-error 로 기록된다")
+        @DisplayName("gRPC onError로 세션을 걷어내면 FAILED 전이가 source=grpc-error 로 기록된다")
         void grpcError_recordsFailedTransition() {
             // 서킷은 CLOSED — 호출은 나가고 그 호출이 실패하는 경로.
             // notifyAi=true 로 스텁하는 이유: 이 경로는 StartAnalysis 를 실제로 보냈으므로 AI 에
@@ -213,7 +218,11 @@ SessionMetricsRecordingTest {
             // 것과 대비되고, 그 차이가 이슈 #98 의 호출처 분기다.
             when(sessionService.markAsFailedIfStillInProgress(eq(2L), any(LocalDateTime.class), eq(true)))
                     .thenReturn(true);
-            doThrow(new RpcException(RpcStatus.UNAVAILABLE, "test")).when(stub).startAnalysis(any(AnalyzeRequest.class));
+            doAnswer(invocation -> {
+                StreamObserver<AnalyzeResponse> observer = invocation.getArgument(1);
+                observer.onError(new StatusRuntimeException(io.grpc.Status.fromCode(Code.UNAVAILABLE)));
+                return null;
+            }).when(stub).startAnalysis(any(AnalyzeRequest.class), any());
 
             sender.send(new AnalysisStartCommand(2L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
                     new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
@@ -228,7 +237,12 @@ SessionMetricsRecordingTest {
         @Test
         @DisplayName("StartAnalysis 응답이 오면 왕복 시간이 rpc=start, outcome=ok 로 기록된다")
         void startAnalysis_success_recordsCallLatency() {
-            doReturn(AnalyzeResponse.newBuilder().setSessionId(2L).build()).when(stub).startAnalysis(any(AnalyzeRequest.class));
+            doAnswer(invocation -> {
+                StreamObserver<AnalyzeResponse> observer = invocation.getArgument(1);
+                observer.onNext(AnalyzeResponse.newBuilder().setSessionId(2L).build());
+                observer.onCompleted();
+                return null;
+            }).when(stub).startAnalysis(any(AnalyzeRequest.class), any());
 
             sender.send(new AnalysisStartCommand(2L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
                     new SessionTargets("SQUAT", 10, 0, 80.0, 60.0), null));
@@ -243,7 +257,7 @@ SessionMetricsRecordingTest {
         @DisplayName("StartAnalysis 요청에 exercise_code·target_reps_per_set·target_sets·판정 기준이 실린다")
         void startAnalysis_carriesCodeAndTargets() {
             org.mockito.ArgumentCaptor<AnalyzeRequest> captor = org.mockito.ArgumentCaptor.forClass(AnalyzeRequest.class);
-            doReturn(AnalyzeResponse.getDefaultInstance()).when(stub).startAnalysis(captor.capture());
+            doAnswer(invocation -> null).when(stub).startAnalysis(captor.capture(), any());
 
             sender.send(new AnalysisStartCommand(3L, 1L, "https://youtu.be/dummy", "BEGINNER", "test-nonce", "FULL",
                     new SessionTargets("LUNGE", 12, 3, 85.5, 55.0), null));
@@ -414,7 +428,7 @@ SessionMetricsRecordingTest {
         @DisplayName("gRPC 오류면 RETRY — 나중에 될 수 있는 실패라 종결하지 않는다")
         void stopAnalysis_grpcError_retries() {
             when(blockingStub.stopAnalysis(any(StopRequest.class)))
-                    .thenThrow(new RpcException(RpcStatus.UNAVAILABLE, "test"));
+                    .thenThrow(new StatusRuntimeException(io.grpc.Status.fromCode(Code.UNAVAILABLE)));
 
             DispatchOutcome outcome = stopService.stop(12L, false);
 

@@ -56,7 +56,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.mail.host=localhost",
         "management.health.mail.enabled=false", // main 의 application.yml 과 같게 — 시험용 yml 이 그 파일을 가린다
         "password-reset.mail-from=no-reply@example.test",
-        "scheduling.enabled=false"
+        "scheduling.enabled=false",
+        "spring.grpc.server.enabled=false"
 })
 @DisplayName("비밀번호 재설정 통합테스트 (문서 41)")
 class PasswordResetIntegrationTest {

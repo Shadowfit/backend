@@ -24,7 +24,7 @@ WORKDIR /app
 COPY --from=builder /layers/dependencies/ ./
 COPY --from=builder /layers/snapshot-dependencies/ ./
 COPY --from=builder /layers/application/ ./
-RUN DB_PASSWORD=unused JWT_SECRET=class-archive-only-class-archive-only-class-archive-only-00000000 JWT_EXPIRATION_TIME=1000 INTERNAL_API_TOKEN=unused \
+RUN DB_PASSWORD=unused JWT_SECRET=class-archive-only-class-archive-only-class-archive-only-00000000 JWT_EXPIRATION_TIME=1000 INTERNAL_API_TOKEN=unused HEALTH_DATA_KEY="$(head -c 32 /dev/zero | base64)" \
     java -XX:ArchiveClassesAtExit=app.jsa -XX:+UseSerialGC -Dspring.context.exit=onRefresh \
       -Dspring.flyway.enabled=false -Dspring.datasource.hikari.initialization-fail-timeout=-1 \
       -Dspring.jpa.database-platform=org.hibernate.dialect.MySQLDialect \
@@ -49,6 +49,7 @@ COPY --from=cds /app/app.jsa ./
 RUN install -d -m 0700 -o app -g app /var/dump/shadowfit
 
 EXPOSE 8080
+EXPOSE 6565
 
 # 컨테이너 인지형 힙 옵션을 compose 에서 주입할 자리 (#570). 고정 ENTRYPOINT 였을 때는
 # -XX:MaxRAMPercentage 같은 옵션을 넣을 방법이 없어, mem_limit 을 걸어도 JVM 힙은 그 값을

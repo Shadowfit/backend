@@ -64,7 +64,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
-        "scheduling.enabled=false"
+        "scheduling.enabled=false",
+        "spring.grpc.server.enabled=false"
 })
 @DisplayName("주간 리포트 LLM — 조회 시 lazy 발행 → 별도 차선 발행기 → 검증 → 저장 통합테스트")
 class WeeklyReportLlmOutboxIntegrationTest {
