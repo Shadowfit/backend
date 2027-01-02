@@ -457,13 +457,15 @@ public class MemberService{
     /**
      * 백업 복원으로 되살아난 탈퇴 회원을 다시 지운다({@code ErasureReplayService}). 탈퇴와 같은 길이고 하나만 다르다 —
      * 그룹장이면 «양도 먼저» 로 거절하지 않고 자동으로 넘긴다. 본인은 이미 떠나 양도할 사람이 없어, 거절하면 영영 안 지워진다.
+     *
+     * @return 지웠으면 true. 그 이메일이 이제 다른 사람의 것이면 지우지 않고 false
      */
     @Transactional(isolation = Isolation.READ_COMMITTED) // 이유는 deleteAccount
-    public void eraseResurrected(String email) {
-        deleteAccount(email, true);
+    public boolean eraseResurrected(String email) {
+        return deleteAccount(email, true);
     }
 
-    private void deleteAccount(String email, boolean resurrected) {
+    private boolean deleteAccount(String email, boolean resurrected) {
         Member member = memberRepository.findByEmail(email)
                 .orElseThrow(()-> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
@@ -472,6 +474,11 @@ public class MemberService{
         // 또 TOCTOU 다. createSession(SessionService:95)이 같은 락을 쓰므로 둘이 직렬화된다.
         memberRepository.findByIdForUpdate(member.getId())
                 .orElseThrow(()-> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        // 목록을 읽은 뒤 그 이메일로 새로 가입했을 수 있다 — 작업이 잠금 시간보다 오래 멈췄다 깨어나면 새 계정을 지웠다(#1562).
+        if (resurrected && !memberErasureRepository.isResurrected(member.getId())) {
+            return false;
+        }
 
         requireNoActiveWorkout(member.getId());
 
@@ -504,6 +511,7 @@ public class MemberService{
         // 이벤트도 사라지고, 커밋되면 발행기가 지울 때까지 재시도한다. 예전의 afterCommit @Async 는 한 번 실패하면 끝이었다
         // (개인정보보호법 제21조 «지체 없이» 파기 요건 — 탈퇴 API 응답은 기다리지 않는다).
         memberPurgeService.enqueue(member.getId(), sessionIds, feedPhotos);
+        return true;
     }
 
     /**

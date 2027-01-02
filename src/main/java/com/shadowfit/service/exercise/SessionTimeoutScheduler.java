@@ -11,6 +11,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -25,6 +26,7 @@ import java.util.List;
  * [동시성 정책]
  * 타임아웃 직전에 FastAPI가 완료 결과를 보내올 수 있으므로 Session 엔티티에 @Version 으로
  * 낙관적 락을 걸어두었고, 충돌 발생 시 본 스케줄러는 양보합니다 (FastAPI 결과 우선).
+ * 목록을 읽은 뒤 좌표가 다시 들어온 세션은 닫지 않습니다. 서버가 잠금 시간(5분)보다 오래 멈췄다 깨어나면 목록이 낡기 때문입니다(#1562).
  */
 @Slf4j
 @Service
@@ -43,6 +45,7 @@ public class SessionTimeoutScheduler {
     private final Integer defaultBufferMinutes;
     /** 타임아웃 판정의 «지금»(#640) — 시험이 경계 시각을 고정할 수 있게. */
     private final Clock clock;
+    private final TransactionOperations tx;
 
     public SessionTimeoutScheduler(SessionRepository sessionRepository,
                                    SessionService sessionService,
@@ -50,7 +53,9 @@ public class SessionTimeoutScheduler {
                                    SessionMetrics sessionMetrics,
                                    @Value("${exercise.session.timeout.idle-minutes:10}") Integer idleMinutes,
                                    @Value("${exercise.session.timeout.default-buffer-minutes:30}") Integer bufferMinutes,
-                                   Clock clock) {
+                                   Clock clock,
+                                   TransactionOperations tx) {
+        this.tx = tx;
         this.sessionRepository = sessionRepository;
         this.sessionService = sessionService;
         this.sessionCompletionTx = sessionCompletionTx;
@@ -128,15 +133,18 @@ public class SessionTimeoutScheduler {
                         // pose_data 에 rep 이 있는데도 리포트가 안 만들어진다 (이슈 #98).
                         // #799 — FAILED 로 걷기 전에, 기록(pose_data)이 남은 세션은 그것만으로 완료시킨다.
                         // AI 완료 콜백이 재시도를 다 쓰고 사라진 경우 사용자가 한 운동이 FAILED 로 묻히지 않게.
-                        if (sessionCompletionTx.completeFromPoseDataIfStillInProgress(
-                                candidate.getId(), now, "timeout-pose-data")) {
+                        Closed closed = tx.execute(s -> close(candidate, now));
+                        if (closed == Closed.ACTIVE_AGAIN) {
+                            log.info("세션 타임아웃 건너뜀 - 세션 ID: {} (목록을 읽은 뒤 다시 활동했다)", candidate.getId());
+                            continue;
+                        }
+                        if (closed == Closed.COMPLETED) {
                             log.warn("세션 타임아웃 — AI 결과 없이 pose_data 로 완료 - 세션 ID: {}, 멤버: {}, 운동: {}",
                                     candidate.getId(), candidate.getMemberId(), candidate.getExerciseName());
                             reconciledCount++;
                             continue;
                         }
-                        boolean changed = sessionService.markAsFailedIfStillInProgress(candidate.getId(), now, true);
-                        if (changed) {
+                        if (closed == Closed.FAILED) {
                             log.warn("세션 타임아웃 처리 - 세션 ID: {}, 멤버: {}, 운동: {}, 시작시간: {}, 타임아웃기준: {}",
                                     candidate.getId(),
                                     candidate.getMemberId(),
@@ -170,5 +178,19 @@ public class SessionTimeoutScheduler {
         } finally {
             sessionMetrics.schedulerTick(SCHEDULER_NAME, outcome);
         }
+    }
+
+    private enum Closed { ACTIVE_AGAIN, COMPLETED, FAILED, ALREADY_CLOSED }
+
+    /** 활동 확인과 닫기를 한 트랜잭션으로 묶는다 — 확인한 뒤 닫기 전에 들어온 좌표는 행 잠금을 기다린다. */
+    private Closed close(SessionRepository.TimeoutCandidate candidate, LocalDateTime now) {
+        Long id = candidate.getId();
+        if (sessionRepository.lockAndCheckActiveSince(id, candidate.getLastActiveAt())) {
+            return Closed.ACTIVE_AGAIN;
+        }
+        if (sessionCompletionTx.completeFromPoseDataIfStillInProgress(id, now, "timeout-pose-data")) {
+            return Closed.COMPLETED;
+        }
+        return sessionService.markAsFailedIfStillInProgress(id, now, true) ? Closed.FAILED : Closed.ALREADY_CLOSED;
     }
 }

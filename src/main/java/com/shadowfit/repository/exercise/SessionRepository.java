@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.Optional;
 
@@ -168,6 +169,19 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
          + "s.exercise.expectedDurationMinutes AS expectedDurationMinutes "
          + "FROM Session s WHERE s.status = :status")
     List<TimeoutCandidate> findTimeoutCandidatesByStatus(@Param("status") Status status);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s.lastActiveAt FROM Session s WHERE s.id = :id")
+    List<LocalDateTime> lockLastActiveAt(@Param("id") Long id);
+
+    /**
+     * 세션 행을 잠그고, 목록을 읽을 때({@code seen}) 뒤로 활동이 있었는지 본다. 활동 시각은 {@code @Version} 을 올리지 않아
+     * ({@code PoseDataService}) 낙관적 락으로는 알 수 없다(#1562). 트랜잭션의 첫 조회로 부른다 — 뒤따르는 조회가 잠근 뒤의 값을 본다.
+     */
+    default boolean lockAndCheckActiveSince(Long id, LocalDateTime seen) {
+        List<LocalDateTime> now = lockLastActiveAt(id);
+        return !now.isEmpty() && !Objects.equals(now.get(0), seen);
+    }
 
     // 회원당 활성 세션 1개 제약 «확인용으로는 쓰지 않는다» — 잠그지 않는 읽기라 바깥 트랜잭션의 옛 스냅숏을 본다.
     // 제약 확인은 아래 findIdsByMemberIdAndStatusLocking. 이 메서드는 읽기 경로(상태 조회)에만.

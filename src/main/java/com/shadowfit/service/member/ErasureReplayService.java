@@ -72,8 +72,11 @@ public class ErasureReplayService {
         int done = 0;
         for (String email : emails) {
             try {
-                memberService.eraseResurrected(email);
-                done++;
+                if (memberService.eraseResurrected(email)) {
+                    done++;
+                } else {
+                    log.warn("재삭제 건너뜀 — 목록을 읽은 뒤 같은 이메일로 새로 가입한 회원이다");
+                }
             } catch (BusinessException e) {
                 // 회원 이메일은 로그에 남기지 않는다(파기 대상이다). 다음 실행에서 다시 한다.
                 log.warn("되살아난 탈퇴 회원 재삭제 보류({}) — 다음 실행에서 다시 한다", e.getErrorCode());

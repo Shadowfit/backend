@@ -215,7 +215,8 @@ class SessionActivityQueryServiceTest {
         java.time.ZoneId zone = java.time.ZoneId.systemDefault();
         new SessionTimeoutScheduler(sessionRepository, sessionService, sessionCompletionTx,
                 org.mockito.Mockito.mock(com.shadowfit.global.observability.SessionMetrics.class), 10, 30,
-                java.time.Clock.fixed(now.atZone(zone).toInstant(), zone)).checkAndTimeoutSessions();
+                java.time.Clock.fixed(now.atZone(zone).toInstant(), zone),
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction()).checkAndTimeoutSessions();
     }
 
     @Test
