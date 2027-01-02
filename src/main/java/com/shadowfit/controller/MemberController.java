@@ -13,6 +13,7 @@ import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.global.security.ratelimit.EmailKey;
+import com.shadowfit.global.security.ratelimit.PasswordWorkGate;
 import com.shadowfit.service.member.MemberService;
 import com.shadowfit.service.member.OnboardingService;
 import com.shadowfit.service.member.PasswordResetService;
@@ -35,11 +36,12 @@ public class MemberController {
     private final MemberService memberService;
     private final OnboardingService onboardingService;
     private final PasswordResetService passwordResetService;
+    private final PasswordWorkGate passwordWorkGate; // 비밀번호를 계산하는 세 요청이 지난다 (#1360)
     @Operation(summary="로그인",description = "로그인을 할 수 있음")
     @PostMapping("/login")
     public ResponseEntity<LoginResponseDto> getMemberProfile(
             @Valid @RequestBody LoginRequestDto request){
-        LoginResponseDto response = memberService.login(request);
+        LoginResponseDto response = passwordWorkGate.run(() -> memberService.login(request));
         return ResponseEntity.status(HttpStatus.OK).body(response);
     }
 
@@ -69,7 +71,7 @@ public class MemberController {
     @PostMapping("/signup")
     public ResponseEntity<SignupResponseDto> signup(@Valid @RequestBody MemberRequestDto dto) {
         // 입력값(username)을 문자열 그대로 되돌리지 않는다 — JSON 으로 감싼다 (SignupResponseDto 주석, CodeQL java/xss).
-        String username = memberService.signup(dto);
+        String username = passwordWorkGate.run(() -> memberService.signup(dto));
         return ResponseEntity.status(HttpStatus.OK).body(new SignupResponseDto(username));
     }
 
@@ -87,7 +89,10 @@ public class MemberController {
                     + "코드가 틀렸거나 지났으면 400 A010.")
     @PostMapping("/password/reset")
     public ResponseEntity<Void> resetPassword(@Valid @RequestBody PasswordResetConfirmDto dto) {
-        passwordResetService.confirm(dto);
+        passwordWorkGate.run(() -> {
+            passwordResetService.confirm(dto);
+            return null;
+        });
         return ResponseEntity.noContent().build();
     }
 

@@ -53,7 +53,7 @@ class GroupSocketHandlerTest {
 
         handler.afterConnectionEstablished(session);
 
-        verify(groupSocketRegistry).register(GROUP_ID, MEMBER_ID, session);
+        verify(groupSocketRegistry).register(GROUP_ID, MEMBER_ID, null, session);
     }
 
     @Test

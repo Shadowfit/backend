@@ -18,6 +18,7 @@ import org.springframework.web.bind.MissingPathVariableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
@@ -248,6 +249,15 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Void> handleNotAcceptable(HttpMediaTypeNotAcceptableException e, HttpServletRequest request) {
         log.warn("Not acceptable on {} ({})", request.getMethod(), e.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
+    }
+
+    /**
+     * 응답을 쓰는 중에 상대가 연결을 끊었다 — 트레이너가 화면을 닫으면 늘 온다. 서버 오류가 아니고 받을 상대도 없어
+     * 본문을 쓰지 않는다. 아래로 보내면 끊길 때마다 ERROR 가 남고, 오류 본문을 쓰려다 WARN 이 하나 더 남는다.
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleClientDisconnected(AsyncRequestNotUsableException e) {
+        log.debug("Client disconnected: {}", e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

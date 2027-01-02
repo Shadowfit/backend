@@ -38,6 +38,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
 
     public static final String ATTR_MEMBER_ID = "memberId";
     public static final String ATTR_GROUP_ID = "groupId";
+    public static final String ATTR_TOKEN_ISSUED_AT = "tokenIssuedAt";
 
     private static final Pattern GROUP_ID_PATTERN = Pattern.compile("/ws/groups/(\\d+)");
 
@@ -83,6 +84,7 @@ public class JwtHandshakeInterceptor implements HandshakeInterceptor {
 
         attributes.put(ATTR_MEMBER_ID, memberId);
         attributes.put(ATTR_GROUP_ID, groupId);
+        attributes.put(ATTR_TOKEN_ISSUED_AT, jwtUtil.getIssuedAt(token));
         return true;
     }
 

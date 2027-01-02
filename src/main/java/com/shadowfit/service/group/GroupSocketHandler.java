@@ -14,6 +14,8 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import java.time.Instant;
+
 /**
  * 그룹 WebSocket 연결 하나의 생명주기·수신 메시지 처리. 인증·인가는
  * {@link JwtHandshakeInterceptor}가 핸드셰이크 단계에서 이미 끝내고 {@code groupId}·
@@ -30,7 +32,8 @@ public class GroupSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        groupSocketRegistry.register(groupId(session), memberId(session), session);
+        groupSocketRegistry.register(groupId(session), memberId(session),
+                (Instant) session.getAttributes().get(JwtHandshakeInterceptor.ATTR_TOKEN_ISSUED_AT), session);
     }
 
     @Override

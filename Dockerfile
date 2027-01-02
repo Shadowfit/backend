@@ -24,7 +24,7 @@ WORKDIR /app
 COPY --from=builder /layers/dependencies/ ./
 COPY --from=builder /layers/snapshot-dependencies/ ./
 COPY --from=builder /layers/application/ ./
-RUN DB_PASSWORD=unused JWT_SECRET=class-archive-only-class-archive-only-class-archive-only-00000000 JWT_EXPIRATION_TIME=1000 INTERNAL_API_TOKEN=unused \
+RUN DB_PASSWORD=unused JWT_SECRET=class-archive-only-class-archive-only-class-archive-only-00000000 JWT_EXPIRATION_TIME=1000 INTERNAL_API_TOKEN=unused HEALTH_DATA_KEY="$(head -c 32 /dev/zero | base64)" \
     java -XX:ArchiveClassesAtExit=app.jsa -XX:+UseSerialGC -Dspring.context.exit=onRefresh \
       -Dspring.flyway.enabled=false -Dspring.datasource.hikari.initialization-fail-timeout=-1 \
       -Dspring.jpa.database-platform=org.hibernate.dialect.MySQLDialect \

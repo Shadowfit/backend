@@ -1,5 +1,6 @@
 package com.shadowfit.service.coaching;
 
+import com.shadowfit.service.RegistryRace;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -161,5 +162,22 @@ class TrainerConnectionRegistryTest {
         registry.remove(USER_ID, emitterA);
 
         assertThat(registry.getConnections(USER_ID)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("마지막 연결이 끊기는 순간 들어온 새 연결이 목록에서 빠지지 않는다")
+    void register_racingWithLastRemove_keepsNewConnection() throws Exception {
+        try (RegistryRace race = new RegistryRace()) {
+            for (int i = 0; i < 10_000; i++) {
+                SseEmitter leaving = new SseEmitter(0L);
+                SseEmitter arriving = new SseEmitter(0L);
+                registry.register(USER_ID, leaving);
+
+                race.run(() -> registry.remove(USER_ID, leaving), () -> registry.register(USER_ID, arriving));
+
+                assertThat(registry.getConnections(USER_ID)).as("%d번째", i).containsExactly(arriving);
+                registry.remove(USER_ID, arriving);
+            }
+        }
     }
 }
