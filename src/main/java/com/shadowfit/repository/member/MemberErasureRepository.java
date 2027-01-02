@@ -34,6 +34,11 @@ public interface MemberErasureRepository extends JpaRepository<MemberErasure, Lo
             + "and (m.createdAt = e.memberCreatedAt or (m.createdAt is null and e.memberCreatedAt is null))")
     List<String> findResurrectedEmails();
 
+    /** 이 회원이 {@link #findResurrectedEmails} 의 조건에 지금도 맞는가. 지우기 직전에 다시 본다(#1562). */
+    @Query("select count(m) > 0 from Member m, MemberErasure e where m.id = :memberId and e.memberId = m.id "
+            + "and (m.createdAt = e.memberCreatedAt or (m.createdAt is null and e.memberCreatedAt is null))")
+    boolean isResurrected(@Param("memberId") Long memberId);
+
     /** 같은 id 인데 가입 시각이 다른 회원 수 — 지우지 않는다. 기록에만 남긴다. */
     @Query("select count(m) from Member m, MemberErasure e where e.memberId = m.id "
             + "and not (m.createdAt = e.memberCreatedAt or (m.createdAt is null and e.memberCreatedAt is null))")

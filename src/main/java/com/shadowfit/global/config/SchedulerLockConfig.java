@@ -29,6 +29,10 @@ import javax.sql.DataSource;
  *
  * <p>하루 한 번 도는 작업들은 잠금 안에서 실행 기록({@code job_runs})도 남기고, 빠지면 {@code DailyJobCatchUp} 이 다시 돌린다(#1453).
  *
+ * <p><b>잠금만으로는 겹침을 완전히 막지 못한다.</b> 서버가 {@code lockAtMostFor} 보다 오래 멈췄다 깨어나면 다른 서버가 이미 돈 뒤에도
+ * 하던 일을 이어서 한다. 그래서 목록을 읽고 바꾸는 작업은 <b>바꾸기 직전에 행을 잠그고 조건을 다시 본다</b>(#1562,
+ * {@code JobLockOverlapRaceTest}).
+ *
  * <p>시각은 DB 시계({@code usingDbTime})를 쓴다 — 서버마다 시계가 어긋나도 «잠금이 아직 유효한가» 판정이 갈리지 않는다.
  * 잠금 테이블은 Flyway {@code V38__add_shedlock.sql}.
  *

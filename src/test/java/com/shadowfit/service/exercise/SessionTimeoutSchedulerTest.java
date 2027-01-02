@@ -58,7 +58,8 @@ class SessionTimeoutSchedulerTest {
         meterRegistry = new SimpleMeterRegistry();
         scheduler = new SessionTimeoutScheduler(sessionRepository, sessionService, sessionCompletionTx,
                 new SessionMetrics(meterRegistry), 10, 30,
-                java.time.Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE));
+                java.time.Clock.fixed(NOW.atZone(ZONE).toInstant(), ZONE),
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
     }
 
     /** {@link SessionRepository.TimeoutCandidate} 목 — id·startTime·expectedDurationMinutes 만 지정하면 된다. */
@@ -72,6 +73,18 @@ class SessionTimeoutSchedulerTest {
         when(c.getExerciseName()).thenReturn("스쿼트");
         when(c.getExpectedDurationMinutes()).thenReturn(expectedDurationMinutes);
         return c;
+    }
+
+    @Test
+    @DisplayName("목록을 읽은 뒤 다시 활동한 세션은 닫지 않는다 (#1562)")
+    void activeAgainIsLeftAlone() {
+        SessionRepository.TimeoutCandidate c = candidate(31L, NOW.minusMinutes(50), SQUAT_EXPECTED_MINUTES);
+        when(sessionRepository.findTimeoutCandidatesByStatus(Status.IN_PROGRESS)).thenReturn(List.of(c));
+        when(sessionRepository.lockAndCheckActiveSince(eq(31L), any())).thenReturn(true);
+
+        scheduler.checkAndTimeoutSessions();
+
+        verifyNoInteractions(sessionService, sessionCompletionTx);
     }
 
     @Test
