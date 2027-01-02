@@ -32,6 +32,7 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -183,6 +184,7 @@ public class AdminExerciseService {
     public AdminExerciseDetailDto attachReferenceVideo(Long exerciseId, String relativePath,
                                                        Consumer<String> afterCommit) {
         Exercise exercise = findForUpdateOrThrow(exerciseId);
+        rejectIfReferenceExists(exerciseId);
         String previous = exercise.attachReferenceVideo(relativePath);
         // 같은 트랜잭션에서 «추출 중» 으로 바꾼다 — 커밋 뒤 AI 의 역호출(PoseDataService.saveReferencePoses)이나
         // 접수 실패(ReferenceExtractionStatusService)가 READY/FAILED 로 닫는다. 롤백되면 상태도 같이 안 바뀐다.
@@ -423,9 +425,8 @@ public class AdminExerciseService {
     }
 
     /**
-     * 기준 좌표 직접 등록(3D 시범) — {@code exercise_references} 를 «교체» 한다. 영상 추출 경로
-     * ({@code PoseDataService.saveReferencePoses})와 같은 이유로 추가가 아니라 교체다(#220): AI 는 이 표를 순서대로
-     * 훑어 각도 시퀀스 하나로 만들므로 두 벌이 이어붙으면 한 벌처럼 읽힌다.
+     * 기준 좌표 직접 등록(3D 시범). 기준이 이미 있으면 거부한다(W024) — 채점의 잣대가 실수로 바뀌지 않게 한다.
+     * 바꾸려면 {@link #deleteReferencePoses} 로 먼저 지운다. 영상 추출 경로도 같다.
      */
     @Transactional
     @Caching(evict = {
@@ -455,13 +456,39 @@ public class AdminExerciseService {
                     .jointCoordinates(f.jointCoordinates())
                     .build());
         }
-        long removed = exerciseReferenceRepository.deleteByExerciseId(exerciseId);
+        rejectIfReferenceExists(exerciseId);
         exerciseReferenceRepository.saveAll(rows);
         // 직접 등록은 AI 를 거치지 않아 그 자리에서 끝난다 — 진행 중이던 영상 추출이 있었다면 이 등록이 최신이다.
         exercise.markReferenceReady();
-        adminChangeService.record(exerciseId, exercise.getName(), "기준 동작", "이전 " + removed + "장", "직접 등록 " + rows.size() + "장");
-        log.info("운동 ID {} : 기준 좌표 {}개 직접 등록 (출처 {}, 기존 {}개 교체)", exerciseId, rows.size(), dto.source(), removed);
+        adminChangeService.record(exerciseId, exercise.getName(), "기준 동작", "이전 0장", "직접 등록 " + rows.size() + "장");
+        log.info("운동 ID {} : 기준 좌표 {}개 직접 등록 (출처 {})", exerciseId, rows.size(), dto.source());
         return summarizeReference(rows, exercise);
+    }
+
+    /**
+     * 기준 좌표 삭제. 분석이 켜진 종목은 거부한다(W025) — 기준이 비면 AI 가 세션을 거절하지 않고 싱크로율을 0으로 매긴다.
+     * 종목 행을 잠그므로 «분석 켜기»({@link #updateAnalysisSupport})와 엇갈리지 않는다.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = "exerciseReferences", key = "#exerciseId"),
+            @CacheEvict(cacheNames = "exercises", key = "#exerciseId")
+    })
+    public void deleteReferencePoses(Long exerciseId) {
+        Exercise exercise = findForUpdateOrThrow(exerciseId);
+        if (Boolean.TRUE.equals(exercise.getAnalysisSupported())) {
+            throw new BusinessException(ErrorCode.REFERENCE_DELETE_WHILE_SUPPORTED);
+        }
+        long removed = exerciseReferenceRepository.deleteByExerciseId(exerciseId);
+        adminChangeService.record(exerciseId, exercise.getName(), "기준 동작", "이전 " + removed + "장", "삭제");
+        log.info("운동 ID {} : 기준 좌표 {}개 삭제", exerciseId, removed);
+    }
+
+    /** 기준이 이미 있으면 거부한다(W024). 추출을 접수하기 전에 컨트롤러도 부른다. */
+    public void rejectIfReferenceExists(Long exerciseId) {
+        if (exerciseReferenceRepository.existsByExerciseId(exerciseId)) {
+            throw new BusinessException(ErrorCode.REFERENCE_ALREADY_EXISTS);
+        }
     }
 
     @Transactional(readOnly = true)

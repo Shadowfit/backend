@@ -3,6 +3,7 @@ package com.shadowfit.service.exercise;
 import com.shadowfit.dto.admin.AdminExerciseDetailDto;
 import com.shadowfit.global.error.BusinessException;
 import com.shadowfit.global.error.ErrorCode;
+import com.shadowfit.repository.exercise.ExerciseReferenceRepository;
 import com.shadowfit.repository.exercise.ExercisesRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,12 +36,18 @@ public class ReferenceVideoService {
     private final AdminExerciseService adminExerciseService;
     private final ReferencePoseExtractor referencePoseExtractor;
     private final ReferenceVideoStorage storage;
+    private final ExerciseReferenceRepository exerciseReferenceRepository;
 
     public AdminExerciseDetailDto upload(Long exerciseId, MultipartFile file) {
         // 존재 확인을 파일 저장보다 앞에 둔다 — 없는 id 로 디스크에 쓰고 지우는 왕복을 안 한다.
         // 캐시된 조회를 쓰지 않는다 — 트랜잭션 밖에서 캐시를 채우면 세션 시작과 연결 풀에서 서로 막힐 수 있다(#1564, ExerciseReferenceReader).
         if (!exercisesRepository.existsById(exerciseId)) {
             throw new BusinessException(ErrorCode.EXERCISE_NOT_FOUND);
+        }
+
+        // 기준이 있으면 파일을 쓰기 전에 거절한다. 트랜잭션 안에서 한 번 더 본다(attachReferenceVideo).
+        if (exerciseReferenceRepository.existsByExerciseId(exerciseId)) {
+            throw new BusinessException(ErrorCode.REFERENCE_ALREADY_EXISTS);
         }
 
         // 1. 서킷 — 라우팅 키는 추출 요청과 같은 exerciseId 여야 같은 채널을 본다.

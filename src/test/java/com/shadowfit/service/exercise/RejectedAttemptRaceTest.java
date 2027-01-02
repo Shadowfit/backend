@@ -207,7 +207,7 @@ class RejectedAttemptRaceTest extends MySqlContainerSupport {
         SessionReportResponseDto report = reportService.getSessionReport(session.getId(), member.getId());
 
         assertThat(report.getTotalReps()).isEqualTo(2);
-        assertThat(report.getAvgSyncRate()).isEqualTo(70);
+        assertThat(report.getAvgSyncRate()).isEqualTo(71); // 70.67 을 반올림 — 달력·목록과 같은 자리 처리
         assertThat(report.getRejectedReps()).isEqualTo(1);
         assertThat(report.getRejectedRepsByReason()).containsExactly(Map.entry("DEPTH_NOT_CONFIRMED", 1));
         assertThat(report.getRepTrend()).extracting(RepSyncRateDto::getRepNumber).containsExactly(1, null, 2);

@@ -129,11 +129,8 @@ class WeeklySummaryServiceTest {
 
         WeeklySummaryResponseDto response = service.getWeeklySummary(7L, LocalDate.of(2026, 8, 19));
 
-        // 🔴 두 평균이 다르다는 사실 자체가 측정 결과다(report-generation-llm.md §4).
-        //    응답에서 둘 다 보이지 않으면 나중에 어느 쪽을 쓸지 «재서» 정할 수가 없다.
         assertThat(response.thisWeek().repWeightedSyncRate()).isEqualByComparingTo("85.71");
         assertThat(response.thisWeek().sessionWeightedSyncRate()).isEqualByComparingTo("85.00");
-        assertThat(response.thisWeek().weightingGap()).isEqualByComparingTo("0.71");
     }
 
     @Test

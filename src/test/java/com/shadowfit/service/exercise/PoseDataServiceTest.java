@@ -404,6 +404,20 @@ class PoseDataServiceTest {
     }
 
     @Test
+    @DisplayName("기준 좌표 저장 — 이미 있으면 덮지 않고 FAILED 로 남긴다")
+    void saveReferencePoses_existing_keepsRows() {
+        poseDataService.saveReferencePoses(exercise.getId(), List.of(frame(0.0, 100.0), frame(0.1, 100.0)), "");
+
+        poseDataService.saveReferencePoses(exercise.getId(), List.of(frame(0.0, 90.0)), "");
+
+        assertThat(referenceRepository.findByExerciseId(exercise.getId())).hasSize(2);
+        Exercise reloaded = exercisesRepository.findById(exercise.getId()).orElseThrow();
+        assertThat(reloaded.getReferenceExtractionStatus())
+                .isEqualTo(com.shadowfit.model.exercise.ReferenceExtractionStatus.FAILED);
+        assertThat(reloaded.getReferenceExtractionError()).isEqualTo(ErrorCode.REFERENCE_ALREADY_EXISTS.getMessage());
+    }
+
+    @Test
     @DisplayName("기준 좌표 저장 — AI 가 실패 사유를 실어 보내면 FAILED + 사유, 기존 기준 좌표는 그대로")
     void saveReferencePoses_errorMessage_marksFailedAndKeepsRows() {
         poseDataService.saveReferencePoses(exercise.getId(), List.of(frame(0.0, 100.0), frame(0.1, 100.0)), "");

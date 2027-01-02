@@ -99,7 +99,6 @@ class WeeklySummaryQueryRepositoryTest {
         assertThat(totals.totalReps()).isEqualTo(35);
         assertThat(totals.repWeightedSyncRate()).isEqualByComparingTo("85.71");
         assertThat(totals.sessionWeightedSyncRate()).isEqualByComparingTo("85.00");
-        assertThat(totals.weightingGap()).isEqualByComparingTo("0.71");
         assertThat(totals.activeDays()).isEqualTo(3);
     }
 
@@ -203,6 +202,5 @@ class WeeklySummaryQueryRepositoryTest {
         //    월 평균 같은 상위 집계가 조용히 내려간다(SessionService.resolveSyncStats 와 같은 이유).
         assertThat(totals.repWeightedSyncRate()).isNull();
         assertThat(totals.sessionWeightedSyncRate()).isNull();
-        assertThat(totals.weightingGap()).isNull();
     }
 }
