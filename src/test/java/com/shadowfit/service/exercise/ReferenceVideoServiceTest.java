@@ -38,6 +38,7 @@ class ReferenceVideoServiceTest {
     @Mock private AdminExerciseService adminExerciseService;
     @Mock private ReferencePoseExtractor referencePoseExtractor;
     @Mock private ReferenceVideoStorage storage;
+    @Mock private com.shadowfit.repository.exercise.ExerciseReferenceRepository exerciseReferenceRepository;
 
     private ReferenceVideoService service;
     private final MockMultipartFile file =
@@ -46,9 +47,21 @@ class ReferenceVideoServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new ReferenceVideoService(exercisesRepository, adminExerciseService, referencePoseExtractor, storage);
+        service = new ReferenceVideoService(exercisesRepository, adminExerciseService, referencePoseExtractor, storage,
+                exerciseReferenceRepository);
         when(exercisesRepository.existsById(1L)).thenReturn(true);
         when(referencePoseExtractor.isAiReachable(1L)).thenReturn(true);
+    }
+
+    @Test
+    @DisplayName("기준이 이미 있으면 409(W024) — 파일을 쓰지 않는다")
+    void existingReference_rejectedBeforeStore() {
+        when(exerciseReferenceRepository.existsByExerciseId(1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.upload(1L, file))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("이미 등록된 기준");
+        org.mockito.Mockito.verifyNoInteractions(storage);
     }
 
     @Test

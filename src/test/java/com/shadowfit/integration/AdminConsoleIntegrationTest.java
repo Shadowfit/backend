@@ -134,9 +134,10 @@ class AdminConsoleIntegrationTest {
                 .andExpect(jsonPath("$.frameCount").value(5))
                 .andExpect(jsonPath("$.source").value("MANNEQUIN_3D"))
                 .andExpect(jsonPath("$.durationSec").value(0.4));
-        // 두 번 올려도 «추가» 가 아니라 «교체» — 5개 그대로
+        // 이미 있으면 덮지 않는다 — 5개 그대로
         mockMvc.perform(json(put("/admin/exercises/" + squat.getId() + "/reference-poses"), admin).content(body))
-                .andExpect(jsonPath("$.frameCount").value(5));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("W024"));
         mockMvc.perform(auth(get("/admin/exercises/" + squat.getId() + "/reference"), admin))
                 .andExpect(jsonPath("$.frameCount").value(5))
                 .andExpect(jsonPath("$.source").value("MANNEQUIN_3D"))
@@ -149,6 +150,22 @@ class AdminConsoleIntegrationTest {
         mockMvc.perform(json(put("/admin/exercises/" + squat.getId() + "/reference-poses"), admin)
                         .content("{\"source\":\"MANNEQUIN_3D\",\"frames\":[{\"timestampSec\":0,\"jointCoordinates\":\"x\"},{\"timestampSec\":0.1,\"jointCoordinates\":\"x\"},{\"timestampSec\":0.2,\"jointCoordinates\":\"x\"},{\"timestampSec\":0.3,\"jointCoordinates\":\"x\"}]}"))
                 .andExpect(status().isBadRequest());
+
+        // 분석이 켜진 종목은 지울 수 없다
+        String poses = "/admin/exercises/" + squat.getId() + "/reference-poses";
+        mockMvc.perform(auth(delete(poses), admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("W025"));
+        mockMvc.perform(json(patch("/admin/exercises/" + squat.getId() + "/analysis-support"), admin)
+                        .content("{\"supported\":false}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(auth(delete(poses), jiwoo)).andExpect(status().isForbidden());
+        mockMvc.perform(auth(delete(poses), admin)).andExpect(status().isNoContent());
+        mockMvc.perform(auth(get("/admin/exercises/" + squat.getId() + "/reference"), admin))
+                .andExpect(jsonPath("$.frameCount").value(0));
+        mockMvc.perform(json(put(poses), admin).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.frameCount").value(5));
     }
 
     @Test
@@ -170,6 +187,7 @@ class AdminConsoleIntegrationTest {
                 .andExpect(jsonPath("$.depthVerdict").value("OK"))
                 .andExpect(jsonPath("$.extractionStatus").value("READY"));
 
+        clearReference();
         mockMvc.perform(json(put("/admin/exercises/" + squat.getId() + "/reference-poses"), admin)
                         .content(depthBody(170, 150, 120, 150, 170)))
                 .andExpect(jsonPath("$.minKneeDeg").value(120.0))
@@ -178,6 +196,7 @@ class AdminConsoleIntegrationTest {
                 .andExpect(jsonPath("$.minKneeDeg").value(120.0))
                 .andExpect(jsonPath("$.depthVerdict").value("LENIENT"));
 
+        clearReference();
         mockMvc.perform(json(put("/admin/exercises/" + squat.getId() + "/reference-poses"), admin)
                         .content(depthBody(170, 100, 45, 100, 170)))
                 .andExpect(jsonPath("$.minKneeDeg").value(45.0))
@@ -206,7 +225,7 @@ class AdminConsoleIntegrationTest {
                 .andExpect(jsonPath("$.source").value("MANNEQUIN_3D"))
                 .andExpect(jsonPath("$.minKneeDeg").value(90.0));
 
-        // 2) 성공 역호출 — 좌표가 교체되고 READY
+        // 2) 성공 역호출 — 기준이 있으면 덮지 않고, 지운 뒤에는 저장되고 READY
         ExtractRequest.Builder ok = ExtractRequest.newBuilder().setExerciseId(squat.getId());
         double[] knees = {160, 100, 80, 100, 160};
         for (int i = 0; i < knees.length; i++) {
@@ -216,7 +235,15 @@ class AdminConsoleIntegrationTest {
         @SuppressWarnings("unchecked")
         StreamObserver<ExtractResponse> okObs = mock(StreamObserver.class);
         grpcService.extractReferenceData(ok.build(), okObs);
-        verify(okObs).onCompleted();
+        mockMvc.perform(auth(get(reference), admin))
+                .andExpect(jsonPath("$.extractionStatus").value("FAILED"))
+                .andExpect(jsonPath("$.source").value("MANNEQUIN_3D"))
+                .andExpect(jsonPath("$.minKneeDeg").value(90.0));
+        clearReference();
+        @SuppressWarnings("unchecked")
+        StreamObserver<ExtractResponse> savedObs = mock(StreamObserver.class);
+        grpcService.extractReferenceData(ok.build(), savedObs);
+        verify(savedObs).onCompleted();
         mockMvc.perform(auth(get(reference), admin))
                 .andExpect(jsonPath("$.extractionStatus").value("READY"))
                 .andExpect(jsonPath("$.extractionError").doesNotExist())
@@ -475,5 +502,9 @@ class AdminConsoleIntegrationTest {
         return memberRepository.saveAndFlush(Member.builder().email(username + "@console.test").username(username)
                 .password(passwordEncoder.encode("password123")).selectedPersona(SelectedPersona.BEGINNER)
                 .role(role).build());
+    }
+
+    private void clearReference() {
+        jdbcTemplate.update("DELETE FROM exercise_references WHERE exercise_id = ?", squat.getId());
     }
 }

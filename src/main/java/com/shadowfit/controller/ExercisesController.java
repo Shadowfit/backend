@@ -7,6 +7,7 @@ import com.shadowfit.global.error.ErrorCode;
 import com.shadowfit.global.security.auth.CustomUserDetails;
 import com.shadowfit.model.exercise.Status;
 import com.shadowfit.dto.exercises.ExerciseCatalogItemDto;
+import com.shadowfit.service.exercise.AdminExerciseService;
 import com.shadowfit.service.exercise.ReferencePoseExtractor;
 import com.shadowfit.service.exercise.ExerciseCatalogService;
 import com.shadowfit.service.exercise.SessionStarter;
@@ -31,6 +32,7 @@ import java.util.List;
 public class ExercisesController {
 
     private final ReferencePoseExtractor referencePoseExtractor;
+    private final AdminExerciseService adminExerciseService;
     private final SessionStarter sessionStarter;
     private final ExerciseCatalogService catalogService;
 
@@ -63,6 +65,9 @@ public class ExercisesController {
             log.warn("기준 좌표 추출 거절 — URL 은 지원하지 않는다 (exerciseId: {})", exerciseId);
             throw new BusinessException(ErrorCode.REFERENCE_URL_NOT_SUPPORTED);
         }
+
+        // 기준이 있으면 접수하지 않는다 — 추출해 봐야 결과를 버린다(PoseDataService.saveReferencePoses).
+        adminExerciseService.rejectIfReferenceExists(exerciseId);
 
         log.info("기준 좌표 추출 요청 - exerciseId: {}", exerciseId);
 

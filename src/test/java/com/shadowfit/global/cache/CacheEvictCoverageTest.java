@@ -365,6 +365,7 @@ class CacheEvictCoverageTest {
         @DisplayName("attachReferenceVideo")
         void attachReferenceVideo() {
             Long id = newExercise();
+            tx.executeWithoutResult(s -> referenceRepository.deleteByExerciseId(id));   // 기준이 있으면 등록이 거부된다
             warm(id);
             Consumer<String> noop = previous -> { };
             admin.attachReferenceVideo(id, "reference/cache-test.mp4", noop);
@@ -375,12 +376,23 @@ class CacheEvictCoverageTest {
         @DisplayName("replaceReferencePoses — 기준 좌표와 종목 둘 다")
         void replaceReferencePoses() {
             Long id = newExercise();
+            tx.executeWithoutResult(s -> referenceRepository.deleteByExerciseId(id));   // 기준이 있으면 등록이 거부된다
             warm(id);
             var frames = IntStream.range(0, 5)
                     .mapToObj(i -> new AdminReferencePosesDto.Frame(i * 0.4, "[]")).toList();
             admin.replaceReferencePoses(id, new AdminReferencePosesDto("MANNEQUIN_3D", frames));
             assertEvicted(id, "exercises", "exerciseReferences");
             assertThat(referenceRepository.findByExerciseId(id)).hasSize(5);
+        }
+
+        @Test
+        @DisplayName("deleteReferencePoses — 기준 좌표와 종목 둘 다")
+        void deleteReferencePoses() {
+            Long id = newExercise();
+            warm(id);
+            admin.deleteReferencePoses(id);
+            assertEvicted(id, "exercises", "exerciseReferences");
+            assertThat(referenceRepository.findByExerciseId(id)).isEmpty();
         }
 
         @Test

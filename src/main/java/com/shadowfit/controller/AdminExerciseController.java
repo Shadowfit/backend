@@ -96,9 +96,10 @@ public class AdminExerciseController {
     @Operation(summary = "기준 영상(mp4) 업로드 → 기준 좌표 추출",
                description = "multipart 필드 `file` 로 mp4 를 올리면 공유 볼륨에 저장하고 ai-server 에 기준 좌표 추출을 "
                        + "요청한다. **202 는 «추출이 시작됐다» 이지 «끝났다» 가 아니다** — 좌표는 AI 가 역호출로 "
-                       + "`exercise_references` 를 교체(#220)할 때 바뀐다. 진행 상황은 GET /{id}/reference 의 "
+                       + "`exercise_references` 에 저장할 때 바뀐다. 진행 상황은 GET /{id}/reference 의 "
                        + "extractionStatus(EXTRACTING → READY/FAILED, 실패 사유 extractionError)로 본다. "
-                       + "재업로드는 이전 영상을 교체한다(운동당 1개 보관).\n\n"
+                       + "기준이 이미 있으면 받지 않는다 — 분석을 끄고 기준을 지운 뒤 올린다.\n\n"
+                       + "- 409(W024): 이미 등록된 기준이 있다\n"
                        + "- 400(W016): 비었거나 .mp4 가 아니거나 mp4 파일 머리(ftyp)가 아니다\n"
                        + "- 413(C007): 크기 상한 초과(application.yml `spring.servlet.multipart.max-file-size`)\n"
                        + "- 503(W017): AI 서킷브레이커 OPEN — 파일·DB 를 건드리기 전에 거부한다")
@@ -120,13 +121,21 @@ public class AdminExerciseController {
     }
 
     @Operation(summary = "기준 좌표 직접 등록 (3D 시범)",
-               description = "관리자 웹이 3D 시범 마네킹의 관절을 가상 랜드마크 프레임으로 보내면 exercise_references 를 교체한다. "
+               description = "관리자 웹이 3D 시범 마네킹의 관절을 가상 랜드마크 프레임으로 보내면 exercise_references 에 저장한다. 이미 있으면 409(W024). "
                        + "영상 업로드와 달리 AI 추출을 거치지 않는다. 형식이 틀리면 400(W021).")
     @PutMapping("/{exerciseId}/reference-poses")
     public ResponseEntity<AdminReferenceSummaryDto> putReferencePoses(
             @PathVariable Long exerciseId,
             @Valid @RequestBody AdminReferencePosesDto dto) {
         return ResponseEntity.ok(adminExerciseService.replaceReferencePoses(exerciseId, dto));
+    }
+
+    @Operation(summary = "기준 좌표 삭제",
+               description = "기준을 바꾸려면 분석을 끄고 여기서 지운 뒤 다시 등록한다. 분석이 켜진 종목은 409(W025).")
+    @DeleteMapping("/{exerciseId}/reference-poses")
+    public ResponseEntity<Void> deleteReferencePoses(@PathVariable Long exerciseId) {
+        adminExerciseService.deleteReferencePoses(exerciseId);
+        return ResponseEntity.noContent().build();
     }
 
     @Operation(summary = "운동 싱크로율 판정 기준 변경",

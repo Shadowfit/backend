@@ -157,6 +157,9 @@ public enum ErrorCode {
     // POST /exercises/{id}/reference 에 http(s) URL 을 준 경우 (#800). 예전에는 202 를 주고 AI 가 로그에만 거절해서 «됐다» 로 보였다.
     // C001 로 뭉개면 관리자가 «무엇으로 바꿔야 하는지» 를 못 본다(W016 과 같은 이유).
     REFERENCE_URL_NOT_SUPPORTED(400, "W023", "URL 로는 기준 영상을 등록할 수 없습니다. mp4 파일을 업로드해 주세요 (POST /admin/exercises/{id}/reference-video)."),
+    // 채점 기준은 덮어쓰지 않는다 (2027-01-02 사용자 결정, docs/decisions/reference-freeze.md). 바꾸려면 분석을 끄고 지운 뒤 다시 등록한다.
+    REFERENCE_ALREADY_EXISTS(409, "W024", "이미 등록된 기준이 있습니다. 바꾸려면 분석을 끄고 기준을 지운 뒤 다시 등록해 주세요."),
+    REFERENCE_DELETE_WHILE_SUPPORTED(409, "W025", "분석이 켜진 종목은 기준을 지울 수 없습니다. 분석을 먼저 꺼 주세요."),
 
     // --- 시도 제한 (이슈 #394) ---
     //
