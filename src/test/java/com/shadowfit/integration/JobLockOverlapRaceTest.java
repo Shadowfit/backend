@@ -334,7 +334,11 @@ class JobLockOverlapRaceTest extends MySqlContainerSupport {
         /** B 가 지운 뒤 같은 이메일로 새로 가입했다. */
         @Override
         public void after() {
-            member(EMAIL); // B 가 못 지웠으면 이메일이 겹쳐 가입이 안 된다
+            // B 가 못 지웠으면 이메일이 겹쳐 가입이 안 된다. 그대로 넣으면 DB 오류 로그에 이메일이 찍혀 CI 의 개인정보 검사에 걸린다
+            if (jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, EMAIL) > 0) {
+                throw new DataIntegrityViolationException("이미 가입된 이메일");
+            }
+            member(EMAIL);
         }
 
         @Override
