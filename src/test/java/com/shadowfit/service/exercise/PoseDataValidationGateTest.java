@@ -10,12 +10,18 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @DisplayName("PoseDataValidationGate 테스트")
 class PoseDataValidationGateTest {
@@ -37,6 +43,47 @@ class PoseDataValidationGateTest {
         List<PoseFrame> batch = List.of(frame(10.0, 70.0), frame(10.1, 70.0));
 
         assertThatCode(() -> gate.validate(SESSION_ID, batch)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("저장된 형식의 표본은 경고하지 않는다 — null 좌표도 정상 경로의 값이다")
+    void knownShape_isSilent() throws Exception {
+        String sample = sample();
+        String withNull = sample.replaceFirst("\"x\":[-0-9.]+", "\"x\":null");
+        assertThat(withNull).isNotEqualTo(sample);
+
+        gate.warnMalformedJoints(SESSION_ID, List.of(joints(sample), joints(withNull)));
+
+        verifyNoInteractions(sessionMetrics);
+    }
+
+    @Test
+    @DisplayName("모양이 다르면 거부하지 않고 이유만 센다")
+    void malformedShape_isCountedNotRejected() throws Exception {
+        String s = sample();
+        String oneMissing = s.substring(0, s.lastIndexOf(",{")) + "]";
+        Map<String, String> cases = Map.of(
+                s.replace("\"x\":", "\"px\":"), "field",
+                s.replaceAll("\"x\":([-0-9.]+)", "\"x\":\"$1\""), "field",
+                oneMissing, "joints",
+                s.replace("\"index\":25", "\"index\":24"), "joints",
+                "{\"landmarks\":" + s + "}", "not_array",
+                s.substring(0, s.length() / 2), "not_json",
+                "", "not_array");
+
+        cases.forEach((json, reason) -> {
+            reset(sessionMetrics);
+            gate.warnMalformedJoints(SESSION_ID, List.of(joints(json), joints(json)));
+            verify(sessionMetrics).poseJointsMalformed(reason); // 프레임이 둘이어도 배치당 한 번
+        });
+    }
+
+    private static String sample() throws Exception {
+        return Files.readString(Path.of("..", "samples", "pose-json", "user-frame.json")).strip();
+    }
+
+    private static PoseFrame joints(String json) {
+        return PoseFrame.builder().jointCoordinates(json).build();
     }
 
     @Test

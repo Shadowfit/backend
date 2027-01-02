@@ -67,6 +67,22 @@ public class PoseDataValidationGate {
         }
     }
 
+    /**
+     * 저장할 프레임의 좌표 모양을 본다. <b>거부하지 않고</b> 지표와 경고만 남긴다 (#1445, 2027-01-02 사용자 확정) —
+     * 거부하면 AI 가 다시 보내지 않아, 그림 하나 때문에 그 회차의 점수까지 잃는다. 배치마다 한 번만 센다.
+     */
+    public void warnMalformedJoints(Long sessionId, List<PoseFrame> stored) {
+        for (PoseFrame frame : stored) {
+            String problem = PoseJsonShape.problem(frame.jointCoordinates());
+            if (problem != null) {
+                sessionMetrics.poseJointsMalformed(problem);
+                log.warn("세션 {} : 관절 좌표의 모양이 다르다(reason={}, rep={}) — 저장은 한다. 리포트 자세 그림이 안 나올 수 있다",
+                        sessionId, problem, frame.repNumber());
+                return;
+            }
+        }
+    }
+
     private void reject(Long sessionId, String reason, String detail) {
         sessionMetrics.poseBatchInvalid(reason);
         log.warn("세션 {} : pose 배치 거부(reason={}) — {}", sessionId, reason, detail);
