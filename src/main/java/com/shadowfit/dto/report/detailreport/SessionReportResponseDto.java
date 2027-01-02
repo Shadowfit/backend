@@ -168,6 +168,7 @@ public class SessionReportResponseDto {
     }
 
     private static int intOrZero(java.math.BigDecimal value) {
-        return value == null ? 0 : value.intValue();
+        // 버리지 않고 반올림한다 — 달력·목록은 같은 점수를 반올림해 보여 준다(79.6 이 79 와 80 으로 갈렸다).
+        return value == null ? 0 : value.setScale(0, java.math.RoundingMode.HALF_UP).intValue();
     }
 }

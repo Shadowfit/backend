@@ -109,7 +109,7 @@ public class RecommendationService {
         int count = recent.size();
         double avg = averageSyncRate(recent).doubleValue();
         int goalReps = targetReps(level, persona);
-        String head = "난이도 %d로 %d번, 평균 싱크로율 %.1f%%".formatted(level, count, avg);
+        String head = "난이도 %d로 %d번, 운동별 평균 싱크로율 %.1f%%".formatted(level, count, avg);
         String reason;
 
         boolean lowTwice = count >= LOW_SCORE_STREAK
@@ -197,6 +197,7 @@ public class RecommendationService {
         };
     }
 
+    /** «운동별 평균» — 다른 화면의 «평균 싱크로율»(동작마다 한 표)과 일부러 다르다. 최근 몇 번의 흐름을 보므로 운동 하나가 한 표다. */
     private static BigDecimal averageSyncRate(List<Session> sessions) {
         BigDecimal sum = sessions.stream()
                 .map(Session::getAvgSyncRate)

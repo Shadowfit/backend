@@ -13,6 +13,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Date;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -92,6 +93,20 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
      * 출석일 수만큼 읽는다(소규모 베타 규모에서는 무시할 수준으로 보고 감수했다 — 실측: AttendanceStreakBatchRaceTest 의 계획 점검).
      */
     String MEASURED_JPQL = "(s.totalReps > 0 OR s.avgSyncRate IS NOT NULL)";
+
+    /**
+     * 세션 점수 하나에 들어간 동작 수 = 인정 횟수 + 인정하지 않은 시도. 세션 점수가 둘을 같은 무게로 평균 낸 값이라(SessionSyncStats)
+     * 여러 세션을 합칠 때의 무게도 같아야 한다. 점수가 있는데 둘 다 0 으로 남은 옛 행은 1 로 본다.
+     */
+    String ATTEMPTS_JPQL = "GREATEST(1, COALESCE(s.totalReps, 0) "
+            + "+ (SELECT COUNT(ra.id) FROM RejectedAttempt ra WHERE ra.session = s))";
+
+    /**
+     * 여러 세션을 합친 «평균 싱크로율» — 동작 하나가 한 표다(2027-01-01 사용자 결정, docs/53-metric-definitions.md).
+     * 점수가 없는 세션은 분자·분모 모두에서 빠진다. 하나도 없으면 {@code null}. 자바에서 낼 때는 {@link SyncRateAverage}.
+     */
+    String AVG_SYNC_RATE_JPQL = "SUM(s.avgSyncRate * " + ATTEMPTS_JPQL + ") "
+            + "/ NULLIF(SUM(CASE WHEN s.avgSyncRate IS NOT NULL THEN " + ATTEMPTS_JPQL + " ELSE 0 END), 0)";
 
     // 활동한 날짜 목록만 가져옴 — calculateConsecutiveDays 루프 N+1 방지.
     // 반환 타입은 java.sql.Date로 받는다 — List<LocalDate>로 바로 받으면 Spring Data의
@@ -294,13 +309,13 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
     List<Object[]> countGroupedByStatus();
 
     /**
-     * 기간 내 <b>완료된</b> 세션의 평균 싱크로율.
+     * 기간 내 <b>완료된</b> 세션의 평균 싱크로율({@link #AVG_SYNC_RATE_JPQL}).
      *
      * <p>완료 세션만 세는 이유 — 진행 중이거나 실패한 세션의 {@code avgSyncRate} 는 아직
      * 확정값이 아니다. 해당 세션이 없으면 {@code null} 이 나온다(0.0 이 아니다) — "0%" 와
      * "잰 적 없음"은 다르므로 호출부까지 null 로 올린다.
      */
-    @Query("SELECT AVG(s.avgSyncRate) FROM Session s "
+    @Query("SELECT " + AVG_SYNC_RATE_JPQL + " FROM Session s "
             + "WHERE s.status = com.shadowfit.model.exercise.Status.COMPLETED "
             + "AND s.startTime >= :from AND s.startTime < :to")
     Double averageSyncRateOfCompletedBetween(@Param("from") LocalDateTime from,
@@ -358,23 +373,24 @@ public interface SessionRepository extends JpaRepository<Session,Long> {
                                                         @Param("end") LocalDateTime end);
 
     /**
-     * intensity-trend(세션3) 전용 — 주 단위 평균 syncRate·총 시간 집계에 필요한 값만 뽑는다.
-     * {@code avgSyncRate IS NOT NULL}로 미완료·rep 미측정 세션을 걸러 애초에 집계 모수에서 뺀다
-     * (2026-08-30 사용자 확인 — totalMinutes도 같은 필터를 공유해 한 행이 "실제로 측정된 운동"만
-     * 대표하게 한다). {@link com.shadowfit.model.exercise.Session#complete} 가 avgSyncRate·endTime을
-     * 같은 호출에서 함께 채우므로 avgSyncRate가 non-null이면 endTime도 항상 non-null이다.
+     * 기간 안의 «측정된 완료 세션» 하나씩 — 평균 싱크로율(주별·월·하루)과 운동 시간을 낸다. 평균은 {@link SyncRateAverage} 로만 낸다.
+     * 점수가 없는 종목(횟수만 셈)도 운동 시간에는 들어가야 해서 점수가 {@code null} 인 행도 준다. 구간은 시작 포함·끝 미포함이다.
      */
-    interface IntensitySample {
+    interface ScoreSample {
         LocalDateTime getStartTime();
         LocalDateTime getEndTime();
-        java.math.BigDecimal getAvgSyncRate();
+        BigDecimal getAvgSyncRate();
+        /** 평균을 낼 때의 무게 — {@link #ATTEMPTS_JPQL}. */
+        long getAttempts();
     }
 
-    @Query("SELECT s.startTime AS startTime, s.endTime AS endTime, s.avgSyncRate AS avgSyncRate FROM Session s "
-         + "WHERE s.member.id = :memberId AND s.avgSyncRate IS NOT NULL AND s.startTime BETWEEN :start AND :end")
-    List<IntensitySample> findIntensitySamplesByMemberAndRange(@Param("memberId") Long memberId,
-                                                                @Param("start") LocalDateTime start,
-                                                                @Param("end") LocalDateTime end);
+    @Query("SELECT s.startTime AS startTime, s.endTime AS endTime, s.avgSyncRate AS avgSyncRate, "
+         + ATTEMPTS_JPQL + " AS attempts FROM Session s "
+         + "WHERE s.member.id = :memberId AND s.status = com.shadowfit.model.exercise.Status.COMPLETED "
+         + "AND " + MEASURED_JPQL + " AND s.startTime >= :from AND s.startTime < :to")
+    List<ScoreSample> findScoreSamples(@Param("memberId") Long memberId,
+                                       @Param("from") LocalDateTime from,
+                                       @Param("to") LocalDateTime to);
 
     // ─── 목표 진척 (BE-06, goal-domain-design.md §4·§7) ──────────────────────────
 
