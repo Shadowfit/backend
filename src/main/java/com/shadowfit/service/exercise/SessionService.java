@@ -36,6 +36,7 @@ import com.shadowfit.service.report.DailyLogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import com.shadowfit.service.exercise.callback.SessionCompletion;
 
@@ -362,8 +363,10 @@ public class SessionService {
      *   달리 별도 배치/비동기 불필요.
      * - daily_logs 는 완료 시 더하기만 하는 집계라 세션이 지워져도 값이 남았다(#718). COMPLETED 를
      *   지웠으면 그날 합계를 남은 세션으로 다시 센다 — CANCELLED/FAILED 는 애초에 누적된 적이 없다.
+     * - {@code READ_COMMITTED} 인 이유: 기본값이면 재계산의 서브쿼리가 같은 날 완료 중인 다른 세션의 행까지 잠그려 해
+     *   완료와 교착이 났다(SessionDeleteCompletionRaceTest).
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteSession(Long sessionId, Long currentMemberId) {
         Session session = sessionRepository.findByIdAndMemberId(sessionId, currentMemberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SESSION_NOT_FOUND));
