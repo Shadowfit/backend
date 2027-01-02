@@ -129,6 +129,21 @@ class PoseDataServiceTest {
     }
 
     @Test
+    @DisplayName("좌표의 모양이 달라도 저장하고, 지표로 알린다 (#1445)")
+    void savePoseDataBatch_malformedJoints_storedAndCounted() {
+        java.util.function.DoubleSupplier counted = () -> meterRegistry
+                .find("shadowfit.pose.joints.malformed").tag("reason", "not_array").counters().stream()
+                .mapToDouble(io.micrometer.core.instrument.Counter::count).sum();
+        double before = counted.getAsDouble();
+
+        poseDataService.savePoseDataBatch(session.getId(), realisticBatch(1, 7, 65.0)); // 좌표가 "{}" 다
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM pose_data WHERE session_id = ?",
+                Integer.class, session.getId())).isEqualTo(2);
+        assertThat(counted.getAsDouble() - before).isEqualTo(1.0);
+    }
+
+    @Test
     @DisplayName("다운샘플 — 윈도우(5)마다 1행. 행 수는 그대로 1/5 이다 (R≈5 유지)")
     void savePoseDataBatch_downsamples_keepsRatio() {
         // 7프레임 → 2행. 어느 프레임이 남는지와 별개로 **몇 개가 남는지**는 안 바뀐다는 것을 고정한다.

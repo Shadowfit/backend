@@ -176,6 +176,7 @@ public class PoseDataService {
         CallCancellation.abortIfAbandoned("pose 배치 저장 (session=" + sessionId + ")");
 
         List<PoseFrame> downsampled = downsample(frames, downsampleWindow);
+        poseDataValidationGate.warnMalformedJoints(sessionId, downsampled);
 
         jdbcTemplate.batchUpdate(INSERT_POSE_SQL, new BatchPreparedStatementSetter() {
             @Override

@@ -45,6 +45,13 @@ public class SessionMetrics {
      * <b>값 자체가 이상한</b> 배치 — AI 오작동·손상 전송 등.
      */
     private static final String POSE_BATCH_INVALID = "shadowfit.pose.batch.invalid";
+
+    /**
+     * 좌표의 모양이 정한 형식과 다른 pose 배치 수 (#1445). 거부하지 않고 저장한다. tags: reason(not_json/not_array/field/joints)
+     *
+     * <p>늘 0 이어야 한다. 0 이 아니면 AI 서버가 쓰는 형식이 바뀐 것이고, 그 회차는 리포트 자세 그림이 안 나올 수 있다.
+     */
+    private static final String POSE_JOINTS_MALFORMED = "shadowfit.pose.joints.malformed";
     private static final String SESSION_DELIVERY = "shadowfit.session.delivery";
 
     /**
@@ -365,6 +372,11 @@ public class SessionMetrics {
     /** @param reason batch_size / sync_rate_range / timestamp_range 중 어떤 검증에서 걸렸는지. */
     public void poseBatchInvalid(String reason) {
         registry.counter(POSE_BATCH_INVALID, "reason", reason).increment();
+    }
+
+    /** @param reason {@code PoseJsonShape.problem} 이 돌려준 이유. */
+    public void poseJointsMalformed(String reason) {
+        registry.counter(POSE_JOINTS_MALFORMED, "reason", reason).increment();
     }
 
     /** @param outcome stored / duplicate / dropped / invalid — {@link #REJECTED_ATTEMPTS} 참고. */
